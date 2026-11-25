@@ -14,7 +14,8 @@ public static class PlatformBootstrapExtensions
 {
     public static IServiceCollection AddPlatformTenantConfiguration(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         services.Configure<PlatformBootstrapOptions>(configuration.GetSection(PlatformBootstrapOptions.SectionName));
 
@@ -29,7 +30,15 @@ public static class PlatformBootstrapExtensions
         // client before an HTTP request exists. Business API clients get X-Tenant-ID
         // from HeaderForwardingHandler via TenantApiClientSettingsProvider.
         services.AddHttpClient<PlatformConfigurationApiClient>();
-        services.AddSingleton<IPlatformAccessTokenProvider, PlatformAccessTokenProvider>();
+        if (IntegrationTestEnvironment.IsActive(environment))
+        {
+            services.AddSingleton<IPlatformAccessTokenProvider, IntegrationTestPlatformAccessTokenProvider>();
+        }
+        else
+        {
+            services.AddSingleton<IPlatformAccessTokenProvider, PlatformAccessTokenProvider>();
+        }
+
         services.AddSingleton<ITenantConfigurationCache, TenantConfigurationCache>();
         services.AddSingleton<TenantHostnameCache>();
         services.AddSingleton<TenantConfigurationInvalidator>();
