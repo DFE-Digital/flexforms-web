@@ -16,6 +16,18 @@ The Web project's `BuildDockerImage` target runs `docker compose` after build wh
 
 `dotnet test GovUK.Dfe.FlexForms.Web.sln` — Domain, Application, Infrastructure.UnitTests, Web.UnitTests (includes architecture guards).
 
+### Web integration tests (in-process host)
+
+`src/Tests/GovUK.Dfe.FlexForms.Web.IntegrationTests` boots the real Web host with `WebApplicationFactory<Program>` (**Verified**). It runs in the normal `dotnet test` step; it needs no Docker, Redis, Service Bus or network.
+
+- `Hosting/FlexFormsWebHost` is the class fixture. It sets the environment to `IntegrationTest` (`Configuration/IntegrationTestEnvironment`) and points `PlatformBootstrap:ApiBaseUrl` at `StubFlexFormsApi`, a WireMock server.
+- In `IntegrationTest`, Program skips `appsettings.bootstrap.json` (it points at a deployed platform API) and `AddPlatformTenantConfiguration` registers `IntegrationTestPlatformAccessTokenProvider` instead of the Entra one. The stub provider throws if built in any other environment. Both are pinned by `Web.UnitTests` (`IntegrationTestEnvironmentTests`, `PlatformBootstrapExtensionsTests`), including Production and Staging.
+- Host settings come back from the stub's `v1/host-config` (`IntegrationTestTenant.HostConfiguration`), tenant settings from `v1/tenant-config` (one tenant, `alpha.integration.test`, one live template). Use `CreateTenantClient()` so requests carry that hostname.
+- `IntegrationTestServices` swaps the outside services: an in-memory `IAdvancedRedisCacheService` under the CoreLibs session, distributed-cache and token-cache adapters; in-memory `ISharedCacheStore` and `IInfectedFileStore`; the two Redis backplane hosted services removed; `IConnectionMultiplexer` throws; MassTransit test harness (loopback) instead of Service Bus; a fixed `ITokenAcquisitionService` token; Azure data-protection keys off (`DataProtection:UseAzure=false` from host config).
+- Sign-in: `SignInAsync(TestUser)` posts to `/integration-test/sign-in`, a test-only endpoint that signs in with the app's own cookie scheme, with the claims, tenant stamp and id token DfE Sign-in would give. It does not use Test Authentication (its gate does not allow `IntegrationTest`) or `InternalServiceAuth`. After that, every request goes through the real cookie, session, token exchange and permissions middleware.
+- `TestUser` stubs the token exchange (matched on the user's id token) and the user's own calls (matched on their API token): `v1/me/permissions`, `v1/me/applications`. `TestUser.Applicant` has the User role, `TestUser.Admin` the Admin role.
+- `StubFlexFormsApi.UnmatchedRequests` lists calls no stub matched; tests assert it is empty after a page renders, so a page that starts calling a new endpoint fails loudly. The server logs (Serilog console) show the unmatched URL.
+
 Playwright: NUnit project, journeys against the template set by `TEMPLATE_ID` (`Tests/` and `Tests/Admin/`). Every test runs in CI; there is no `SERVICE` filter.
 
 Playwright sets `window.Cypress = true` (the name is left over from the removed Cypress suite; `notifications.js` checks it) with `Context.AddInitScriptAsync` (`PlaywrightTestBase`), so every tab in the test gets it, including the Template Studio preview tab. A page-level init script does not reach tabs the page opens. Without the flag, a tab runs the SignalR and unread-count fetches, which can overwrite session state (see `.ai/known-pitfalls.md` #21).

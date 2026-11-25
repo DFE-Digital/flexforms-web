@@ -11,6 +11,8 @@
 
 Cookies are the authenticate scheme. Callbacks: `/signin-oidc`, `/signin-entra`, and test `/TestLogin`.
 
+The `IntegrationTest` environment (`Configuration/IntegrationTestEnvironment`, exact, case-sensitive match) exists only for the in-process test host. It swaps the platform API token for a fixed one and skips `appsettings.bootstrap.json`; nothing else in the app reads it. Test Authentication's gate does not allow it. Never set `ASPNETCORE_ENVIRONMENT=IntegrationTest` on a deployed container.
+
 ## Test Authentication sign-in methods
 
 **Verified** in `Pages/TestLogin.cshtml.cs`, `Pages/TestAuthenticator.cshtml.cs`.
