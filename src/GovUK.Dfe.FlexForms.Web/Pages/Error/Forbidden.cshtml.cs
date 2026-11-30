@@ -20,8 +20,8 @@ public class ForbiddenModel : PageModel
     public string? DenialReason { get; private set; }
 
     /// <summary>
-    /// True when the user signed in to a tenant they are not a member of. They have been signed out
-    /// of this service, so the dashboard link would only sign them in again and return here.
+    /// True when the user signed in to a tenant they are not a member of. The dashboard link is
+    /// hidden; the page offers a sign-out link so they can end the IdP session and try another account.
     /// </summary>
     public bool IsTenantMembershipDenial { get; private set; }
 
