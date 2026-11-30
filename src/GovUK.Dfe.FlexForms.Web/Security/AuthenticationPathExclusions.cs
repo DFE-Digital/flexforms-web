@@ -13,6 +13,7 @@ internal static class AuthenticationPathExclusions
         "/signin-entra",
         "/signout-callback-entra",
         "/Logout",
+        "/Error",
         "/TestLogin",
         "/TestLogout",
         "/health",
@@ -47,7 +48,7 @@ internal static class AuthenticationPathExclusions
     ];
 
     /// <summary>
-    /// Returns true when the request path is an auth callback, health probe, or static asset.
+    /// Returns true when the request path is an auth callback, error page, health probe, or static asset.
     /// </summary>
     public static bool ShouldSkip(PathString path)
     {
