@@ -89,20 +89,42 @@ public static class IntegrationTestTenant
         api.Get($"{DfESignInPath}/certs", new { keys = Array.Empty<object>() });
         api.Get("/v1/host-config", new { target = "Web", loadedAtUtc = DateTime.UtcNow, configuration = HostConfiguration(api.BaseUrl) });
         api.Get("/v1/tenant-config/resolve", new { tenantId = Id, tenantName = Name, hostname = Hostname });
-        api.Get($"/v1/tenant-config/tenants/{Id:D}", new
+        StubTenantConfiguration(api, new Dictionary<string, string?>());
+    }
+
+    /// <summary>The id of the tenant configuration stub, so a later call replaces it.</summary>
+    private static readonly Guid TenantConfigurationStubId = Guid.Parse("aaaaaaaa-0000-4000-8000-0000000000c1");
+
+    /// <summary>
+    /// Serves the tenant's configuration with <paramref name="settings"/> on top, as the platform API does
+    /// once an admin has saved organisation settings (for example <c>NotificationBanner:Enabled</c>).
+    /// The Web host keeps serving what it cached until that cache is invalidated.
+    /// </summary>
+    public static void StubTenantConfiguration(StubFlexFormsApi api, IReadOnlyDictionary<string, string?> settings)
+    {
+        var configuration = TenantConfiguration(api.BaseUrl);
+        foreach (var (key, value) in settings)
         {
-            tenantId = Id,
-            tenantName = Name,
-            target = "Web",
-            loadedAtUtc = DateTime.UtcNow,
-            configuration = TenantConfiguration(api.BaseUrl),
-        });
+            configuration[key] = value;
+        }
+
+        api.Respond(
+            StubFlexFormsApi.Request("GET", $"/v1/tenant-config/tenants/{Id:D}"),
+            new
+            {
+                tenantId = Id,
+                tenantName = Name,
+                target = "Web",
+                loadedAtUtc = DateTime.UtcNow,
+                configuration,
+            },
+            id: TenantConfigurationStubId);
     }
 
     /// <summary>The smallest usable template: one section, one task, one page with one question.</summary>
-    public static string TemplateJson() => JsonSerializer.Serialize(new
+    public static string TemplateJson(Guid? templateId = null) => JsonSerializer.Serialize(new
     {
-        templateId = TemplateId.ToString(),
+        templateId = (templateId ?? TemplateId).ToString(),
         templateName = TemplateName,
         description = "Used by the Web integration tests.",
         taskGroups = new[]
@@ -165,6 +187,34 @@ public static class IntegrationTestTenant
             JsonSchema = TemplateJson(),
         });
     }
+
+    /// <summary>
+    /// An application as <c>GET v1/applications/reference/{reference}</c> returns it: with its template
+    /// schema and lead applicant, which the task list, preview and submitted pages read.
+    /// </summary>
+    public static ApplicationDto OpenedApplication(
+        Guid id, string reference, ApplicationStatus status, TestUser leadApplicant, Guid? templateId = null) => new()
+        {
+            ApplicationId = id,
+            ApplicationReference = reference,
+            TemplateVersionId = TemplateVersionId,
+            TemplateName = TemplateName,
+            Status = status,
+            DateCreated = new DateTime(2026, 11, 2, 9, 30, 0, DateTimeKind.Utc),
+            CreatedBy = new UserDto
+            {
+                UserId = leadApplicant.UserId,
+                Email = leadApplicant.Email,
+                Name = $"{leadApplicant.FirstName} {leadApplicant.LastName}",
+            },
+            TemplateSchema = new TemplateSchemaDto
+            {
+                TemplateId = templateId ?? TemplateId,
+                TemplateVersionId = TemplateVersionId,
+                VersionNumber = "1.0.0",
+                JsonSchema = TemplateJson(templateId),
+            },
+        };
 
     /// <summary>An application on the tenant's template, for a user's dashboard.</summary>
     public static ApplicationDto Application(Guid id, string reference, ApplicationStatus status) => new()

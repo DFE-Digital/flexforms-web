@@ -43,6 +43,24 @@ public sealed record TestUser(
         Applications = [IntegrationTestTenant.Application(ApplicantApplicationId, "APP-ALPHA-0001", ApplicationStatus.InProgress)],
     };
 
+    /// <summary>
+    /// Another applicant like <see cref="Applicant"/>, for a test that needs its own dashboard. The email must be
+    /// unique to the test: a host stubs each email's calls once.
+    /// </summary>
+    public static TestUser NewApplicant(string email, params ApplicationDto[] applications) => new(
+        email,
+        "Another",
+        "Applicant",
+        ["User"],
+        [
+            Permission(ResourceType.User, email, AccessType.Read),
+            Permission(ResourceType.Template, IntegrationTestTenant.TemplateId.ToString(), AccessType.Read),
+            Permission(ResourceType.Template, IntegrationTestTenant.TemplateId.ToString(), AccessType.Write),
+        ])
+    {
+        Applications = applications,
+    };
+
     /// <summary>A tenant admin.</summary>
     public static TestUser Admin { get; } = new(
         "admin@alpha.example",
@@ -54,6 +72,43 @@ public sealed record TestUser(
             Permission(ResourceType.Template, IntegrationTestTenant.TemplateId.ToString(), AccessType.Read),
             Permission(ResourceType.Template, IntegrationTestTenant.TemplateId.ToString(), AccessType.Write),
         ]);
+
+    /// <summary>
+    /// Another admin like <see cref="Admin"/>, given <paramref name="templateIds"/> as well as the tenant's
+    /// form. The email must be unique to the test.
+    /// </summary>
+    public static TestUser NewAdmin(string email, params Guid[] templateIds) => new(
+        email,
+        "Another",
+        "Admin",
+        ["Admin"],
+        [
+            Permission(ResourceType.User, email, AccessType.Read),
+            .. new[] { IntegrationTestTenant.TemplateId }.Concat(templateIds).SelectMany(id => new[]
+            {
+                Permission(ResourceType.Template, id.ToString(), AccessType.Read),
+                Permission(ResourceType.Template, id.ToString(), AccessType.Write),
+            }),
+        ]);
+
+    /// <summary>
+    /// A template manager, as the "create from template" role makes one: they manage templates across the
+    /// tenant, but may only work in the one form they were given.
+    /// </summary>
+    public static TestUser NewTemplateManager(string email, Guid givenTemplateId) => new(
+        email,
+        "Terry",
+        "TemplateManager",
+        ["TemplateManager"],
+        [
+            Permission(ResourceType.User, email, AccessType.Read),
+            Permission(ResourceType.Template, "Any", AccessType.Manage),
+            Permission(ResourceType.Template, givenTemplateId.ToString(), AccessType.Read),
+            Permission(ResourceType.Template, givenTemplateId.ToString(), AccessType.Write),
+        ]);
+
+    /// <summary>The user's id in the API, derived from their email so it is stable between runs.</summary>
+    public Guid UserId { get; } = new(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Email)).AsSpan(0, 16));
 
     /// <summary>The DfE Sign-in id token the user signs in with.</summary>
     public string IdToken { get; } = Jwt("https://signin.integration.test", "alpha-integration-test", Email, FirstName, LastName);

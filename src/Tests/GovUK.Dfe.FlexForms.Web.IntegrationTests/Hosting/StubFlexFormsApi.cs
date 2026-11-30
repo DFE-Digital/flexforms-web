@@ -1,4 +1,5 @@
 using System.Text.Json;
+using WireMock;
 using WireMock.Logging;
 using WireMock.Matchers;
 using WireMock.RequestBuilders;
@@ -39,7 +40,22 @@ public sealed class StubFlexFormsApi : IDisposable
 
     public void Get(string path, object body) => Respond(Request("GET", path), body);
 
-    public void Respond(IRequestBuilder request, object? body, int status = 200, int priority = 10)
+    /// <summary>
+    /// Requests the Web host sent that match <paramref name="method"/> and the <paramref name="path"/>
+    /// wildcard, oldest first.
+    /// </summary>
+    public IReadOnlyList<IRequestMessage> Received(string method, string path)
+    {
+        var matcher = new WildcardMatcher(path, ignoreCase: true);
+        return _server.LogEntries
+            .Select(e => e.RequestMessage)
+            .Where(r => string.Equals(r.Method, method, StringComparison.OrdinalIgnoreCase)
+                        && matcher.IsPerfectMatch(r.Path))
+            .ToList();
+    }
+
+    /// <summary>Stubs a response. Giving <paramref name="id"/> replaces the stub given that id before.</summary>
+    public void Respond(IRequestBuilder request, object? body, int status = 200, int priority = 10, Guid? id = null)
     {
         var response = Response.Create().WithStatusCode(status);
         if (body is not null)
@@ -49,8 +65,17 @@ public sealed class StubFlexFormsApi : IDisposable
                 .WithBody(JsonSerializer.Serialize(body, body.GetType(), Json));
         }
 
-        _server.Given(request).AtPriority(priority).RespondWith(response);
+        var stub = _server.Given(request).AtPriority(priority);
+        if (id is { } guid)
+        {
+            stub = stub.WithGuid(guid);
+        }
+
+        stub.RespondWith(response);
     }
+
+    /// <summary>Removes the stub given <paramref name="id"/>, so the ones under it answer again.</summary>
+    public void Remove(Guid id) => _server.DeleteMapping(id);
 
     public void Dispose() => _server.Stop();
 }

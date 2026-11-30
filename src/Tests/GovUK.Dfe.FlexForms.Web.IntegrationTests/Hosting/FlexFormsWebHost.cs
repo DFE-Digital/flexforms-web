@@ -3,6 +3,8 @@ using GovUK.Dfe.FlexForms.Web.IntegrationTests.Hosting.Fakes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using GovUK.Dfe.FlexForms.Web.Services.Tenant;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GovUK.Dfe.FlexForms.Web.IntegrationTests.Hosting;
 
@@ -47,6 +49,16 @@ public class FlexFormsWebHost : WebApplicationFactory<Program>
         using var response = await client.PostAsync(TestSignIn.Path, TestSignIn.Form(user, IntegrationTestTenant.Id));
         response.EnsureSuccessStatusCode();
         return client;
+    }
+
+    /// <summary>
+    /// Serves the tenant's configuration with <paramref name="settings"/> on top and drops the copy the
+    /// Web host cached, as saving organisation settings does. Pass none to go back to the defaults.
+    /// </summary>
+    public async Task UseTenantSettingsAsync(IReadOnlyDictionary<string, string?>? settings = null)
+    {
+        IntegrationTestTenant.StubTenantConfiguration(Api, settings ?? new Dictionary<string, string?>());
+        await Services.GetRequiredService<ITenantConfigurationInvalidator>().InvalidateAsync(IntegrationTestTenant.Id);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
