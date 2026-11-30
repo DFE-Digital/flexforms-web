@@ -36,8 +36,9 @@
         @if (Model.IsTenantMembershipDenial)
         {
             <p class="govuk-body govuk-!-margin-top-6">
-                You have been signed out of this service. If you signed in with the wrong account,
-                sign out of your account provider before you try again.
+                If you signed in with the wrong account,
+                <a class="govuk-link" href="/Logout">sign out</a>
+                and try again with a different account.
             </p>
         }
         else

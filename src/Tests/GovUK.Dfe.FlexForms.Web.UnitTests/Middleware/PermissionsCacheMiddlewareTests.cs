@@ -11,7 +11,6 @@ using GovUK.Dfe.FlexForms.Web.Security;
 using GovUK.Dfe.FlexForms.Web.Telemetry;
 using GovUK.Dfe.FlexForms.Web.Tenancy;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Extensions.Caching.Memory;
@@ -108,7 +107,7 @@ public sealed class PermissionsCacheMiddlewareTests
     }
 
     [Fact]
-    public async Task NoTenantMembership_SignsOutTheCookieAndShowsForbiddenWithTheReason()
+    public async Task NoTenantMembership_ShowsForbiddenWithTheReason_AndKeepsTheCookieForLogout()
     {
         var context = CreateContext(SignedIn());
         var body = JsonSerializer.Serialize(new ExceptionResponse
@@ -124,11 +123,8 @@ public sealed class PermissionsCacheMiddlewareTests
 
         Assert.False(_nextCalled);
         Assert.Equal("/Error/Forbidden", context.Response.Headers.Location.ToString());
-        await _authentication.Received(1).SignOutAsync(
-            context, CookieAuthenticationDefaults.AuthenticationScheme, Arg.Any<AuthenticationProperties?>());
-        // Only the local cookie: the identity provider session is left alone.
-        await _authentication.Received(1).SignOutAsync(
-            Arg.Any<HttpContext>(), Arg.Any<string?>(), Arg.Any<AuthenticationProperties?>());
+        // Cookie stays so /Logout can end the IdP session; Forbidden offers that link.
+        await _authentication.DidNotReceiveWithAnyArgs().SignOutAsync(default!, default, default);
         _tempDataProvider.Received(1).SaveTempData(
             context,
             Arg.Is<IDictionary<string, object>>(values =>
@@ -137,7 +133,21 @@ public sealed class PermissionsCacheMiddlewareTests
     }
 
     [Fact]
-    public async Task Unauthorised_LogsOutAsAuthFailure()
+    public async Task ErrorPath_DoesNotFetchPermissions()
+    {
+        // /Error/* bypasses tenant resolution; refreshing permissions there used to yield
+        // Exchange-401 and redirect members who hit a 404 to the sign-out page.
+        var context = CreateContext(SignedIn(), "/Error/NotFound");
+
+        await InvokeAsync(context);
+
+        Assert.True(_nextCalled);
+        await _usersClient.DidNotReceiveWithAnyArgs().GetMyPermissionsAsync(default);
+        Assert.False(context.Response.Headers.ContainsKey("Location"));
+    }
+
+    [Fact]
+    public async Task Unauthorised_ShowsForbidden()
     {
         var context = CreateContext(SignedIn());
         _usersClient.GetMyPermissionsAsync(Arg.Any<CancellationToken>())
@@ -146,7 +156,7 @@ public sealed class PermissionsCacheMiddlewareTests
         await InvokeAsync(context);
 
         Assert.False(_nextCalled);
-        Assert.Equal("/Logout?reason=auth_failed", context.Response.Headers.Location.ToString());
+        Assert.Equal("/Error/Forbidden", context.Response.Headers.Location.ToString());
         await _authentication.DidNotReceiveWithAnyArgs().SignOutAsync(default!, default, default);
     }
 
@@ -182,20 +192,40 @@ public sealed class PermissionsCacheMiddlewareTests
         await _authentication.DidNotReceiveWithAnyArgs().SignOutAsync(default!, default, default);
     }
 
-    // RefreshAsync swallows its own HttpRequestException and cancellation, so these catches are only
-    // reached when the claims transformation throws.
+    // RefreshAsync swallows permissions HttpRequestException and cancellation; these catches are only
+    // reached when the claims transformation throws. Match on StatusCode, not Message.Contains("401").
     [Theory]
-    [InlineData("Response status code does not indicate success: 403 (Forbidden).", "/Logout?reason=token_expired")]
-    [InlineData("Response status code does not indicate success: 401 (Unauthorized).", "/Logout?reason=auth_failed")]
-    public async Task ClaimsTransformationThrowsHttpAuthError_LogsOut(string message, string expectedLocation)
+    [InlineData(System.Net.HttpStatusCode.Forbidden, "/Logout?reason=token_expired")]
+    [InlineData(System.Net.HttpStatusCode.Unauthorized, "/Error/Forbidden")]
+    public async Task ClaimsTransformationThrowsHttpAuthError_RedirectsByStatus(
+        System.Net.HttpStatusCode status,
+        string expectedLocation)
     {
-        var context = CreateContext(SignedIn(), transformation: Throwing(new HttpRequestException(message)));
+        var context = CreateContext(
+            SignedIn(),
+            transformation: Throwing(new HttpRequestException("ignored — status matters", null, status)));
         ReturnNoPermissions();
 
         await InvokeAsync(context);
 
         Assert.False(_nextCalled);
         Assert.Equal(expectedLocation, context.Response.Headers.Location.ToString());
+    }
+
+    [Fact]
+    public async Task ClaimsTransformationThrowsHttp400_IsNotTreatedAsAuthFailure()
+    {
+        var context = CreateContext(
+            SignedIn(),
+            transformation: Throwing(new HttpRequestException(
+                "Response status code does not indicate success: 400 (Bad Request).",
+                null,
+                System.Net.HttpStatusCode.BadRequest)));
+        ReturnNoPermissions();
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => InvokeAsync(context));
+        Assert.False(_nextCalled);
+        Assert.False(context.Response.Headers.ContainsKey("Location"));
     }
 
     [Fact]

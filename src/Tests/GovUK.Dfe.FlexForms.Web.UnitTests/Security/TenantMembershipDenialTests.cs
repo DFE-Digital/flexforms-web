@@ -63,6 +63,15 @@ public class TenantMembershipDenialTests
         => Assert.False(TenantMembershipDenial.IsMatch(Untyped(404, "{\"message\":\"Template not found\"}")));
 
     [Fact]
+    public void IsMatch_False_ForTyped400EvenWhenMessageSaysUserNotFound()
+        => Assert.False(TenantMembershipDenial.IsMatch(Typed(new ExceptionResponse
+        {
+            StatusCode = 400,
+            Message = "User not found in this form field",
+            ErrorId = "validation"
+        })));
+
+    [Fact]
     public void ErrorId_MatchesApiClientContract()
         => Assert.Equal("Exchange-403-NoTenantMembership", TenantMembershipDenial.ErrorId);
 }

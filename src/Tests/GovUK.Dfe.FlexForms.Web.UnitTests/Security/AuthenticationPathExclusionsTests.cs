@@ -9,10 +9,13 @@ public class AuthenticationPathExclusionsTests
     [InlineData("/health")]
     [InlineData("/signin-oidc")]
     [InlineData("/Logout")]
+    [InlineData("/Error")]
+    [InlineData("/Error/NotFound")]
+    [InlineData("/Error/Forbidden")]
     [InlineData("/css/site.css")]
     [InlineData("/images/logo.png")]
     [InlineData("/script.js")]
-    public void ShouldSkip_ShouldIgnoreAuthHealthAndStaticPaths(string path)
+    public void ShouldSkip_ShouldIgnoreAuthHealthErrorAndStaticPaths(string path)
     {
         Assert.True(AuthenticationPathExclusions.ShouldSkip(new PathString(path)));
     }

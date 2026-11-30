@@ -1,6 +1,8 @@
 using System.Security.Claims;
+using System.Text.Json;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Enums;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
+using GovUK.Dfe.CoreLibs.Http.Models;
 using GovUK.Dfe.CoreLibs.Security.Authorization;
 using GovUK.Dfe.FlexForms.Api.Client.Contracts;
 using GovUK.Dfe.FlexForms.Web.Security;
@@ -126,11 +128,29 @@ public class UserPermissionsCacheTests
     [Theory]
     [InlineData(401)]
     [InlineData(403)]
-    public async Task RefreshAsync_RethrowsAuthFailures_SoTheMiddlewareCanLogOut(int status)
+    public async Task RefreshAsync_RethrowsAuthFailures_SoTheMiddlewareCanHandleThem(int status)
     {
         var client = Substitute.For<IUsersClient>();
         client.GetMyPermissionsAsync(Arg.Any<CancellationToken>())
             .ThrowsAsync(new ExternalApplicationsException("denied", status, "", new Dictionary<string, IEnumerable<string>>(), null));
+
+        await Assert.ThrowsAsync<ExternalApplicationsException>(
+            () => UserPermissionsCache.RefreshAsync(_cache, client, SignedInUser()));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_RethrowsTenantMembershipDenial()
+    {
+        var body = JsonSerializer.Serialize(new ExceptionResponse
+        {
+            StatusCode = 403,
+            ErrorId = TenantMembershipDenial.ErrorId,
+            Message = "Denied"
+        });
+        var client = Substitute.For<IUsersClient>();
+        client.GetMyPermissionsAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ExternalApplicationsException(
+                "API error", 403, body, new Dictionary<string, IEnumerable<string>>(), null));
 
         await Assert.ThrowsAsync<ExternalApplicationsException>(
             () => UserPermissionsCache.RefreshAsync(_cache, client, SignedInUser()));
