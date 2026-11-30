@@ -1,6 +1,5 @@
 using GovUK.Dfe.FlexForms.Application.Diagnostics;
 using GovUK.Dfe.FlexForms.Web.Constants;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using GovUK.Dfe.FlexForms.Web.Security;
 using GovUK.Dfe.FlexForms.Web.Telemetry;
@@ -62,12 +61,14 @@ public class PermissionsCacheMiddleware(
                 }
                 catch (ExternalApplicationsException ex) when (TenantMembershipDenial.IsMatch(ex))
                 {
-                    await DenyNoTenantMembershipAsync(context, logger);
+                    DenyNoTenantMembership(context, logger);
                     return;
                 }
                 catch (ExternalApplicationsException ex) when (ex.StatusCode == 401)
                 {
-                    context.Response.Redirect("/Logout?reason=auth_failed");
+                    // Real auth failure on a tenant-scoped page. /Error/* is excluded so a prior
+                    // 404/400 redirect cannot reach here via a tenant-less Exchange-401.
+                    context.Response.Redirect("/Error/Forbidden");
                     return;
                 }
                 catch (ExternalApplicationsException ex) when (ex.StatusCode == 403 && IsAuthenticationFailure(ex))
@@ -82,14 +83,14 @@ public class PermissionsCacheMiddleware(
                         "Permission denied fetching permissions for {UserId}",
                         reportingUserIdGenerator.ForLogging(context));
                 }
-                catch (HttpRequestException ex) when (ex.Message.Contains("403") || ex.Message.Contains("Forbidden"))
+                catch (HttpRequestException ex) when (IsHttpStatus(ex, System.Net.HttpStatusCode.Forbidden))
                 {
                     context.Response.Redirect("/Logout?reason=token_expired");
                     return;
                 }
-                catch (HttpRequestException ex) when (ex.Message.Contains("401") || ex.Message.Contains("Unauthorized"))
+                catch (HttpRequestException ex) when (IsHttpStatus(ex, System.Net.HttpStatusCode.Unauthorized))
                 {
-                    context.Response.Redirect("/Logout?reason=auth_failed");
+                    context.Response.Redirect("/Error/Forbidden");
                     return;
                 }
             }
@@ -100,10 +101,10 @@ public class PermissionsCacheMiddleware(
 
     /// <summary>
     /// Signed in with a valid identity, but not a member of this tenant. Show the reason on the
-    /// Forbidden page and sign out the local cookie (same as <see cref="TenantSessionBindingMiddleware"/>)
-    /// so later requests do not repeat the failing exchange. The IdP session is left alone.
+    /// Forbidden page and leave the cookie in place so the user can open <c>/Logout</c> and end
+    /// the IdP session (signing out the cookie here made that link redirect away unused).
     /// </summary>
-    private static async Task DenyNoTenantMembershipAsync(HttpContext context, ILogger? logger)
+    private static void DenyNoTenantMembership(HttpContext context, ILogger? logger)
     {
         logger?.LogWarning(
             "Signed-in user has no membership in tenant {TenantId}; showing access denied",
@@ -118,14 +119,29 @@ public class PermissionsCacheMiddleware(
             tempData.Save();
         }
 
-        await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         context.Response.Redirect("/Error/Forbidden");
     }
 
-    private static bool IsAuthenticationFailure(ExternalApplicationsException ex) =>
-        ex.Message.Contains("token", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("expired", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("Not authenticated", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("No user identifier", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// NSwag builds <see cref="ExternalApplicationsException.Message"/> as message + status + body,
+    /// so substring checks on Message false-positive on unrelated JSON (e.g. a GUID containing "401").
+    /// Prefer the typed status on <see cref="HttpRequestException"/> when present.
+    /// </summary>
+    private static bool IsHttpStatus(HttpRequestException ex, System.Net.HttpStatusCode status) =>
+        ex.StatusCode == status;
+
+    private static bool IsAuthenticationFailure(ExternalApplicationsException ex)
+    {
+        // Use the leading line only — the generated Message appends "Status:" and the response body.
+        var message = ex.Message;
+        var endOfFirstLine = message.IndexOf('\n');
+        if (endOfFirstLine >= 0)
+            message = message[..endOfFirstLine];
+
+        return message.Contains("token", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("expired", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Not authenticated", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("No user identifier", StringComparison.OrdinalIgnoreCase);
+    }
 }

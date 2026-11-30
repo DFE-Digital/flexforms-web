@@ -49,11 +49,22 @@ public static class TenantMembershipDenial
             && ContainsUserNotFoundMarker(exception.Response);
     }
 
-    public static bool IsMatch(ExceptionResponse? response) =>
-        response is not null
-        && (IsMatch(response.ErrorId)
-            || ContainsNotMemberMarker(response.Message)
-            || ContainsUserNotFoundMarker(response.Message));
+    public static bool IsMatch(ExceptionResponse? response)
+    {
+        if (response is null)
+            return false;
+
+        // Stable client ErrorId — enough on its own (body StatusCode was historically omitted).
+        if (IsMatch(response.ErrorId))
+            return true;
+
+        // Phrase markers only for exchange-shaped 403/404 bodies, not arbitrary API 400/404s.
+        if (response.StatusCode is not (StatusCodes.Status403Forbidden or StatusCodes.Status404NotFound))
+            return false;
+
+        return ContainsNotMemberMarker(response.Message)
+            || ContainsUserNotFoundMarker(response.Message);
+    }
 
     private static bool IsMatch(string? errorId) =>
         string.Equals(errorId, ErrorId, StringComparison.Ordinal);

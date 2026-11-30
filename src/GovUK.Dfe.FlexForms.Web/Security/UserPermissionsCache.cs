@@ -106,7 +106,9 @@ public static class UserPermissionsCache
         }
         catch (ExternalApplicationsException ex) when (ex.StatusCode is 401 or 403)
         {
-            // Auth/authorisation failures must reach PermissionsCacheMiddleware (logout vs Forbidden).
+            // Auth/authorisation failures must reach PermissionsCacheMiddleware (Forbidden vs logout).
+            // Tenant-less paths such as /Error/* must be in AuthenticationPathExclusions so this
+            // rethrow cannot fire after a 404/400 redirect (no tenant → synthetic Exchange-401).
             throw;
         }
         catch (Exception ex)
