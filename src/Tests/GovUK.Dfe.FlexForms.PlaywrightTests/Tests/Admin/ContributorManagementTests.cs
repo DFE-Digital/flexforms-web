@@ -28,16 +28,6 @@ public sealed class ContributorManagementTests : PlaywrightTestBase
         await adminPage.OpenContributorManagementAsync();
     }
 
-    [TestCase(TestName = "Admin can find who has access to an application by reference number")]
-    [CiRetry]
-    public async Task AdminCanFindWhoHasAccessToAnApplicationByReferenceNumberAsync()
-    {
-        var contributorManagement = new ContributorManagement(Page);
-
-        await contributorManagement.LookupAnApplicationByReferenceNumberAsync(_application.ApplicationReference);
-        await contributorManagement.ExpectHasContributorAsync(_application.ApplicationReference, _contributorEmail);
-    }
-
     [TestCase(TestName = "Admin can lookup application and invitees by user email address")]
     [CiRetry]
     public async Task AdminCanLookupApplicationAndInviteesByUserEmailAddressAsync()

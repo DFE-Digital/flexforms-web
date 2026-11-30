@@ -100,11 +100,3 @@ public sealed class ApplicationsTable
     }
 }
 
-public static class ApplicationsTableFormatting
-{
-    public static string FormatApplicationDisplayDate(DateTime? date = null)
-    {
-        var value = date ?? DateTime.Now;
-        return value.ToString("d MMMM yyyy", CultureInfo.GetCultureInfo("en-GB"));
-    }
-}

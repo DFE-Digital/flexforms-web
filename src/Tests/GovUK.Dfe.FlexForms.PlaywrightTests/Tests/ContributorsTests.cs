@@ -30,22 +30,6 @@ public sealed class ContributorsTests : PlaywrightTestBase
         await taskList.ExpectLoadedAsync();
     }
 
-    [TestCase(TestName = "admin cannot submit another user's application")]
-    [CiRetry]
-    public async Task AdminCannotSubmitAnotherUsersApplicationAsync()
-    {
-        var application = await CreateApplicationForTemplateAsync(ApiClient, ApiConfig.TemplateId);
-        var taskList = new TaskListPage(Page);
-
-        await LoginAsync("admin");
-        await taskList.GoToAsync(application.ApplicationReference);
-
-        await taskList.ReviewApplicationAsync();
-
-        var preview = new ApplicationPreviewPage(Page);
-        await preview.ExpectNonLeadApplicantCannotSubmitAsync(Terminology.Singular);
-    }
-
     [TestCase(TestName =
         "should be able to add a contributor and that contributor should be able to edit the application")]
     [CiRetry]

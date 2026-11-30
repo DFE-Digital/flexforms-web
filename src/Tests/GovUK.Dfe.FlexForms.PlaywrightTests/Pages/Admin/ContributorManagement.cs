@@ -9,12 +9,6 @@ public sealed class ContributorManagement(IPage page) : BasePage(page)
 
     public async Task GoToAsync() => await Page.GotoAsync("/admin/contributor-management");
 
-    public async Task LookupAnApplicationByReferenceNumberAsync(string referenceNumber)
-    {
-        await ById("ReferenceNumber").FillAsync(referenceNumber);
-        await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Look up contributors" }).ClickAsync();
-    }
-
     public async Task LookupApplicationsByUserAsync(string email)
     {
         await ById("Email").FillAsync(email);
@@ -22,16 +16,6 @@ public sealed class ContributorManagement(IPage page) : BasePage(page)
             .ClickAsync();
         await Assertions.Expect(Page).ToHaveURLAsync(
             new Regex(@"/admin/contributor-management\?email=.+"));
-    }
-
-    public async Task ExpectHasContributorAsync(string reference, string email)
-    {
-        await Assertions.Expect(Page.Locator("p.govuk-body").Filter(new LocatorFilterOptions
-        {
-            HasText = $"Reference {reference}",
-        })).ToBeVisibleAsync();
-
-        await Assertions.Expect(ContributorRow(email)).ToBeVisibleAsync();
     }
 
     private ILocator ContributorRow(string email) =>

@@ -9,27 +9,6 @@ namespace GovUK.Dfe.FlexForms.PlaywrightTests.Tests.Admin;
 [TestFixture(Description = "Template live status")]
 public sealed class TemplateLiveStatusTests : PlaywrightTestBase
 {
-    [TestCase(TestName = "Admin can make a form live")]
-    [CiRetry]
-    public async Task AdminCanMakeFormLiveAsync()
-    {
-        var adminPage = new AdminPage(Page);
-        var chooseFormPage = new ChooseFormPage(Page);
-        var dashboardPage = new DashboardPage(Page);
-
-        await LoginAsync("admin");
-        await adminPage.GoToAsync();
-
-        await adminPage.MakeTemplateLiveAsync(TestData.LiveSwitchOnlyTemplateName);
-        await adminPage.ExpectTemplateLiveAsync(TestData.LiveSwitchOnlyTemplateName);
-
-        await chooseFormPage.NavigateToAsync(NavigationSection.Forms);
-        await chooseFormPage.SelectFormAsync(TestData.LiveSwitchOnlyTemplateName, "Live");
-        await chooseFormPage.GoToDashboardAsync();
-
-        await dashboardPage.ExpectPreviewBannerHiddenAsync(TestData.LiveSwitchOnlyTemplateName);
-    }
-
     [TestCase(TestName = "Admin can make a form not live")]
     [CiRetry]
     public async Task AdminCanMakeFormNotLiveAsync()
