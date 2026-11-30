@@ -174,6 +174,16 @@ public class AutoCompleteTaskServiceTests
     }
 
     [Fact]
+    public async Task Persistence_failures_propagate()
+    {
+        Missing();
+        CurrentStatus(TaskStatus.InProgress);
+        _state.SaveTaskStatusAsync(default, default!, default).ThrowsAsyncForAnyArgs(new HttpRequestException("api down"));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => Sut().EvaluateAsync(NewState(NewTask("automatic")), new()));
+    }
+
+    [Fact]
     public async Task Dependent_derived_task_is_reevaluated_when_source_field_belongs_to_current_task()
     {
         Missing();

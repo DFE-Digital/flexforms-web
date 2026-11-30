@@ -66,6 +66,8 @@ public sealed class AutoCompleteTaskService(
         string pageId,
         Dictionary<string, object> formData)
     {
+        List<string> errors;
+        Domain.Models.TaskStatus currentStatus;
         try
         {
             if (!TaskCompletionPolicy.IsAutomatic(task, template))
@@ -83,36 +85,39 @@ public sealed class AutoCompleteTaskService(
                 task.TaskId,
                 logger);
 
-            var errors = TaskCompletionRules.CollectStandardAndCollectionErrors(
+            errors = TaskCompletionRules.CollectStandardAndCollectionErrors(
                 task, template, formData, fieldRequirementService, visibility, logger);
             errors.AddRange(TaskCompletionRules.CollectDerivedErrors(task, formData, derivedCollectionFlowService));
 
-            var isComplete = errors.Count == 0;
-            var currentStatus = applicationStateService.CalculateTaskStatus(
+            currentStatus = applicationStateService.CalculateTaskStatus(
                 task.TaskId, template, formData, state.ApplicationId, state.ApplicationStatus);
-            var isCurrentlyCompleted = currentStatus == Domain.Models.TaskStatus.Completed;
-
-            if (isComplete && !isCurrentlyCompleted)
-            {
-                await applicationStateService.SaveTaskStatusAsync(
-                    state.ApplicationId!.Value, task.TaskId, Domain.Models.TaskStatus.Completed);
-            }
-            else if (!isComplete && isCurrentlyCompleted)
-            {
-                var revertedStatus = CompleteFormTaskService.HasAnyTaskData(task, formData)
-                    ? Domain.Models.TaskStatus.InProgress
-                    : Domain.Models.TaskStatus.NotStarted;
-                await applicationStateService.SaveTaskStatusAsync(
-                    state.ApplicationId!.Value, task.TaskId, revertedStatus);
-            }
-
-            return new AutoCompleteTaskResult(true, isComplete, errors);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Automatic task completion failed for task {TaskId}", task.TaskId);
+            logger.LogError(ex, "Automatic task completion evaluation failed for task {TaskId}", task.TaskId);
             return AutoCompleteTaskResult.NotApplicable;
         }
+
+        var isComplete = errors.Count == 0;
+        var isCurrentlyCompleted = currentStatus == Domain.Models.TaskStatus.Completed;
+
+        // Persistence failures propagate to the normal error boundary; SaveTaskStatusAsync
+        // restores the previous session status so the next evaluation can retry.
+        if (isComplete && !isCurrentlyCompleted)
+        {
+            await applicationStateService.SaveTaskStatusAsync(
+                state.ApplicationId!.Value, task.TaskId, Domain.Models.TaskStatus.Completed);
+        }
+        else if (!isComplete && isCurrentlyCompleted)
+        {
+            var revertedStatus = CompleteFormTaskService.HasAnyTaskData(task, formData)
+                ? Domain.Models.TaskStatus.InProgress
+                : Domain.Models.TaskStatus.NotStarted;
+            await applicationStateService.SaveTaskStatusAsync(
+                state.ApplicationId!.Value, task.TaskId, revertedStatus);
+        }
+
+        return new AutoCompleteTaskResult(true, isComplete, errors);
     }
 
     private static List<TaskModel> GetDependentDerivedTasks(FormTemplate template, TaskModel sourceTask)

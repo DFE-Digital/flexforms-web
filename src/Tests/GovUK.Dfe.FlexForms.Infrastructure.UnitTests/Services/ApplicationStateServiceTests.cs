@@ -237,6 +237,45 @@ public class ApplicationStateServiceTests
     }
 
     [Fact]
+    public async Task SaveTaskStatusAsync_RestoresPreviousSessionStatus_WhenApiSaveFails()
+    {
+        var applicationId = Guid.NewGuid();
+        var sessionKey = $"TaskStatus_{applicationId}_task-1";
+        var sessionStore = CreateSessionStore(store =>
+            store.SetString(sessionKey, Domain.Models.TaskStatus.InProgress.ToString()));
+        _applicationResponseService
+            .When(s => s.SaveTaskStatusToSession(applicationId, "task-1", Arg.Any<string>()))
+            .Do(ci => sessionStore.SetString(sessionKey, ci.ArgAt<string>(2)));
+        _applicationResponseService.SaveApplicationResponseAsync(applicationId, Arg.Any<Dictionary<string, object>>())
+            .ThrowsAsync(new HttpRequestException("api down"));
+        var service = CreateService(sessionStore);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            service.SaveTaskStatusAsync(applicationId, "task-1", Domain.Models.TaskStatus.Completed));
+
+        Assert.Equal(Domain.Models.TaskStatus.InProgress.ToString(), sessionStore.GetString(sessionKey));
+    }
+
+    [Fact]
+    public async Task SaveTaskStatusAsync_RemovesSessionStatus_WhenApiSaveFailsAndNoPreviousStatus()
+    {
+        var applicationId = Guid.NewGuid();
+        var sessionKey = $"TaskStatus_{applicationId}_task-1";
+        var sessionStore = CreateSessionStore();
+        _applicationResponseService
+            .When(s => s.SaveTaskStatusToSession(applicationId, "task-1", Arg.Any<string>()))
+            .Do(ci => sessionStore.SetString(sessionKey, ci.ArgAt<string>(2)));
+        _applicationResponseService.SaveApplicationResponseAsync(applicationId, Arg.Any<Dictionary<string, object>>())
+            .ThrowsAsync(new HttpRequestException("api down"));
+        var service = CreateService(sessionStore);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            service.SaveTaskStatusAsync(applicationId, "task-1", Domain.Models.TaskStatus.Completed));
+
+        Assert.Null(sessionStore.GetString(sessionKey));
+    }
+
+    [Fact]
     public void CalculateTaskStatus_ReturnsCompleted_WhenExplicitSessionStatusIsCompleted()
     {
         var applicationId = Guid.NewGuid();
