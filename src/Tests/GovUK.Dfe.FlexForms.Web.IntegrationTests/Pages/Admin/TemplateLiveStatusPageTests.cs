@@ -6,7 +6,8 @@ namespace GovUK.Dfe.FlexForms.Web.IntegrationTests.Pages.Admin;
 
 /// <summary>
 /// An admin switching a form live or not live from the admin home, and the preview banner that a form
-/// which is not live carries once it is chosen.
+/// which is not live carries once it is chosen. The template list is the API's answer on every request;
+/// the session keeps the live flag from when the form was chosen, and the Web must bring it up to date.
 /// </summary>
 public sealed class TemplateLiveStatusPageTests : IClassFixture<FlexFormsWebHost>
 {
@@ -19,14 +20,7 @@ public sealed class TemplateLiveStatusPageTests : IClassFixture<FlexFormsWebHost
     public TemplateLiveStatusPageTests(FlexFormsWebHost host)
     {
         _host = host;
-        host.Api.Respond(
-            StubFlexFormsApi.Request("GET", "/v1/templates"),
-            new[]
-            {
-                Template(IntegrationTestTenant.TemplateId, IntegrationTestTenant.TemplateName, isLive: true),
-                Template(PreviewFormId, PreviewFormName, isLive: false),
-            },
-            priority: 1);
+        StubTemplateList(previewFormIsLive: false);
         host.Api.Respond(
             StubFlexFormsApi.Request("PUT", "/v1/templates/*/live", Admin),
             Template(PreviewFormId, PreviewFormName, isLive: true));
@@ -49,10 +43,7 @@ public sealed class TemplateLiveStatusPageTests : IClassFixture<FlexFormsWebHost
         var sentBefore = LiveRequests().Count;
 
         var home = await HtmlPage.GetAsync(admin, "/admin");
-        var form = home.QueryAll("form")
-            .OfType<AngleSharp.Html.Dom.IHtmlFormElement>()
-            .Single(f => f.TextContent.Contains(button) && FormRow(f).Contains(formName));
-        using var response = await home.SubmitAsync(admin, form);
+        using var response = await home.SubmitAsync(admin, LiveSwitchFor(home, formName, button));
 
         var after = await HtmlPage.FollowAsync(admin, response);
         Assert.Contains(expectedMessage, after.Query(".govuk-notification-banner--success")?.TextContent);
@@ -79,6 +70,58 @@ public sealed class TemplateLiveStatusPageTests : IClassFixture<FlexFormsWebHost
         var banner = dashboard.QueryAll(".environment-banner").Any(b => b.TextContent.Contains($"THIS IS A PREVIEW OF {formName}"));
         Assert.Equal(expectBanner, banner);
     }
+
+    [Fact]
+    public async Task MakingAPreviewedFormLive_ShouldShowItAsLive_AndDropThePreviewBannerWithoutChoosingItAgain()
+    {
+        using var admin = await _host.SignInAsync(Admin);
+        var chooser = await HtmlPage.GetAsync(admin, "/templates");
+        using (await chooser.SubmitAsync(
+                   admin, chooser.FormWith("SelectedTemplateId"), new Dictionary<string, string?> { ["SelectedTemplateId"] = PreviewFormId.ToString() }))
+        {
+        }
+
+        Assert.True(HasPreviewBanner(await HtmlPage.GetAsync(admin, "/applications/dashboard")));
+
+        try
+        {
+            var home = await HtmlPage.GetAsync(admin, "/admin");
+            using var response = await home.SubmitAsync(admin, LiveSwitchFor(home, PreviewFormName, "Make live"));
+
+            // What the API returns from now on.
+            StubTemplateList(previewFormIsLive: true);
+            var after = await HtmlPage.FollowAsync(admin, response);
+
+            Assert.Contains("Template is now live for end users.", after.Query(".govuk-notification-banner--success")?.TextContent);
+            Assert.NotNull(LiveSwitchFor(after, PreviewFormName, "Make not live"));
+            Assert.False(HasPreviewBanner(await HtmlPage.GetAsync(admin, "/applications/dashboard")));
+        }
+        finally
+        {
+            StubTemplateList(previewFormIsLive: false);
+        }
+    }
+
+    private static readonly Guid TemplateListStubId = Guid.Parse("aaaaaaaa-0000-4000-8000-0000000000c5");
+
+    private void StubTemplateList(bool previewFormIsLive)
+        => _host.Api.Respond(
+            StubFlexFormsApi.Request("GET", "/v1/templates"),
+            new[]
+            {
+                Template(IntegrationTestTenant.TemplateId, IntegrationTestTenant.TemplateName, isLive: true),
+                Template(PreviewFormId, PreviewFormName, isLive: previewFormIsLive),
+            },
+            priority: 1,
+            id: TemplateListStubId);
+
+    private static bool HasPreviewBanner(HtmlPage page)
+        => page.QueryAll(".environment-banner").Any(b => b.TextContent.Contains($"THIS IS A PREVIEW OF {PreviewFormName}"));
+
+    private static AngleSharp.Html.Dom.IHtmlFormElement LiveSwitchFor(HtmlPage page, string formName, string button)
+        => page.QueryAll("form")
+            .OfType<AngleSharp.Html.Dom.IHtmlFormElement>()
+            .Single(f => f.TextContent.Contains(button) && FormRow(f).Contains(formName));
 
     private IReadOnlyList<WireMock.IRequestMessage> LiveRequests() => _host.Api.Received("PUT", "/v1/templates/*/live");
 
