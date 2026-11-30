@@ -56,7 +56,7 @@ public sealed class AccessDenialTests(FlexFormsWebHost host) : IClassFixture<Fle
     }
 
     [Fact]
-    public async Task AUserRemovedFromTheTenant_ShouldBeToldWhy_AndSignedOut()
+    public async Task AUserRemovedFromTheTenant_ShouldBeToldWhy_AndOfferedSignOut()
     {
         var removed = TestUser.NewApplicant("removed.user@alpha.example");
         RefuseExchange(StubFlexFormsApi.Request("POST", "/v1/tokens/exchange").WithBody(new WildcardMatcher($"*{removed.IdToken}*")));
@@ -70,9 +70,12 @@ public sealed class AccessDenialTests(FlexFormsWebHost host) : IClassFixture<Fle
         Assert.Equal("You do not have permission", forbidden.Heading?.TextContent.Trim());
         Assert.Contains("You are not authorised to access this service.", forbidden.Text);
         Assert.Equal("Exchange-403-NoTenantMembership", forbidden.Query(".govuk-tag--red")?.TextContent.Trim());
-        Assert.Contains("You have been signed out of this service.", forbidden.Text);
+        Assert.Contains(forbidden.QueryAll("a"), a => a.GetAttribute("href") == "/Logout" && a.TextContent.Trim() == "sign out");
+
+        // Still signed in, so the sign-out link can end the identity provider session; each request is refused again.
         using var afterwards = await client.GetAsync("/applications/dashboard");
-        Assert.StartsWith($"{host.Api.BaseUrl}{IntegrationTestTenant.DfESignInPath}/auth?", afterwards.Headers.Location!.ToString());
+        Assert.Equal(HttpStatusCode.Redirect, afterwards.StatusCode);
+        Assert.Equal("/Error/Forbidden", afterwards.Headers.Location?.OriginalString);
     }
 
     [Fact]

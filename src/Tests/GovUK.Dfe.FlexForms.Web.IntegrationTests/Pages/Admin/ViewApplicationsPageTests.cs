@@ -69,8 +69,12 @@ public sealed class ViewApplicationsPageTests(FlexFormsWebHost host) : IClassFix
 
         using var taskList = await applicant.GetAsync($"/applications/{Reference}");
 
-        Assert.Equal(HttpStatusCode.Redirect, taskList.StatusCode);
-        Assert.Equal("/Error/NotFound", taskList.Headers.Location?.OriginalString);
+        var notFound = await HtmlPage.FollowAsync(applicant, taskList);
+        Assert.Equal("/Error/NotFound", notFound.Path);
+        Assert.Equal("Page not found", notFound.Heading?.TextContent.Trim());
+
+        // The error page must not cost the applicant their session.
+        Assert.NotNull(await HtmlPage.GetAsync(applicant, "/applications/dashboard"));
     }
 
     private void StubList(ApplicationStatus status)
