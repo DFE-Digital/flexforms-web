@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
 using GovUK.Dfe.FlexForms.Api.Client.Contracts;
 using GovUK.Dfe.FlexForms.Application.Options;
@@ -16,7 +15,6 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.Admin;
 /// <summary>
 /// Admin browser of all applications for a selected tenant template (Admin / SuperAdmin).
 /// </summary>
-[ExcludeFromCodeCoverage]
 [Authorize(Roles = AdminAccessHelper.AuthorizeRoles)]
 public class ApplicationsModel(
     IApplicationsClient applicationsClient,

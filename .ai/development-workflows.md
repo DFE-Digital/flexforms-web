@@ -16,6 +16,25 @@ The Web project's `BuildDockerImage` target runs `docker compose` after build wh
 
 `dotnet test GovUK.Dfe.FlexForms.Web.sln` — Domain, Application, Infrastructure.UnitTests, Web.UnitTests (includes architecture guards).
 
+### Web integration tests (in-process host)
+
+`src/Tests/GovUK.Dfe.FlexForms.Web.IntegrationTests` boots the real Web host with `WebApplicationFactory<Program>` (**Verified**). It runs in the normal `dotnet test` step; it needs no Docker, Redis, Service Bus or network.
+
+- `Hosting/FlexFormsWebHost` is the class fixture. It sets the environment to `IntegrationTest` (`Configuration/IntegrationTestEnvironment`) and points `PlatformBootstrap:ApiBaseUrl` at `StubFlexFormsApi`, a WireMock server.
+- In `IntegrationTest`, Program skips `appsettings.bootstrap.json` (it points at a deployed platform API) and `AddPlatformTenantConfiguration` registers `IntegrationTestPlatformAccessTokenProvider` instead of the Entra one. The stub provider throws if built in any other environment. Both are pinned by `Web.UnitTests` (`IntegrationTestEnvironmentTests`, `PlatformBootstrapExtensionsTests`), including Production and Staging.
+- Host settings come back from the stub's `v1/host-config` (`IntegrationTestTenant.HostConfiguration`), tenant settings from `v1/tenant-config` (one tenant, `alpha.integration.test`, one live template). Use `CreateTenantClient()` so requests carry that hostname.
+- `IntegrationTestServices` swaps the outside services: an in-memory `IAdvancedRedisCacheService` under the CoreLibs session, distributed-cache and token-cache adapters; in-memory `ISharedCacheStore` and `IInfectedFileStore`; the two Redis backplane hosted services removed; `IConnectionMultiplexer` throws; MassTransit test harness (loopback) instead of Service Bus; a fixed `ITokenAcquisitionService` token; Azure data-protection keys off (`DataProtection:UseAzure=false` from host config).
+- Sign-in: `SignInAsync(TestUser)` posts to `/integration-test/sign-in`, a test-only endpoint that signs in with the app's own cookie scheme, with the claims, tenant stamp and id token DfE Sign-in would give. It does not use Test Authentication (its gate does not allow `IntegrationTest`) or `InternalServiceAuth`. After that, every request goes through the real cookie, session, token exchange and permissions middleware.
+- `TestUser` stubs the token exchange (matched on the user's id token) and the user's own calls (matched on their API token): `v1/me/permissions`, `v1/me/applications`. `TestUser.Applicant` has the User role, `TestUser.Admin` the Admin role.
+- `StubFlexFormsApi.UnmatchedRequests` lists calls no stub matched; tests assert it is empty after a page renders, so a page that starts calling a new endpoint fails loudly. The server logs (Serilog console) show the unmatched URL.
+- `HtmlPage` parses a served page (AngleSharp) and posts its forms as a browser would, antiforgery token included. Pick the form with `FormWith(fieldName)` or `FormWithButton(text)`: the cookie banner's forms come first on every page. Pass `button:` when the button carries its own handler (`asp-page-handler` on a button becomes `formaction`).
+- Tenant settings (banner, dashboard, check your answers, submitted page, feature flags, `InternalServiceAuth`) reach the Web as tenant configuration. `UseTenantSettingsAsync(settings)` serves them and drops the host's cached copy, as a save does; call it with none in `DisposeAsync` to go back to the defaults. `IntegrationTestTenant.StubTenantConfiguration` changes what the stub serves without dropping the cache, for a test that checks the page under test drops it.
+- The host caches tenant configuration and each form's status labels. A test that changes what the stub serves must invalidate, or be testing that the page does.
+- `StubFlexFormsApi.Received(method, path)` returns the requests the host sent, to check what a save posted. `Respond(..., id:)` gives a stub an id so a later call replaces it, and `Remove(id)` takes it away. Stubs answer per host, and each test class has its own host.
+- Stub the status codes and bodies the generated API client expects, or it throws: `201` for a create (custom status), `200` with a body for set-live and delete. Any other status, or an empty body, throws in the client and the page shows an error.
+- `TestApplications.StubOpened` serves `v1/applications/reference/{reference}` with a template schema and lead applicant (task list, preview, submitted page); `StubRefused` gives the API's 403. `TestUser.NewApplicant`, `NewAdmin` and `NewTemplateManager` make users with their own dashboards. A host stubs each email's calls once, so give each new user its own email.
+- Page tests live in `Pages/` and `Pages/Admin/`, denial tests in `Security/`. They replace the Playwright journeys that only checked a page against the API's answer; Playwright keeps the journeys that need a browser (JavaScript, such as `data-confirm` dialogs) or the deployed API.
+
 Playwright: NUnit project, journeys against the template set by `TEMPLATE_ID` (`Tests/` and `Tests/Admin/`). Every test runs in CI; there is no `SERVICE` filter.
 
 Playwright sets `window.Cypress = true` (the name is left over from the removed Cypress suite; `notifications.js` checks it) with `Context.AddInitScriptAsync` (`PlaywrightTestBase`), so every tab in the test gets it, including the Template Studio preview tab. A page-level init script does not reach tabs the page opens. Without the flag, a tab runs the SignalR and unread-count fetches, which can overwrite session state (see `.ai/known-pitfalls.md` #21).
@@ -32,6 +51,8 @@ Playwright parallel runs (**Verified** in test code; timings **Unverified** unti
 - Workflow artifacts in this repository are public. `playwright.yml` uploads the TRX file as the report artifact and, on failure, `test-results/` (videos and screenshots); retention is 5 days.
 
 When adding PageModels, add Application use-case tests — not only PageModel tests.
+
+Coverage: Sonar's `sonar.coverage.exclusions` (in `dotnet-ci.yml`) includes `**/*.cshtml.cs`, so no PageModel counts towards Sonar coverage, with or without `[ExcludeFromCodeCoverage]`; the attribute only changes the coverlet report. Take the attribute off a class in the commit that brings it to 80% line coverage, and don't add it to a class that is tested.
 
 ## Template JSON
 
