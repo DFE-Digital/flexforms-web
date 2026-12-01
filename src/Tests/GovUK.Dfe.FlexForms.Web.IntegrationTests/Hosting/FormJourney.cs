@@ -39,7 +39,7 @@ public sealed class FormJourney
     {
         var choices = labels.Select(ChoiceLabelled).ToList();
         var names = choices.Select(c => c.Name!).Distinct().ToList();
-        Assert.True(names.Count == 1, $"The labels {string.Join(", ", labels)} are not options of one question on {Page.Path}.");
+        Assert.True(names.Count == 1, $"The labels {string.Join(", ", labels)} are not options of one question on {Where()}.");
 
         await SaveAndContinueAsync(choices.Select(c => KeyValuePair.Create(names[0], (string?)c.Value)));
     }
@@ -50,7 +50,7 @@ public sealed class FormJourney
         var name = $"Data[{fieldId}]";
         Assert.True(
             Page.FormWith(SaveFormField).Elements.Any(e => e.GetAttribute("name") == name),
-            $"There is no {fieldId} field to fill in on {Page.Path}.");
+            $"There is no {fieldId} field to fill in on {Where()}.");
         await SaveAndContinueAsync([KeyValuePair.Create(name, (string?)text)]);
     }
 
@@ -62,7 +62,7 @@ public sealed class FormJourney
     public async Task GoToLinkAsync(string id)
     {
         var link = Page.Query($"a[id=\"{id}\"]")
-                   ?? throw new InvalidOperationException($"No link #{id} on {Page.Path}.");
+                   ?? throw new InvalidOperationException($"No link #{id} on {Where()}.");
         Page = await HtmlPage.GetAsync(_client, link.GetAttribute("href")!);
     }
 
@@ -70,10 +70,11 @@ public sealed class FormJourney
     public void ExpectPage(string pageId)
         => Assert.True(
             CurrentPath.StartsWith(_taskPath + "/") && CurrentPath.EndsWith("/" + pageId),
-            $"Expected page {pageId} of {_taskPath}, but was on {Page.Path}.");
+            $"Expected page {pageId}, but the journey is on {Where()}.");
 
     /// <summary>Expects the journey to be back on this task's summary.</summary>
-    public void ExpectSummary() => Assert.Equal(_taskPath, CurrentPath);
+    public void ExpectSummary()
+        => Assert.True(CurrentPath == _taskPath, $"Expected the task summary, but the journey is on {Where()}.");
 
     /// <summary>Whether the task summary has a row for <paramref name="fieldId"/>.</summary>
     public bool Lists(string fieldId) => Page.Query($"[id=\"field-{fieldId.ToLowerInvariant()}\"]") is not null;
@@ -81,10 +82,11 @@ public sealed class FormJourney
     private async Task SaveAndContinueAsync(IEnumerable<KeyValuePair<string, string?>> answers)
     {
         using var response = await Page.SubmitAsync(_client, Page.FormWith(SaveFormField), answers);
-        var error = response.IsSuccessStatusCode
-            ? (await HtmlPage.ParseAsync(Page.Path, response)).Query(".govuk-error-summary")?.TextContent.Trim()
+        var errors = response.IsSuccessStatusCode
+            ? (await HtmlPage.ParseAsync(Page.Path, response)).Query(".govuk-error-summary")?.QuerySelectorAll("li")
+                .Select(li => li.TextContent.Trim()).ToList()
             : null;
-        Assert.True(error is null, $"Save and continue on {Page.Path} was refused: {error}");
+        Assert.True(errors is null, $"Save and continue on {Where()} was refused: {string.Join("; ", errors ?? [])}");
         Page = await HtmlPage.FollowAsync(_client, response);
     }
 
@@ -93,9 +95,18 @@ public sealed class FormJourney
         var form = Page.FormWith(SaveFormField);
         return form.QuerySelectorAll("input[type=radio], input[type=checkbox]").OfType<IHtmlInputElement>()
                    .FirstOrDefault(input => LabelOf(form, input) == label)
-               ?? throw new InvalidOperationException($"No option labelled '{label}' on {Page.Path}.");
+               ?? throw new InvalidOperationException($"No option labelled '{label}' on {Where()}.");
     }
 
     private static string? LabelOf(IElement form, IElement input)
         => form.QuerySelector($"label[for=\"{input.Id}\"]")?.TextContent.Trim();
+
+    /// <summary>The page the journey is on, by its id within the task: "the task summary" or "page notes-page".</summary>
+    private string Where()
+    {
+        if (CurrentPath == _taskPath)
+            return "the task summary";
+
+        return CurrentPath.StartsWith(_taskPath + "/") ? $"page {CurrentPath[(_taskPath.Length + 1)..]}" : CurrentPath;
+    }
 }
