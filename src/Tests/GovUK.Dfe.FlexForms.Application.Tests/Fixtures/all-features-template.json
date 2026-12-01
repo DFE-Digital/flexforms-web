@@ -1,0 +1,2107 @@
+{
+  "templateId": "22BC3831-734E-4F17-87AE-7993520039CE",
+  "templateName": "Playwright all features",
+  "description": "Test-only template covering every supported field type and representative form-engine behaviour.",
+  "taskGroups": [
+    {
+      "groupId": "standard-fields-group",
+      "groupName": "Standard fields",
+      "groupOrder": 1,
+      "groupStatus": "NotStarted",
+      "tasks": [
+        {
+          "taskId": "standard-fields",
+          "taskName": "Complete standard fields",
+          "caption": "Text, email, long text, choices and date",
+          "taskOrder": 1,
+          "taskStatus": "NotStarted",
+          "pages": [
+            {
+              "pageId": "full-name-page",
+              "slug": "full-name",
+              "title": "What is your full name?",
+              "description": "",
+              "pageOrder": 1,
+              "fields": [
+                {
+                  "fieldId": "fullName",
+                  "type": "text",
+                  "label": {
+                    "value": "Full name",
+                    "isVisible": false,
+                    "validationLabelValue": "Full name"
+                  },
+                  "placeholder": "Full name",
+                  "tooltip": "Enter the name to display on the application.",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter your full name",
+                      "condition": null
+                    },
+                    {
+                      "type": "maxLength",
+                      "rule": 100,
+                      "message": "Full name must be 100 characters or less",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "contact-details-page",
+              "slug": "contact-details",
+              "title": "Contact details",
+              "description": "This page also covers rendering more than one field on a page.",
+              "pageOrder": 2,
+              "fields": [
+                {
+                  "fieldId": "phoneNumber",
+                  "type": "text",
+                  "label": {
+                    "value": "UK phone number",
+                    "isVisible": true,
+                    "validationLabelValue": "UK phone number"
+                  },
+                  "placeholder": "07700 900123",
+                  "tooltip": "For example, 07700 900123",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter a UK phone number",
+                      "condition": null
+                    },
+                    {
+                      "type": "regex",
+                      "rule": "^(?:0|\\\u002B?44)\\s?(\\d\\s?){9,10}$",
+                      "message": "Enter a UK phone number, for example 07700 900123",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                },
+                {
+                  "fieldId": "emailAddress",
+                  "type": "email",
+                  "label": {
+                    "value": "Email address",
+                    "isVisible": true,
+                    "validationLabelValue": "Email address"
+                  },
+                  "placeholder": "name@example.com",
+                  "tooltip": "We\u0027ll only use this to contact you about the application.",
+                  "required": null,
+                  "order": 2,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter an email address",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "optional-reference-page",
+              "slug": "optional-reference",
+              "title": "Do you have an optional reference?",
+              "description": "This overrides the template\u0027s default required policy.",
+              "pageOrder": 3,
+              "fields": [
+                {
+                  "fieldId": "optionalReference",
+                  "type": "text",
+                  "label": {
+                    "value": "Optional reference",
+                    "isVisible": false,
+                    "validationLabelValue": "Optional reference"
+                  },
+                  "placeholder": "Optional",
+                  "tooltip": "",
+                  "required": false,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "text-area-page",
+              "slug": "additional-comments",
+              "title": "Add additional comments",
+              "description": "",
+              "pageOrder": 4,
+              "fields": [
+                {
+                  "fieldId": "additionalComments",
+                  "type": "text-area",
+                  "label": {
+                    "value": "Additional comments",
+                    "isVisible": false,
+                    "validationLabelValue": "Additional comments"
+                  },
+                  "placeholder": "Enter additional comments",
+                  "tooltip": "This is a multi-line field without a visible count.",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter additional comments",
+                      "condition": null
+                    },
+                    {
+                      "type": "maxLength",
+                      "rule": 500,
+                      "message": "Additional comments must be 500 characters or less",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "character-count-page",
+              "slug": "application-reason",
+              "title": "Why are you making this application?",
+              "description": "",
+              "pageOrder": 5,
+              "fields": [
+                {
+                  "fieldId": "applicationReason",
+                  "type": "character-count",
+                  "label": {
+                    "value": "Why are you making this application?",
+                    "isVisible": false,
+                    "validationLabelValue": "Application reason"
+                  },
+                  "placeholder": null,
+                  "tooltip": "Give a concise reason.",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter why you are making this application",
+                      "condition": null
+                    },
+                    {
+                      "type": "maxWords",
+                      "rule": 100,
+                      "message": "Application reason must be 100 words or fewer",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "conditional-choice-page",
+              "slug": "conditional-choice",
+              "title": "Do you want to provide follow-up details?",
+              "description": "This answer controls whether the next page is shown.",
+              "pageOrder": 6,
+              "fields": [
+                {
+                  "fieldId": "provideFollowUp",
+                  "type": "radios",
+                  "label": {
+                    "value": "Do you want to provide follow-up details?",
+                    "isVisible": false,
+                    "validationLabelValue": "Follow-up choice"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select yes or no",
+                      "condition": null
+                    }
+                  ],
+                  "options": [
+                    {
+                      "value": "yes",
+                      "label": "Yes"
+                    },
+                    {
+                      "value": "no",
+                      "label": "No"
+                    }
+                  ],
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "conditional-follow-up-page",
+              "slug": "conditional-follow-up",
+              "title": "Provide follow-up details",
+              "description": "This page is skipped and its field hidden when the previous answer is no.",
+              "pageOrder": 7,
+              "fields": [
+                {
+                  "fieldId": "followUpDetails",
+                  "type": "text",
+                  "label": {
+                    "value": "Follow-up details",
+                    "isVisible": false,
+                    "validationLabelValue": "Follow-up details"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter follow-up details",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "topics-page",
+              "slug": "topics",
+              "title": "Which topics apply?",
+              "description": "Select all that apply. Governance and education each reveal a follow-up page.",
+              "pageOrder": 8,
+              "fields": [
+                {
+                  "fieldId": "topics",
+                  "type": "checkboxes",
+                  "label": {
+                    "value": "Which topics apply?",
+                    "isVisible": false,
+                    "validationLabelValue": "Topics"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select at least one topic",
+                      "condition": null
+                    }
+                  ],
+                  "options": [
+                    {
+                      "value": "finance",
+                      "label": "Finance"
+                    },
+                    {
+                      "value": "governance",
+                      "label": "Governance"
+                    },
+                    {
+                      "value": "education",
+                      "label": "Education"
+                    }
+                  ],
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "governance-details-page",
+              "slug": "governance-details",
+              "title": "Give governance details",
+              "description": "Shown when governance is selected.",
+              "pageOrder": 9,
+              "fields": [
+                {
+                  "fieldId": "governanceDetails",
+                  "type": "text",
+                  "label": {
+                    "value": "Governance details",
+                    "isVisible": false,
+                    "validationLabelValue": "Governance details"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter governance details",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "education-details-page",
+              "slug": "education-details",
+              "title": "Give education details",
+              "description": "Shown when education is selected, including alongside other topics.",
+              "pageOrder": 10,
+              "fields": [
+                {
+                  "fieldId": "educationDetails",
+                  "type": "text",
+                  "label": {
+                    "value": "Education details",
+                    "isVisible": false,
+                    "validationLabelValue": "Education details"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter education details",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "region-page",
+              "slug": "region",
+              "title": "Which region is this application for?",
+              "description": "",
+              "pageOrder": 11,
+              "fields": [
+                {
+                  "fieldId": "region",
+                  "type": "select",
+                  "label": {
+                    "value": "Region",
+                    "isVisible": false,
+                    "validationLabelValue": "Region"
+                  },
+                  "placeholder": "Select a region",
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select a region",
+                      "condition": null
+                    }
+                  ],
+                  "options": [
+                    {
+                      "value": "north-east",
+                      "label": "North East"
+                    },
+                    {
+                      "value": "north-west",
+                      "label": "North West"
+                    },
+                    {
+                      "value": "midlands",
+                      "label": "Midlands"
+                    },
+                    {
+                      "value": "london",
+                      "label": "London"
+                    },
+                    {
+                      "value": "south-east",
+                      "label": "South East"
+                    },
+                    {
+                      "value": "south-west",
+                      "label": "South West"
+                    }
+                  ],
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "proposed-date-page",
+              "slug": "proposed-date",
+              "title": "What is the proposed date?",
+              "description": "",
+              "pageOrder": 12,
+              "fields": [
+                {
+                  "fieldId": "proposedDate",
+                  "type": "date",
+                  "label": {
+                    "value": "Proposed date",
+                    "isVisible": false,
+                    "validationLabelValue": "Proposed date"
+                  },
+                  "placeholder": null,
+                  "tooltip": "For example, 27 3 2027",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter the proposed date",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": true,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            }
+          ],
+          "startAtFirstPageWhenNotStarted": true,
+          "summary": null,
+          "visibleInTaskList": true
+        }
+      ]
+    },
+    {
+      "groupId": "configured-fields-group",
+      "groupName": "Configured fields",
+      "groupOrder": 2,
+      "groupStatus": "NotStarted",
+      "tasks": [
+        {
+          "taskId": "configured-fields",
+          "taskName": "Complete configured fields",
+          "caption": "API-backed searches and document upload",
+          "taskOrder": 1,
+          "taskStatus": "NotStarted",
+          "pages": [
+            {
+              "pageId": "establishment-search-page",
+              "slug": "establishment-search",
+              "title": "Search for an establishment",
+              "description": "",
+              "pageOrder": 1,
+              "fields": [
+                {
+                  "fieldId": "establishmentSearch",
+                  "type": "complexField",
+                  "label": {
+                    "value": "Establishment",
+                    "isVisible": false,
+                    "validationLabelValue": "Establishment"
+                  },
+                  "placeholder": "Start typing to search for establishments...",
+                  "tooltip": "Enter at least 3 characters to search.",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select an establishment",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": {
+                    "id": "EstablishmentComplexField",
+                    "dropdownDisplay": null,
+                    "confirmationDisplay": null,
+                    "summaryDisplay": null
+                  },
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "local-authority-search-page",
+              "slug": "local-authority-search",
+              "title": "Search for a local authority",
+              "description": "",
+              "pageOrder": 2,
+              "fields": [
+                {
+                  "fieldId": "localAuthoritySearch",
+                  "type": "complexField",
+                  "label": {
+                    "value": "Local authority",
+                    "isVisible": false,
+                    "validationLabelValue": "Local authority"
+                  },
+                  "placeholder": "Start typing to search for local authorities...",
+                  "tooltip": "Enter at least 3 characters to search.",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select a local authority",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": {
+                    "id": "LocalAuthorityComplexField",
+                    "dropdownDisplay": null,
+                    "confirmationDisplay": null,
+                    "summaryDisplay": null
+                  },
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "diocese-search-page",
+              "slug": "diocese-search",
+              "title": "Search for a diocese",
+              "description": "",
+              "pageOrder": 3,
+              "fields": [
+                {
+                  "fieldId": "dioceseSearch",
+                  "type": "complexField",
+                  "label": {
+                    "value": "Diocese",
+                    "isVisible": false,
+                    "validationLabelValue": "Diocese"
+                  },
+                  "placeholder": "Start typing to search for dioceses...",
+                  "tooltip": "Enter at least 3 characters to search.",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select a diocese",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": {
+                    "id": "DioceseComplexField",
+                    "dropdownDisplay": null,
+                    "confirmationDisplay": null,
+                    "summaryDisplay": null
+                  },
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "mp-search-page",
+              "slug": "mp-search",
+              "title": "Find a Member of Parliament",
+              "description": "",
+              "pageOrder": 4,
+              "fields": [
+                {
+                  "fieldId": "mpSearch",
+                  "type": "complexField",
+                  "label": {
+                    "value": "Member of Parliament",
+                    "isVisible": false,
+                    "validationLabelValue": "Member of Parliament"
+                  },
+                  "placeholder": "Start typing a name...",
+                  "tooltip": "Enter at least 3 characters to search by name.",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select a Member of Parliament",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": {
+                    "id": "MpComplexField",
+                    "dropdownDisplay": null,
+                    "confirmationDisplay": null,
+                    "summaryDisplay": null
+                  },
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "document-upload-page",
+              "slug": "document-upload",
+              "title": "Upload supporting documents",
+              "description": "The tenant configuration permits multiple files.",
+              "pageOrder": 5,
+              "fields": [
+                {
+                  "fieldId": "supportingDocuments",
+                  "type": "complexField",
+                  "label": {
+                    "value": "Supporting documents",
+                    "isVisible": false,
+                    "validationLabelValue": "Supporting documents"
+                  },
+                  "placeholder": "Upload documents here...",
+                  "tooltip": "Upload one or more supporting documents.",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Upload at least one supporting document",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": {
+                    "id": "UploadDocumentsComplexField",
+                    "dropdownDisplay": null,
+                    "confirmationDisplay": null,
+                    "summaryDisplay": null
+                  },
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": true,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            }
+          ],
+          "startAtFirstPageWhenNotStarted": true,
+          "summary": null,
+          "visibleInTaskList": true
+        }
+      ]
+    },
+    {
+      "groupId": "conditional-navigation-group",
+      "groupName": "Conditional navigation",
+      "groupOrder": 3,
+      "groupStatus": "NotStarted",
+      "tasks": [
+        {
+          "taskId": "conditional-navigation",
+          "taskName": "Conditional navigation fields",
+          "caption": "Where Save and continue goes after a question with a follow-up",
+          "taskOrder": 1,
+          "taskStatus": "NotStarted",
+          "pages": [
+            {
+              "pageId": "contact-preferences-question-page",
+              "slug": "contact-preferences-question",
+              "title": "Do you want to give contact preferences?",
+              "description": "returnToSummaryPage is true, so saving always returns to the task summary. Yes lists the follow-up there.",
+              "pageOrder": 1,
+              "fields": [
+                {
+                  "fieldId": "giveContactPreferences",
+                  "type": "radios",
+                  "label": {
+                    "value": "Do you want to give contact preferences?",
+                    "isVisible": false,
+                    "validationLabelValue": "Do you want to give contact preferences?"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select yes if you want to give contact preferences",
+                      "condition": null
+                    }
+                  ],
+                  "options": [
+                    {
+                      "value": "yes",
+                      "label": "Yes"
+                    },
+                    {
+                      "value": "no",
+                      "label": "No"
+                    }
+                  ],
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": true,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "contact-preferences-page",
+              "slug": "contact-preferences",
+              "title": "Give your contact preferences",
+              "description": "Shown only when you chose to give contact preferences.",
+              "pageOrder": 2,
+              "fields": [
+                {
+                  "fieldId": "contactPreferences",
+                  "type": "text",
+                  "label": {
+                    "value": "Contact preferences",
+                    "isVisible": false,
+                    "validationLabelValue": "Contact preferences"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter your contact preferences",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": true,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "notes-question-page",
+              "slug": "notes-question",
+              "title": "Do you want to add notes?",
+              "description": "navigationAfterSave is branch: yes goes straight to the notes page, no returns to the task summary.",
+              "pageOrder": 3,
+              "fields": [
+                {
+                  "fieldId": "addNotes",
+                  "type": "radios",
+                  "label": {
+                    "value": "Do you want to add notes?",
+                    "isVisible": false,
+                    "validationLabelValue": "Do you want to add notes?"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select yes if you want to add notes",
+                      "condition": null
+                    }
+                  ],
+                  "options": [
+                    {
+                      "value": "yes",
+                      "label": "Yes"
+                    },
+                    {
+                      "value": "no",
+                      "label": "No"
+                    }
+                  ],
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": true,
+              "navigationAfterSave": "branch",
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "notes-page",
+              "slug": "notes",
+              "title": "Add your notes",
+              "description": "Shown only when you chose to add notes.",
+              "pageOrder": 4,
+              "fields": [
+                {
+                  "fieldId": "notes",
+                  "type": "text",
+                  "label": {
+                    "value": "Notes",
+                    "isVisible": false,
+                    "validationLabelValue": "Notes"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter your notes",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": true,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "closing-question-page",
+              "slug": "closing-question",
+              "title": "Do you need to add closing details?",
+              "description": "returnToSummaryPage is false and this is the last question: no must return to this task\u0027s summary, not the next task.",
+              "pageOrder": 5,
+              "fields": [
+                {
+                  "fieldId": "addClosingDetails",
+                  "type": "radios",
+                  "label": {
+                    "value": "Do you need to add closing details?",
+                    "isVisible": false,
+                    "validationLabelValue": "Do you need to add closing details?"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Select yes if you need to add closing details",
+                      "condition": null
+                    }
+                  ],
+                  "options": [
+                    {
+                      "value": "yes",
+                      "label": "Yes"
+                    },
+                    {
+                      "value": "no",
+                      "label": "No"
+                    }
+                  ],
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            },
+            {
+              "pageId": "closing-details-page",
+              "slug": "closing-details",
+              "title": "Add closing details",
+              "description": "Shown only when you chose to add closing details.",
+              "pageOrder": 6,
+              "fields": [
+                {
+                  "fieldId": "closingDetails",
+                  "type": "text",
+                  "label": {
+                    "value": "Closing details",
+                    "isVisible": false,
+                    "validationLabelValue": "Closing details"
+                  },
+                  "placeholder": null,
+                  "tooltip": "",
+                  "required": null,
+                  "order": 1,
+                  "visibility": {
+                    "default": true
+                  },
+                  "validations": [
+                    {
+                      "type": "required",
+                      "rule": true,
+                      "message": "Enter closing details",
+                      "condition": null
+                    }
+                  ],
+                  "options": null,
+                  "complexField": null,
+                  "Value": null
+                }
+              ],
+              "returnToSummaryPage": false,
+              "navigationAfterSave": null,
+              "saveButtonLabel": null
+            }
+          ],
+          "startAtFirstPageWhenNotStarted": true,
+          "summary": null,
+          "visibleInTaskList": true
+        }
+      ]
+    },
+    {
+      "groupId": "collection-flows-group",
+      "groupName": "Collection flows",
+      "groupOrder": 4,
+      "groupStatus": "NotStarted",
+      "tasks": [
+        {
+          "taskId": "trust-details",
+          "taskName": "Trust details",
+          "caption": null,
+          "taskOrder": 1,
+          "taskStatus": "NotStarted",
+          "pages": null,
+          "startAtFirstPageWhenNotStarted": null,
+          "summary": {
+            "mode": "multiCollectionFlow",
+            "title": "Trust details",
+            "description": "Add the trust this application is for. Max 1 still uses a collection so later tasks can bind the trust name.",
+            "flows": [
+              {
+                "flowId": "details-of-trust-flow",
+                "title": "Trust",
+                "description": "",
+                "fieldId": "detailsOfTrust",
+                "addButtonLabel": "Add a trust",
+                "minItems": 1,
+                "maxItems": 1,
+                "itemKind": "Trust",
+                "itemKindPlural": "Trusts",
+                "itemTitleBinding": "trustSearch.name",
+                "summaryColumns": [
+                  {
+                    "label": "Trust name",
+                    "field": "trustSearch"
+                  }
+                ],
+                "addItemMessage": "{trustSearch.name} has been added",
+                "updateItemMessage": "{trustSearch.name} has been updated",
+                "deleteItemMessage": "{trustSearch.name} has been removed",
+                "tableType": "card",
+                "pages": [
+                  {
+                    "pageId": "trust-search-page",
+                    "slug": "trust-search",
+                    "title": "Search for a trust",
+                    "description": "",
+                    "pageOrder": 1,
+                    "fields": [
+                      {
+                        "fieldId": "trustSearch",
+                        "type": "complexField",
+                        "label": {
+                          "value": "Trust",
+                          "isVisible": false,
+                          "validationLabelValue": "Trust"
+                        },
+                        "placeholder": "Start typing to search for trusts...",
+                        "tooltip": "Enter at least 3 characters to search.",
+                        "required": null,
+                        "order": 1,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Select a trust",
+                            "condition": null
+                          }
+                        ],
+                        "options": null,
+                        "complexField": {
+                          "id": "TrustComplexField",
+                          "dropdownDisplay": null,
+                          "confirmationDisplay": null,
+                          "summaryDisplay": null
+                        },
+                        "Value": null
+                      }
+                    ],
+                    "returnToSummaryPage": true,
+                    "navigationAfterSave": null,
+                    "saveButtonLabel": null
+                  }
+                ]
+              }
+            ],
+            "derivedFlows": null
+          },
+          "visibleInTaskList": true
+        },
+        {
+          "taskId": "sample-items",
+          "taskName": "Add sample items",
+          "caption": "{detailsOfTrust.trustSearch.name ?? Collection example}",
+          "taskOrder": 2,
+          "taskStatus": "NotStarted",
+          "pages": null,
+          "startAtFirstPageWhenNotStarted": null,
+          "summary": {
+            "mode": "multiCollectionFlow",
+            "title": "Sample items",
+            "description": "Add at least one item to exercise a repeatable collection.",
+            "flows": [
+              {
+                "flowId": "sample-items-flow",
+                "title": "Sample items",
+                "description": "Items added here become the source for the declaration task.",
+                "fieldId": "sampleItems",
+                "addButtonLabel": "Add an item",
+                "minItems": 1,
+                "maxItems": 5,
+                "itemKind": "Item",
+                "itemKindPlural": "Items",
+                "itemTitleBinding": "itemName",
+                "summaryColumns": [
+                  {
+                    "label": "Item name",
+                    "field": "itemName"
+                  },
+                  {
+                    "label": "New or existing",
+                    "field": "itemStatus"
+                  },
+                  {
+                    "label": "Item category",
+                    "field": "itemCategory"
+                  },
+                  {
+                    "label": "Item establishment",
+                    "field": "itemEstablishmentSearch"
+                  }
+                ],
+                "addItemMessage": "{itemName} has been added",
+                "updateItemMessage": "{itemName} has been updated",
+                "deleteItemMessage": "{itemName} has been removed",
+                "tableType": "card",
+                "pages": [
+                  {
+                    "pageId": "sample-item-status-page",
+                    "slug": "sample-item-status",
+                    "title": "Is this a new or existing item?",
+                    "description": "Collection flows ignore returnToSummaryPage, so saving continues to the next page.",
+                    "pageOrder": 1,
+                    "fields": [
+                      {
+                        "fieldId": "itemStatus",
+                        "type": "radios",
+                        "label": {
+                          "value": "Is this a new or existing item?",
+                          "isVisible": false,
+                          "validationLabelValue": "Is this a new or existing item?"
+                        },
+                        "placeholder": null,
+                        "tooltip": "",
+                        "required": null,
+                        "order": 1,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Select if the item is new or existing",
+                            "condition": null
+                          }
+                        ],
+                        "options": [
+                          {
+                            "value": "new",
+                            "label": "New"
+                          },
+                          {
+                            "value": "existing",
+                            "label": "Existing"
+                          }
+                        ],
+                        "complexField": null,
+                        "Value": null
+                      }
+                    ],
+                    "returnToSummaryPage": true,
+                    "navigationAfterSave": null,
+                    "saveButtonLabel": null
+                  },
+                  {
+                    "pageId": "sample-item-description-page",
+                    "slug": "sample-item-description",
+                    "title": "Describe the new item",
+                    "description": "Shown only for new items.",
+                    "pageOrder": 2,
+                    "fields": [
+                      {
+                        "fieldId": "itemDescription",
+                        "type": "text",
+                        "label": {
+                          "value": "Item description",
+                          "isVisible": false,
+                          "validationLabelValue": "Item description"
+                        },
+                        "placeholder": null,
+                        "tooltip": "",
+                        "required": null,
+                        "order": 1,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Enter a description of the new item",
+                            "condition": null
+                          }
+                        ],
+                        "options": null,
+                        "complexField": null,
+                        "Value": null
+                      }
+                    ],
+                    "returnToSummaryPage": false,
+                    "navigationAfterSave": null,
+                    "saveButtonLabel": null
+                  },
+                  {
+                    "pageId": "sample-item-details-page",
+                    "slug": "sample-item-details",
+                    "title": "Enter the item details",
+                    "description": "",
+                    "pageOrder": 3,
+                    "fields": [
+                      {
+                        "fieldId": "itemName",
+                        "type": "text",
+                        "label": {
+                          "value": "Item name",
+                          "isVisible": true,
+                          "validationLabelValue": "Item name"
+                        },
+                        "placeholder": "Item name",
+                        "tooltip": "",
+                        "required": null,
+                        "order": 1,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Enter an item name",
+                            "condition": null
+                          }
+                        ],
+                        "options": null,
+                        "complexField": null,
+                        "Value": null
+                      },
+                      {
+                        "fieldId": "itemCategory",
+                        "type": "select",
+                        "label": {
+                          "value": "Item category",
+                          "isVisible": true,
+                          "validationLabelValue": "Item category"
+                        },
+                        "placeholder": "Select an item category",
+                        "tooltip": "",
+                        "required": null,
+                        "order": 2,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Select an item category",
+                            "condition": null
+                          }
+                        ],
+                        "options": [
+                          {
+                            "value": "one",
+                            "label": "Category one"
+                          },
+                          {
+                            "value": "two",
+                            "label": "Category two"
+                          }
+                        ],
+                        "complexField": null,
+                        "Value": null
+                      },
+                      {
+                        "fieldId": "itemEstablishmentSearch",
+                        "type": "complexField",
+                        "label": {
+                          "value": "Item establishment",
+                          "isVisible": true,
+                          "validationLabelValue": "Item establishment"
+                        },
+                        "placeholder": "Start typing to search for establishments...",
+                        "tooltip": "Derived declarations are generated from this value.",
+                        "required": null,
+                        "order": 3,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Select an establishment for this item",
+                            "condition": null
+                          }
+                        ],
+                        "options": null,
+                        "complexField": {
+                          "id": "EstablishmentComplexField",
+                          "dropdownDisplay": null,
+                          "confirmationDisplay": null,
+                          "summaryDisplay": null
+                        },
+                        "Value": null
+                      }
+                    ],
+                    "returnToSummaryPage": true,
+                    "navigationAfterSave": null,
+                    "saveButtonLabel": "Save item"
+                  }
+                ]
+              }
+            ],
+            "derivedFlows": null
+          },
+          "visibleInTaskList": true
+        },
+        {
+          "taskId": "sample-item-declarations",
+          "taskName": "Sign item declarations",
+          "caption": "{detailsOfTrust.trustSearch.name ?? One declaration per sample item}",
+          "taskOrder": 3,
+          "taskStatus": "NotStarted",
+          "pages": null,
+          "startAtFirstPageWhenNotStarted": null,
+          "summary": {
+            "mode": "derivedCollectionFlow",
+            "title": "Declarations for all sample items",
+            "description": "Sign a declaration for every item added in the previous task.",
+            "flows": null,
+            "derivedFlows": [
+              {
+                "flowId": "sample-item-declarations-flow",
+                "title": "Sample item declarations",
+                "description": "One declaration is derived from the establishment selected on each sample item.",
+                "sourceFieldId": "sampleItems",
+                "sourceType": "collection",
+                "fieldId": "sampleItemDeclarations",
+                "itemTitleBinding": "name",
+                "sectionOrder": 1,
+                "signedMessage": "Declaration for {displayName} has been signed",
+                "statusField": "status",
+                "emptyStateMessage": "Add at least one sample item before signing declarations",
+                "noItemsErrorMessage": "You must add at least one sample item",
+                "unsignedItemErrorMessage": "You must sign every sample item declaration",
+                "pages": [
+                  {
+                    "pageId": "sample-item-declaration-page",
+                    "slug": "sample-item-declaration",
+                    "title": "Declaration form",
+                    "description": "I certify that the information for **{displayName}** is correct.",
+                    "pageOrder": 1,
+                    "fields": [
+                      {
+                        "fieldId": "declarationName",
+                        "type": "text",
+                        "label": {
+                          "value": "Your full name",
+                          "isVisible": true,
+                          "validationLabelValue": "Your full name"
+                        },
+                        "placeholder": "Full name",
+                        "tooltip": "",
+                        "required": null,
+                        "order": 1,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Enter your full name",
+                            "condition": null
+                          }
+                        ],
+                        "options": null,
+                        "complexField": null,
+                        "Value": null
+                      },
+                      {
+                        "fieldId": "declarationAgreed",
+                        "type": "radios",
+                        "label": {
+                          "value": "Do you agree with the declaration?",
+                          "isVisible": true,
+                          "validationLabelValue": "Declaration agreement"
+                        },
+                        "placeholder": null,
+                        "tooltip": "",
+                        "required": null,
+                        "order": 2,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Select if you agree with the declaration",
+                            "condition": null
+                          }
+                        ],
+                        "options": [
+                          {
+                            "value": "yes",
+                            "label": "Yes, I agree"
+                          },
+                          {
+                            "value": "no",
+                            "label": "No"
+                          }
+                        ],
+                        "complexField": null,
+                        "Value": null
+                      },
+                      {
+                        "fieldId": "declarationSignedDate",
+                        "type": "date",
+                        "label": {
+                          "value": "Date signed",
+                          "isVisible": true,
+                          "validationLabelValue": "Date signed"
+                        },
+                        "placeholder": null,
+                        "tooltip": "For example, 27 3 2027",
+                        "required": null,
+                        "order": 3,
+                        "visibility": {
+                          "default": true
+                        },
+                        "validations": [
+                          {
+                            "type": "required",
+                            "rule": true,
+                            "message": "Enter the date signed",
+                            "condition": null
+                          }
+                        ],
+                        "options": null,
+                        "complexField": null,
+                        "Value": null
+                      }
+                    ],
+                    "returnToSummaryPage": true,
+                    "navigationAfterSave": null,
+                    "saveButtonLabel": "Sign the declaration"
+                  }
+                ]
+              }
+            ]
+          },
+          "visibleInTaskList": true
+        }
+      ]
+    }
+  ],
+  "conditionalLogic": [
+    {
+      "id": "hide-follow-up-when-no",
+      "name": "Hide and skip follow-up details when no is selected",
+      "priority": 60,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "provideFollowUp",
+            "operator": "equals",
+            "value": "no",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "conditional-follow-up-page",
+          "elementType": "page",
+          "action": "skip",
+          "actionConfig": null
+        },
+        {
+          "elementId": "followUpDetails",
+          "elementType": "field",
+          "action": "hide",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "show-follow-up-when-yes",
+      "name": "Show follow-up details when yes is selected",
+      "priority": 61,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "provideFollowUp",
+            "operator": "equals",
+            "value": "yes",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "conditional-follow-up-page",
+          "elementType": "page",
+          "action": "show",
+          "actionConfig": null
+        },
+        {
+          "elementId": "followUpDetails",
+          "elementType": "field",
+          "action": "show",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "show-governance-details-when-selected",
+      "name": "Show governance details when governance is selected",
+      "priority": 61,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "topics",
+            "operator": "equals",
+            "value": "governance",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "governance-details-page",
+          "elementType": "page",
+          "action": "show",
+          "actionConfig": null
+        },
+        {
+          "elementId": "governanceDetails",
+          "elementType": "field",
+          "action": "show",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "show-education-details-when-selected",
+      "name": "Show education details when education is selected",
+      "priority": 61,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "topics",
+            "operator": "contains",
+            "value": "education",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "education-details-page",
+          "elementType": "page",
+          "action": "show",
+          "actionConfig": null
+        },
+        {
+          "elementId": "educationDetails",
+          "elementType": "field",
+          "action": "show",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "hide-contact-preferences-page-when-no",
+      "name": "Skip contact preferences when no is selected",
+      "priority": 60,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "giveContactPreferences",
+            "operator": "equals",
+            "value": "no",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "contact-preferences-page",
+          "elementType": "page",
+          "action": "skip",
+          "actionConfig": null
+        },
+        {
+          "elementId": "contactPreferences",
+          "elementType": "field",
+          "action": "hide",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "show-contact-preferences-page-when-yes",
+      "name": "Show contact preferences when yes is selected",
+      "priority": 61,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "giveContactPreferences",
+            "operator": "equals",
+            "value": "yes",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "contact-preferences-page",
+          "elementType": "page",
+          "action": "show",
+          "actionConfig": null
+        },
+        {
+          "elementId": "contactPreferences",
+          "elementType": "field",
+          "action": "show",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "hide-notes-page-when-no",
+      "name": "Skip notes when no is selected",
+      "priority": 60,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "addNotes",
+            "operator": "equals",
+            "value": "no",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "notes-page",
+          "elementType": "page",
+          "action": "skip",
+          "actionConfig": null
+        },
+        {
+          "elementId": "notes",
+          "elementType": "field",
+          "action": "hide",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "show-notes-page-when-yes",
+      "name": "Show notes when yes is selected",
+      "priority": 61,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "addNotes",
+            "operator": "equals",
+            "value": "yes",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "notes-page",
+          "elementType": "page",
+          "action": "show",
+          "actionConfig": null
+        },
+        {
+          "elementId": "notes",
+          "elementType": "field",
+          "action": "show",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "hide-closing-details-page-when-no",
+      "name": "Skip closing details when no is selected",
+      "priority": 60,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "addClosingDetails",
+            "operator": "equals",
+            "value": "no",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "closing-details-page",
+          "elementType": "page",
+          "action": "skip",
+          "actionConfig": null
+        },
+        {
+          "elementId": "closingDetails",
+          "elementType": "field",
+          "action": "hide",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "show-closing-details-page-when-yes",
+      "name": "Show closing details when yes is selected",
+      "priority": 61,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "addClosingDetails",
+            "operator": "equals",
+            "value": "yes",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "closing-details-page",
+          "elementType": "page",
+          "action": "show",
+          "actionConfig": null
+        },
+        {
+          "elementId": "closingDetails",
+          "elementType": "field",
+          "action": "show",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "hide-sample-item-description-page-when-existing",
+      "name": "Skip the item description when existing is selected",
+      "priority": 60,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "itemStatus",
+            "operator": "equals",
+            "value": "existing",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "sample-item-description-page",
+          "elementType": "page",
+          "action": "skip",
+          "actionConfig": null
+        },
+        {
+          "elementId": "itemDescription",
+          "elementType": "field",
+          "action": "hide",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    },
+    {
+      "id": "show-sample-item-description-page-when-new",
+      "name": "Show the item description when new is selected",
+      "priority": 61,
+      "enabled": true,
+      "conditionGroup": {
+        "logicalOperator": "AND",
+        "conditions": [
+          {
+            "triggerField": "itemStatus",
+            "operator": "equals",
+            "value": "new",
+            "dataType": "string",
+            "logicalOperator": null,
+            "conditions": null
+          }
+        ]
+      },
+      "affectedElements": [
+        {
+          "elementId": "sample-item-description-page",
+          "elementType": "page",
+          "action": "show",
+          "actionConfig": null
+        },
+        {
+          "elementId": "itemDescription",
+          "elementType": "field",
+          "action": "show",
+          "actionConfig": null
+        }
+      ],
+      "executeOn": [
+        "change",
+        "load"
+      ],
+      "debounce": 300
+    }
+  ],
+  "defaultFieldRequirementPolicy": "required",
+  "hideFieldLabelWhenOnlyOneField": true,
+  "contributorPattern": true,
+  "dashboard": {
+    "columns": [
+      {
+        "type": "system",
+        "id": "reference",
+        "fieldId": null,
+        "header": null,
+        "order": 10
+      },
+      {
+        "type": "field",
+        "id": null,
+        "fieldId": "fullName",
+        "header": "Applicant name",
+        "order": 20
+      },
+      {
+        "type": "field",
+        "id": null,
+        "fieldId": "proposedDate",
+        "header": "Proposed date",
+        "order": 30
+      },
+      {
+        "type": "field",
+        "id": null,
+        "fieldId": "region",
+        "header": "Region",
+        "order": 40
+      },
+      {
+        "type": "system",
+        "id": "dateStarted",
+        "fieldId": null,
+        "header": null,
+        "order": 50
+      },
+      {
+        "type": "system",
+        "id": "dateSubmitted",
+        "fieldId": null,
+        "header": null,
+        "order": 60
+      },
+      {
+        "type": "system",
+        "id": "status",
+        "fieldId": null,
+        "header": null,
+        "order": 70
+      },
+      {
+        "type": "system",
+        "id": "action",
+        "fieldId": null,
+        "header": null,
+        "order": 80
+      }
+    ]
+  }
+}
