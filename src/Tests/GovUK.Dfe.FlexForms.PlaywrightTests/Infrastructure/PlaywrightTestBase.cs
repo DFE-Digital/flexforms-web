@@ -236,7 +236,8 @@ public abstract class PlaywrightTestBase : PageTest
         return headed is "1" or "true" or "TRUE";
     }
 
-    private static string CurrentTestArtifactsDirectory()
+    /// <summary>The current test's folder under <c>PW_ARTIFACTS_DIR</c>, which CI uploads when a run fails.</summary>
+    protected static string CurrentTestArtifactsDirectory()
     {
         var test = TestContext.CurrentContext.Test;
         var invalid = Path.GetInvalidFileNameChars();
