@@ -132,7 +132,8 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
     /// </summary>
     public static readonly IReadOnlySet<string> SupportedFieldTypes = new HashSet<string>(StringComparer.Ordinal)
     {
-        "text", "email", "text-area", "character-count", "radios", "checkboxes", "select", "date", "complexField"
+        "text", "email", "text-area", "character-count", "radios", "checkboxes", "select", "date", "complexField",
+        FormFieldTypes.DynamicTextDisplay,
     };
 
     private static readonly HashSet<string> ChoiceFieldTypes = new(StringComparer.Ordinal) { "radios", "checkboxes", "select" };
@@ -256,7 +257,40 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
 
                 if (field.Type == "complexField" && string.IsNullOrWhiteSpace(field.ComplexField?.Id))
                     errors.Add($"{fieldContext}: 'complexField.id' is required");
+
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                    ValidateDynamicTextContent(field, fieldContext, errors);
             }
+        }
+    }
+
+    /// <summary>
+    /// A text block with dynamic content shows nothing without 'content', and a misspelled placeholder such as
+    /// {user.fullname} would otherwise be shown to applicants as it was typed.
+    /// </summary>
+    private static void ValidateDynamicTextContent(Field field, string fieldContext, List<string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(field.Content))
+        {
+            errors.Add($"{fieldContext}: 'content' is required for a '{FormFieldTypes.DynamicTextDisplay}' field");
+            return;
+        }
+
+        ValidateDynamicTextPlaceholderStrings(field, fieldContext, field.Content, errors);
+
+        foreach (var extra in new[] { field.PreviewLabel, field.PreviewContent }.Where(text => !string.IsNullOrWhiteSpace(text)))
+        {
+            ValidateDynamicTextPlaceholderStrings(field, fieldContext, extra, errors);
+        }
+    }
+
+    private static void ValidateDynamicTextPlaceholderStrings(Field field, string fieldContext, string text, List<string> errors)
+    {
+        foreach (var unknown in DynamicContentPlaceholders.FindUnknown(text))
+        {
+            errors.Add(
+                $"{fieldContext}: '{{{unknown}}}' isn't a known placeholder. Use one of: " +
+                string.Join(", ", DynamicContentPlaceholders.All.Select(placeholder => $"{{{placeholder.Key}}}")));
         }
     }
 

@@ -31,6 +31,14 @@
         return CHOICE_TYPES.indexOf(type) !== -1;
     }
 
+    // A text block shows Markdown with {placeholders} filled in. It has no input, so it never stores an answer.
+    var DISPLAY_ONLY_TYPES = ['dynamic-text-display'];
+    var DEFAULT_DYNAMIC_CONTENT = 'Signed by: {user.fullName}\n\nEmail: {user.email}';
+
+    function isDisplayOnlyType(type) {
+        return DISPLAY_ONLY_TYPES.indexOf(String(type || '').trim().toLowerCase()) !== -1;
+    }
+
     function words(text) {
         return String(text || '')
             .normalize('NFKD')
@@ -501,6 +509,7 @@
         };
         if (isChoiceType(type)) field.options = defaultOptions(type);
         if (type === 'complexField') field.complexField = { id: '' };
+        if (isDisplayOnlyType(type)) field.content = DEFAULT_DYNAMIC_CONTENT;
         return field;
     };
 
@@ -793,7 +802,8 @@
         function addPageFields(owner, parentFieldId, parentReportingKey) {
             (owner.pages || []).forEach(function (page) {
                 (page.fields || []).forEach(function (field) {
-                    if (!field.fieldId) return;
+                    // Text blocks store no answer, so reporting has nothing to protect (mirrors the API's inventory).
+                    if (!field.fieldId || isDisplayOnlyType(field.type)) return;
                     var semanticKey = field.semanticKey || field.fieldId;
                     var key = fieldKey(parentFieldId, field.fieldId);
                     if (!fields.has(key)) {
@@ -1117,6 +1127,8 @@
     var api = {
         TemplateDocument: TemplateDocument,
         isChoiceType: isChoiceType,
+        isDisplayOnlyType: isDisplayOnlyType,
+        defaultDynamicContent: DEFAULT_DYNAMIC_CONTENT,
         defaultOptions: defaultOptions,
         kebabCase: kebabCase,
         camelCase: camelCase,

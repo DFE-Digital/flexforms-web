@@ -10,6 +10,8 @@
 
     var data = JSON.parse(dataElement.textContent || '{}');
     var complexFields = data.complexFields || [];
+    // The {placeholders} a text block can use, from the server so the list always matches what can be rendered.
+    var placeholders = data.placeholders || [];
 
     var FIELD_TYPES = [
         { value: 'text', label: 'Short answer', short: 'Short answer' },
@@ -21,7 +23,8 @@
         { value: 'select', label: 'Choose one option from a dropdown', short: 'Dropdown' },
         { value: 'date', label: 'Date', short: 'Date' },
         { value: 'search', label: 'Search and select, for example a trust or school', short: 'Search' },
-        { value: 'upload', label: 'File upload', short: 'Upload' }
+        { value: 'upload', label: 'File upload', short: 'Upload' },
+        { value: 'dynamic-text-display', label: 'Text block with dynamic content, for example who signed', short: 'Text block' }
     ];
 
     var TEXT_TYPES = ['text', 'email', 'text-area', 'character-count'];
@@ -603,6 +606,20 @@
             delete field.options;
         }
 
+        // A text block shows content and takes no answer, so none of the answer settings apply.
+        if (lib.isDisplayOnlyType(field.type)) {
+            if (!field.content) field.content = lib.defaultDynamicContent;
+            field.validations = [];
+            delete field.required;
+            delete field.tooltip;
+            if (field.label) field.label.isVisible = false;
+            return;
+        }
+        delete field.content;
+        delete field.showInPreview;
+        delete field.previewLabel;
+        delete field.previewContent;
+
         if (TEXT_TYPES.indexOf(field.type) === -1 && Array.isArray(field.validations)) {
             field.validations = field.validations.filter(function (rule) {
                 return rule.type !== 'maxLength' && rule.type !== 'maxWords';
@@ -632,7 +649,9 @@
                 if (mode === 'multiCollectionFlow') return 'Task with repeatable lists';
                 if (mode === 'derivedCollectionFlow') return 'Task with repeated pages';
                 return 'Task';
-            case 'field': return fieldTypeInfo(editorType(node)).short + (isRequired(node) ? '' : ', optional');
+            case 'field':
+                if (lib.isDisplayOnlyType(node.type)) return fieldTypeInfo(node.type).short;
+                return fieldTypeInfo(editorType(node)).short + (isRequired(node) ? '' : ', optional');
             default: return KIND_LABELS[doc.kindOf(path)];
         }
     }
@@ -2147,7 +2166,7 @@
                         || ((page.fields || []).length ? 'New question' : page.title || 'New question');
                     var field = doc.newField('text', label);
                     changeFieldType(field, type);
-                    setRequired(field, 'required');
+                    if (!lib.isDisplayOnlyType(field.type)) setRequired(field, 'required');
                     addAndSelect(path.concat(['fields']), field);
                 }, 'secondary', 'tpl-new-field-button')
             ]),
@@ -2246,9 +2265,78 @@
         return 'Only when ' + titleForId(condition.triggerField) + ' ' + operator + ' "' + condition.value + '"';
     }
 
+    // A text block shows Markdown to the applicant, with {placeholders} such as the signed-in user's name filled in.
+    // It has no answer, so there is no required setting, hint, length, pattern or reporting key.
+    function textBlockInspector(path, field, type) {
+        return [
+            header(path),
+            selectInput({
+                id: 'tpl-field-type', label: 'Question type', value: type, items: FIELD_TYPES,
+                onChange: function (value) { changeFieldType(field, value); restructured(); }
+            }),
+            kindChangeWarning(path, field),
+            nameInput(path, {
+                id: 'tpl-field-label', label: 'Name', kind: 'field', idKey: 'fieldId',
+                hint: 'Only used to find this block in Template Studio. Applicants never see it on the form page.',
+                get: function (node) { return node.label.value; },
+                set: function (node, value) { node.label.value = value; }
+            }),
+            textArea({
+                id: 'tpl-field-content', label: 'Text shown to applicants on the form page', value: field.content, rows: 6,
+                hint: 'You can use Markdown. Put a placeholder in curly brackets and it is replaced when the page is shown.',
+                onInput: function (value) { field.content = value; edited(path); }
+            }),
+            placeholderReference(),
+            checkbox({
+                id: 'tpl-field-show-in-preview', label: 'Show on the preview page',
+                hint: 'Adds this block to the application preview page. It is off by default, so the text only appears on the form page.',
+                checked: field.showInPreview === true,
+                onChange: function (checked) {
+                    if (checked) field.showInPreview = true; else {
+                        delete field.showInPreview;
+                        delete field.previewLabel;
+                        delete field.previewContent;
+                    }
+                    restructured();
+                }
+            }),
+            field.showInPreview === true ? textInput({
+                id: 'tpl-field-preview-label', label: 'Heading on the preview page (optional)', value: field.previewLabel,
+                hint: 'Left column on the preview. Use placeholders, for example Signed by: {user.fullName}. Leave blank to use the block name above.',
+                onInput: function (value) {
+                    if (value && value.trim()) field.previewLabel = value; else delete field.previewLabel;
+                    edited(path);
+                }
+            }) : null,
+            field.showInPreview === true ? textArea({
+                id: 'tpl-field-preview-content', label: 'Text on the preview page (optional)', value: field.previewContent, rows: 4,
+                hint: 'Right column on the preview. Leave blank to use the same text as on the form page.',
+                onInput: function (value) {
+                    if (value && value.trim()) field.previewContent = value; else delete field.previewContent;
+                    edited(path);
+                }
+            }) : null,
+            field.showInPreview === true ? placeholderReference() : null,
+            idInput(path, 'fieldId', 'Id', 'Identifies this block in the template. No answer is saved.'),
+            ruleList(path)
+        ];
+    }
+
+    function placeholderReference() {
+        if (!placeholders.length) return null;
+        return h('div', { class: 'govuk-inset-text' }, [
+            h('p', { class: 'govuk-body govuk-!-font-weight-bold', text: 'Placeholders you can use' }),
+            h('ul', { class: 'govuk-list govuk-list--bullet' }, placeholders.map(function (placeholder) {
+                return h('li', { text: '{' + placeholder.key + '}: ' + placeholder.description });
+            })),
+            h('p', { class: 'govuk-body', text: 'If a value isn\'t available, add a fallback: {user.fullName ?? your name}.' })
+        ]);
+    }
+
     function fieldInspector(path, field) {
         var type = editorType(field);
         var label = field.label || (field.label = { value: '', isVisible: false });
+        if (lib.isDisplayOnlyType(field.type)) return textBlockInspector(path, field, type);
         var requiredRule = findRule(field, ['required']);
         var policy = doc.root.defaultFieldRequirementPolicy === 'required' ? 'required' : 'optional';
 
@@ -2897,6 +2985,8 @@
     function questionSelect(options) {
         var groups = [];
         taskQuestions().forEach(function (question) {
+            // Text blocks have no answer to compare with or fill in.
+            if (lib.isDisplayOnlyType(question.field.type)) return;
             var name = question.task.taskName || question.task.taskId;
             var group = groups.find(function (item) { return item.name === name; });
             if (!group) groups.push(group = { name: name, questions: [] });

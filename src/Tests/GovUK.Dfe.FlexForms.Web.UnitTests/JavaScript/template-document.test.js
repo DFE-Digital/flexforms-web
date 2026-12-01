@@ -445,3 +445,31 @@ test('contributor role choices mark unknown saved roles as unavailable', () => {
     assert.equal(items.length, 2);
     assert.equal(items[1].label, 'Saved role (no longer available)');
 });
+
+test('a new text block starts with signatory content and no answer settings', () => {
+    const field = load().newField('dynamic-text-display', 'Signatory');
+    assert.equal(field.type, 'dynamic-text-display');
+    assert.equal(field.content, 'Signed by: {user.fullName}\n\nEmail: {user.email}');
+    assert.equal(field.content, lib.defaultDynamicContent);
+    assert.equal(field.options, undefined);
+});
+
+test('recognises text blocks as display only', () => {
+    assert.equal(lib.isDisplayOnlyType('dynamic-text-display'), true);
+    assert.equal(lib.isDisplayOnlyType(' Dynamic-Text-Display '), true);
+    assert.equal(lib.isDisplayOnlyType('text'), false);
+    assert.equal(lib.isDisplayOnlyType(undefined), false);
+    assert.equal(lib.isDisplayOnlyType('signed-by'), false);
+});
+
+test('text blocks are not reporting fields, so adding or removing one raises no issue', () => {
+    const baseline = template();
+    const doc = load();
+    const block = doc.newField('dynamic-text-display', 'Signatory');
+    doc.get(TRUST_PAGES.concat([1])).fields.push(block);
+    assert.deepEqual(doc.reportingIssues(baseline), []);
+
+    const withBlock = JSON.parse(doc.toJson());
+    const next = lib.TemplateDocument.parse(JSON.stringify(template()));
+    assert.deepEqual(next.reportingIssues(withBlock), []);
+});

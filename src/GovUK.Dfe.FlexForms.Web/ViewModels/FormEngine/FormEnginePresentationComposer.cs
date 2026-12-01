@@ -5,6 +5,8 @@ using GovUK.Dfe.FlexForms.Application.Interfaces;
 using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
 using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
+using Microsoft.AspNetCore.Http;
+using GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
 using GovUK.Dfe.FlexForms.Web.Utilities;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
@@ -17,7 +19,9 @@ public sealed class FormEnginePresentationComposer(
     IFieldFormattingService fieldFormattingService,
     IComplexFieldConfigurationService complexFieldConfigurationService,
     IInfectedUploadFilter infectedUploadFilter,
-    IDerivedCollectionFlowService derivedCollectionFlowService) : IFormEnginePresentationComposer
+    IDerivedCollectionFlowService derivedCollectionFlowService,
+    IDynamicContentResolver dynamicContentResolver,
+    IHttpContextAccessor httpContextAccessor) : IFormEnginePresentationComposer
 {
     public ApplicationPreviewViewModel BuildPreview(FormEnginePresentationContext context)
     {
@@ -130,10 +134,22 @@ public sealed class FormEnginePresentationComposer(
                     Value = SummaryValueViewModel.FromStatusTag(status)
                 });
 
+                var isSigned = string.Equals(status, "Signed", StringComparison.Ordinal);
+
+                // Once signed, a text block shows who signed rather than who is viewing the preview.
+                var signerValues = isSigned ? RecordedSignerValues(declarationData) : null;
+
                 foreach (var page in (derivedFlow.Pages ?? []).OrderBy(p => p.PageOrder))
                 {
                     foreach (var field in page.Fields.OrderBy(f => f.Order))
                     {
+                        if (FormFieldTypes.IsDisplayOnly(field.Type))
+                        {
+                            if (BuildTextBlockRow(field, signerValues) is { } textBlockRow)
+                                rows.Add(textBlockRow);
+                            continue;
+                        }
+
                         var fieldValue = declarationData.TryGetValue(field.FieldId, out var v)
                             ? v?.ToString() ?? string.Empty
                             : string.Empty;
@@ -144,11 +160,96 @@ public sealed class FormEnginePresentationComposer(
                         });
                     }
                 }
+
+                // A signatory text block on the declaration page is the record of who signed. Without one, list the signer here.
+                if (isSigned && !HasSignatoryTextBlock(derivedFlow))
+                {
+                    rows.Add(new SummaryRowViewModel
+                    {
+                        Key = "Signed by",
+                        Value = BuildSignerValue(DeclarationSigner.GetName(declarationData))
+                    });
+                    rows.Add(new SummaryRowViewModel
+                    {
+                        Key = "Email",
+                        Value = BuildSignerValue(DeclarationSigner.GetEmail(declarationData))
+                    });
+                }
             }
         }
 
         return rows;
     }
+
+    /// <summary>
+    /// A text block (<c>dynamic-text-display</c>) has no answer, so it only appears on the preview when the template
+    /// sets <c>showInPreview</c>. Optional <c>previewLabel</c> and <c>previewContent</c> can differ from what applicants
+    /// see on the form page; otherwise the block name and <c>content</c> are used.
+    /// </summary>
+    private SummaryRowViewModel? BuildTextBlockRow(Field field, IReadOnlyDictionary<string, string>? valueOverrides = null)
+    {
+        if (!field.ShowInPreview || httpContextAccessor.HttpContext is not { } httpContext)
+            return null;
+
+        var valueMarkdown = string.IsNullOrWhiteSpace(field.PreviewContent)
+            ? field.Content
+            : field.PreviewContent;
+        var html = MarkdownSafe.ToSafeGovUkHtml(
+            dynamicContentResolver.Render(valueMarkdown, httpContext, valueOverrides));
+        var key = RenderTextBlockPlain(
+            field.PreviewLabel,
+            httpContext,
+            valueOverrides,
+            field.Label?.Value ?? string.Empty);
+
+        if (string.IsNullOrWhiteSpace(html) && string.IsNullOrWhiteSpace(key))
+            return null;
+
+        return new SummaryRowViewModel
+        {
+            Key = key,
+            Value = string.IsNullOrWhiteSpace(html)
+                ? SummaryValueViewModel.FromText(string.Empty)
+                : SummaryValueViewModel.FromHtml(html)
+        };
+    }
+
+    private string RenderTextBlockPlain(
+        string? template,
+        HttpContext httpContext,
+        IReadOnlyDictionary<string, string>? valueOverrides,
+        string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+            return fallback;
+
+        var text = dynamicContentResolver.Render(template, httpContext, valueOverrides);
+        // Summary list keys are a single line of plain text, not Markdown.
+        return text.ReplaceLineEndings(" ").Trim();
+    }
+
+    /// <summary>The recorded signer's values for the user placeholders, or "Not recorded" for declarations signed before it was kept.</summary>
+    private static Dictionary<string, string> RecordedSignerValues(IReadOnlyDictionary<string, object> declarationData) =>
+        new(StringComparer.Ordinal)
+        {
+            [DynamicContentPlaceholders.UserFullName] = NotRecordedIfBlank(DeclarationSigner.GetName(declarationData)),
+            [DynamicContentPlaceholders.UserEmail] = NotRecordedIfBlank(DeclarationSigner.GetEmail(declarationData)),
+        };
+
+    private static string NotRecordedIfBlank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "Not recorded" : value;
+
+    /// <summary>
+    /// The declaration template includes a <c>dynamic-text-display</c> block (for example a signatory section).
+    /// Legacy "Signed by" / "Email" preview rows are only for templates that do not.
+    /// </summary>
+    private static bool HasSignatoryTextBlock(DerivedCollectionFlowConfiguration flow) =>
+        (flow.Pages ?? []).SelectMany(page => page.Fields ?? []).Any(field => FormFieldTypes.IsDisplayOnly(field.Type));
+
+    private static SummaryValueViewModel BuildSignerValue(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? SummaryValueViewModel.FromHtml("<span class=\"govuk-hint\">Not recorded</span>")
+            : SummaryValueViewModel.FromText(value);
 
     private SummaryValueViewModel BuildDerivedFieldValue(
         FormEnginePresentationContext context,
@@ -300,6 +401,13 @@ public sealed class FormEnginePresentationComposer(
         {
             foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !context.IsFieldHidden(f.FieldId)))
             {
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                {
+                    if (BuildTextBlockRow(field) is { } textBlockRow)
+                        rows.Add(textBlockRow);
+                    continue;
+                }
+
                 var fieldValue = fieldFormattingService.GetFieldValue(field.FieldId, context.FormData);
                 var hasValue = fieldFormattingService.HasFieldValue(field.FieldId, context.FormData);
 

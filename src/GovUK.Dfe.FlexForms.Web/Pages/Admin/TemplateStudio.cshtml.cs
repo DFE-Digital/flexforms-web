@@ -381,6 +381,9 @@ public class TemplateStudioModel(
             isStarter,
             hasUnsavedChanges,
             complexFields,
+            // What a text block can show, so the studio never offers a placeholder the renderer can't fill in.
+            placeholders = GovUK.Dfe.FlexForms.Domain.Models.DynamicContentPlaceholders.All
+                .Select(placeholder => new { key = placeholder.Key, description = placeholder.Description }),
             eventMappings = ReadEventMappingReferences(schemaJson, state.CurrentTemplateJson)
                 .Select(reference => new { fieldId = reference.FieldId, eventType = reference.EventType, mappingId = reference.MappingId }),
             contributorRoles = await ContributorRolesAsync(cancellationToken),

@@ -7,6 +7,7 @@ using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
 using GovUK.Dfe.FlexForms.Web.Extensions;
 using GovUK.Dfe.FlexForms.Web.Security;
+using GovUK.Dfe.FlexForms.Web.Services;
 using GovUK.Dfe.FlexForms.Web.ViewModels.FormEngine;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Enums;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Request;
@@ -44,7 +45,9 @@ public partial class RenderFormModel
             DerivedPageId = DerivedPageId,
             ConditionalState = ConditionalState,
             IsEditable = IsApplicationEditable(),
-            IsTaskCompleted = IsTaskCompleted
+            IsTaskCompleted = IsTaskCompleted,
+            SignedByName = CurrentUserDetails.From(User).FullName,
+            SignedByEmail = CurrentUserDetails.From(User).Email
         };
 
     private void ApplyWorkState(FormEngineWorkState state)

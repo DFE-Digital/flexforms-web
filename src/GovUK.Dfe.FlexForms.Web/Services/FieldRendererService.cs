@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc.ViewEngines;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using System.Diagnostics.CodeAnalysis;
 using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
+using GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
+using GovUK.Dfe.FlexForms.Web.Utilities;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
 namespace GovUK.Dfe.FlexForms.Web.Services
@@ -66,10 +68,18 @@ namespace GovUK.Dfe.FlexForms.Web.Services
                 "date" => "Fields/_DateInputField",
                 "autocomplete" => "Fields/_AutocompleteField",
                 "complexField" => "Fields/_ComplexField",
+                _ when FormFieldTypes.IsDisplayOnly(field.Type) => "Fields/_DynamicTextDisplayField",
                 _ => throw new NotSupportedException($"Field type '{field.Type}' not supported")
             };
 
-            viewData.Model = new FieldViewModel(field, prefix, DisplayHelpers.UnsanitiseHtmlInput(currentValue), errorMessage, currentTask, currentPage, selectedValues);
+            // Display-only fields have no input. They show the field's Markdown content with its placeholders
+            // filled in for this request, so they get their own view model.
+            if (FormFieldTypes.IsDisplayOnly(field.Type))
+            {
+                var resolver = serviceProvider.GetRequiredService<IDynamicContentResolver>();
+                var markdown = resolver.Render(field.Content, httpContext);
+                viewData.Model = new DynamicTextDisplayViewModel(MarkdownSafe.ToSafeGovUkHtml(markdown));
+            }
 
             var content = await ((IHtmlHelper)htmlHelper).PartialAsync($"~/Views/Shared/{partialName}.cshtml", viewData.Model);
 

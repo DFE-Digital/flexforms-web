@@ -448,8 +448,72 @@ public class TemplateValidationServiceTests
         Assert.True(isValid, string.Join("; ", errors));
     }
 
+    [Fact]
+    public void ValidateTemplateJson_ShouldPass_WhenFieldIsDynamicTextDisplay()
+    {
+        var template = CreateMinimalValidTemplate();
+        var field = CreateField("signatory");
+        field.Type = "dynamic-text-display";
+        field.Content = "Signed by: {user.fullName}\n\nEmail: {user.email ?? not known}\n\nCurly {text} is fine";
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.True(isValid, string.Join("; ", errors));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayHasNoContent(string? content)
+    {
+        var template = CreateMinimalValidTemplate();
+        var field = CreateField("signatory");
+        field.Type = "dynamic-text-display";
+        field.Content = content;
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.StartsWith("Field 'signatory' on page 'p1' in task 't1'", StringComparison.Ordinal) && e.Contains("'content' is required", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayPreviewLabelUsesUnknownPlaceholder()
+    {
+        var template = CreateMinimalValidTemplate();
+        var field = CreateField("signatory");
+        field.Type = "dynamic-text-display";
+        field.Content = "Hello";
+        field.PreviewLabel = "Signed by: {user.fullname}";
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("'{user.fullname}' isn't a known placeholder", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayUsesUnknownUserPlaceholder()
+    {
+        var template = CreateMinimalValidTemplate();
+        var field = CreateField("signatory");
+        field.Type = "dynamic-text-display";
+        field.Content = "Signed by: {user.fullname}";
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("'{user.fullname}' isn't a known placeholder", StringComparison.Ordinal) && e.Contains("{user.fullName}", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("number", "type 'number' isn't supported")]
+    [InlineData("signed-by", "type 'signed-by' isn't supported")]
     [InlineData("autocomplete", "type 'autocomplete' can't be shown to users")]
     public void ValidateTemplateJson_ShouldFail_WhenFieldTypeCannotBeRendered(string type, string expected)
     {

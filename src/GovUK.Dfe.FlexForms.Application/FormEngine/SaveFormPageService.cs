@@ -513,10 +513,11 @@ public sealed class SaveFormPageService(
             }
         }
 
+        var declaration = DeclarationSigner.WithSigner(state.Data, state.SignedByName, state.SignedByEmail);
         derivedCollectionFlowService.SaveItemDeclaration(
             derivedConfig.FieldId,
             derivedRoute.ItemId,
-            state.Data,
+            declaration,
             "Signed",
             state.FormData);
 

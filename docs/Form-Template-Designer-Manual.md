@@ -540,6 +540,10 @@ Every field shares this shape:
 | `visibility.default` | Starting visibility before conditional logic runs. |
 | `validations` | Rules (required, regex, maxLength…). |
 | `options` | For radios / checkboxes / select. |
+| `content` | Only for `type: "dynamic-text-display"`. Markdown shown to the applicant, with `{placeholders}` filled in — see [8.11](#811-dynamic-text-display--text-with-dynamic-content). |
+| `showInPreview` | Only for `type: "dynamic-text-display"`. `true` also shows the text on the application preview page. Defaults to `false`. |
+| `previewLabel` | Optional. Template for the **left column** on the preview page (placeholders allowed), for example `Signed by: {user.fullName}`. When omitted, the preview uses `label.value`. |
+| `previewContent` | Optional. Markdown for the **right column** on the preview page (placeholders allowed). When omitted, the preview reuses `content`. |
 | `complexField` | Only for `type: "complexField"`. Must include `id`. Optional `dropdownDisplay` and `confirmationDisplay` — see [8.10](#810-complexfield--search-or-upload). |
 | `Value` | Leave `null` in the template (runtime answers live elsewhere). |
 
@@ -850,6 +854,55 @@ To limit how many files can be uploaded, ask your Admin to set `MaxSelections` o
 4. If the API is not trusts/academies-shaped, add `dropdownDisplay` and `confirmationDisplay` (or ask Admin to set them on the FormEngine entry).
 5. Add `required` (and usually a min-length regex matching the config `MinLength`).
 6. Save a new template version, **preview**, type past the minimum length, pick a result, and check check your answers.
+
+---
+
+### 8.11 `dynamic-text-display` — text with dynamic content
+
+Shows text to the applicant. It has no input box, never stores an answer, never counts as required, and is left out of summaries and reporting. Use it for things like a signatory section that names the signed-in user.
+
+```json
+{
+  "fieldId": "signatory",
+  "type": "dynamic-text-display",
+  "content": "Signed by: {user.fullName}\n\nEmail: {user.email}",
+  "label": { "value": "Signatory", "isVisible": false },
+  "order": 2
+}
+```
+
+`content` is Markdown, so a blank line starts a new paragraph. `label.value` is a name for finding the block in Template Studio; applicants don't see it unless the block is shown on the preview page (below). In Template Studio choose the question type **Text block with dynamic content**.
+
+**Showing it on the preview page.** Add `"showInPreview": true` (in Template Studio, tick **Show on the preview page**). By default the preview row uses the block's **name** (`label.value`) on the left and the same `content` on the right. To show something different on the preview — for example **Signed by: Owen Lakin** on the left and only the email on the right — set optional `previewLabel` and `previewContent`:
+
+```json
+{
+  "fieldId": "signatory",
+  "type": "dynamic-text-display",
+  "content": "Signed by: {user.fullName}\n\nEmail: {user.email}",
+  "showInPreview": true,
+  "previewLabel": "Signed by: {user.fullName}",
+  "previewContent": "Email: {user.email}",
+  "label": { "value": "Proposed Signatory", "isVisible": false }
+}
+```
+
+On the **form page**, applicants still see `content`. On the **preview page**, the left column comes from `previewLabel` and the right from `previewContent`. `label.value` stays a Studio-only name when you use `previewLabel`. The default for `showInPreview` is `false`. For a signed declaration, `{user.fullName}` and `{user.email}` on the preview show who signed (or "Not recorded" if that was not saved), not whoever is viewing the preview. The preview does not add separate "Signed by" and "Email" rows when the declaration already includes a text block.
+
+Placeholders go in curly brackets and are replaced each time the page is shown:
+
+| Placeholder | Shows |
+|-------------|--------|
+| `{user.fullName}` | The signed-in user's full name (given name and surname) |
+| `{user.email}` | The signed-in user's email address |
+
+- **Fallbacks.** If a value isn't available, `{user.fullName ?? your name}` shows the text after `??`. With no fallback the placeholder is left out.
+- **Typos are rejected.** Saving a template fails if `content` is blank or uses an unknown `user.` placeholder such as `{user.fullname}`. Other text in curly brackets is shown as written.
+- **Values can't format the text.** A name containing `*` or `_` is shown as typed, not as Markdown.
+- **More placeholders later.** New placeholders (for example application details) are added in code and appear in the Template Studio list automatically.
+- **Replaces `signed-by`.** The earlier `signed-by` type was only ever used locally and is no longer supported. A local template that uses it must be edited by hand: change `type` to `dynamic-text-display` and add the `content` shown above.
+
+When the declaration is signed, the application summary also records who signed it.
 
 ---
 

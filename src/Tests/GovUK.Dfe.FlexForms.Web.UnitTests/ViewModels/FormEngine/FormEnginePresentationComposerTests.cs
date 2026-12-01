@@ -1,10 +1,13 @@
+using System.Security.Claims;
 using System.Text.Json;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
 using GovUK.Dfe.FlexForms.Application.FormEngine;
 using GovUK.Dfe.FlexForms.Application.Interfaces;
 using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
+using GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
 using GovUK.Dfe.FlexForms.Web.ViewModels.FormEngine;
+using Microsoft.AspNetCore.Http;
 using NSubstitute;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
@@ -24,8 +27,256 @@ public class FormEnginePresentationComposerTests
             .Returns(call => (call.Arg<IReadOnlyList<UploadDto>>() ?? []).ToList());
         _complexFields.GetConfiguration(Arg.Any<string>())
             .Returns(call => new ComplexFieldConfiguration { Id = call.Arg<string>() });
+        var httpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.GivenName, "Ada"),
+                new Claim(ClaimTypes.Surname, "Lovelace"),
+                new Claim(ClaimTypes.Email, "ada@example.test"),
+            ], "Test"))
+        };
+        _httpContextAccessor = new HttpContextAccessor { HttpContext = httpContext };
         _composer = new FormEnginePresentationComposer(
-            _formatting, _complexFields, _infectedFilter, _derivedFlows);
+            _formatting, _complexFields, _infectedFilter, _derivedFlows,
+            new DynamicContentResolver([new CurrentUserContentSource()]), _httpContextAccessor);
+    }
+
+    private readonly HttpContextAccessor _httpContextAccessor;
+
+    private static Field TextBlock(
+        string id,
+        string name,
+        string content,
+        bool showInPreview,
+        string? previewLabel = null,
+        string? previewContent = null)
+    {
+        var block = Field(id, "dynamic-text-display", name);
+        block.Content = content;
+        block.ShowInPreview = showInPreview;
+        block.PreviewLabel = previewLabel;
+        block.PreviewContent = previewContent;
+        return block;
+    }
+
+    [Fact]
+    public void BuildPreview_leaves_text_block_out_by_default()
+    {
+        var task = Task("t1", "About you", pages:
+        [
+            Page("p1", [TextBlock("signatory", "Signatory", "Signed by: {user.fullName}", showInPreview: false)])
+        ]);
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Empty(rows);
+    }
+
+    [Fact]
+    public void BuildPreview_shows_text_block_with_placeholders_filled_in_when_flagged()
+    {
+        var text = Field("notes", "text", "Notes", order: 1);
+        var block = TextBlock("signatory", "Signatory", "Signed by: {user.fullName}\n\nEmail: {user.email}", showInPreview: true);
+        block.Order = 2;
+        var task = Task("t1", "About you", pages: [Page("p1", [text, block])]);
+        _formatting.GetFieldValue("notes", Arg.Any<Dictionary<string, object>>()).Returns("Hello");
+        _formatting.HasFieldValue("notes", Arg.Any<Dictionary<string, object>>()).Returns(true);
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object> { ["notes"] = "Hello" }, Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal("Notes", rows[0].Key);
+        Assert.Equal("Signatory", rows[1].Key);
+        Assert.Equal(SummaryDisplayKind.Html, rows[1].Value.Kind);
+        Assert.Contains("Signed by: Ada Lovelace", rows[1].Value.Html);
+        Assert.Contains("Email: ada@example.test", rows[1].Value.Html);
+    }
+
+    [Fact]
+    public void BuildPreview_leaves_flagged_text_block_out_when_it_is_hidden_by_a_rule()
+    {
+        var block = TextBlock("signatory", "Signatory", "Signed by: {user.fullName}", showInPreview: true);
+        var task = Task("t1", "About you", pages: [Page("p1", [block])]);
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task), isFieldHidden: id => id == "signatory"))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Empty(rows);
+    }
+
+    [Fact]
+    public void BuildPreview_leaves_flagged_text_block_out_when_it_has_no_text()
+    {
+        var block = TextBlock("signatory", "Signatory", "{user.fullName}", showInPreview: true);
+        _httpContextAccessor.HttpContext = new DefaultHttpContext();
+        var task = Task("t1", "About you", pages: [Page("p1", [block])]);
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Empty(rows);
+    }
+
+    [Fact]
+    public void BuildPreview_leaves_flagged_text_block_out_when_there_is_no_http_context()
+    {
+        var block = TextBlock("signatory", "Signatory", "Hello", showInPreview: true);
+        _httpContextAccessor.HttpContext = null;
+        var task = Task("t1", "About you", pages: [Page("p1", [block])]);
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Empty(rows);
+    }
+
+    private IReadOnlyList<SummaryRowViewModel> SignatoryPreviewRows(string status, Dictionary<string, object> declarationData)
+    {
+        var derived = new DerivedCollectionFlowConfiguration
+        {
+            FlowId = "sign",
+            Title = "Declarations",
+            SourceFieldId = "orgs",
+            FieldId = "decls",
+            Pages =
+            [
+                Page("p1",
+                [
+                    TextBlock(
+                        "signatory",
+                        "Proposed Signatory",
+                        "Signed by: {user.fullName}\n\nEmail: {user.email}",
+                        showInPreview: true,
+                        previewLabel: "Signed by: {user.fullName}",
+                        previewContent: "Email: {user.email}"),
+                    Field("chair", "text", "Name of chair of trustees", order: 2)
+                ])
+            ]
+        };
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = status });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(declarationData);
+
+        return _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+    }
+
+    [Fact]
+    public void BuildPreview_signed_declaration_shows_recorded_signer_in_text_block_and_no_separate_signer_rows()
+    {
+        var rows = SignatoryPreviewRows("Signed", new Dictionary<string, object>
+        {
+            ["chair"] = "Jane",
+            [DeclarationSigner.NameKey] = "Owen Lakin",
+            [DeclarationSigner.EmailKey] = "owen@example.test"
+        });
+
+        var block = Assert.Single(rows, row => row.Key == "Signed by: Owen Lakin");
+        Assert.DoesNotContain(rows, row => row.Key == "Proposed Signatory");
+        Assert.Contains("Email: owen@example.test", block.Value.Html);
+        Assert.DoesNotContain(block.Value.Html, "Signed by:");
+        Assert.DoesNotContain("Ada", block.Value.Html);
+        Assert.DoesNotContain(rows, row => row.Key == "Signed by" || row.Key == "Email");
+    }
+
+    [Fact]
+    public void BuildPreview_signed_declaration_without_recorded_signer_shows_not_recorded_in_text_block()
+    {
+        var rows = SignatoryPreviewRows("Signed", new Dictionary<string, object> { ["chair"] = "Jane" });
+
+        var block = Assert.Single(rows, row => row.Key == "Signed by: Not recorded");
+        Assert.Contains("Email: Not recorded", block.Value.Html);
+        Assert.DoesNotContain(rows, row => row.Key == "Signed by" || row.Key == "Email");
+    }
+
+    [Fact]
+    public void BuildPreview_unsigned_declaration_shows_the_viewer_in_text_block()
+    {
+        var rows = SignatoryPreviewRows("Not signed yet", new Dictionary<string, object>());
+
+        var block = Assert.Single(rows, row => row.Key == "Signed by: Ada Lovelace");
+        Assert.Contains("Email: ada@example.test", block.Value.Html);
+    }
+
+    [Fact]
+    public void BuildPreview_signed_declaration_with_text_block_off_preview_adds_no_legacy_signer_rows()
+    {
+        var derived = new DerivedCollectionFlowConfiguration
+        {
+            FlowId = "sign",
+            Title = "Declarations",
+            SourceFieldId = "orgs",
+            FieldId = "decls",
+            Pages =
+            [
+                Page("p1",
+                [
+                    TextBlock("signatory", "Proposed Signatory", "Signed by: {user.fullName}", showInPreview: false),
+                    Field("chair", "text", "Chair")
+                ])
+            ]
+        };
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>
+            {
+                ["chair"] = "Jane",
+                [DeclarationSigner.NameKey] = "Owen Lakin",
+                [DeclarationSigner.EmailKey] = "owen@example.test"
+            });
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.DoesNotContain(rows, row => row.Key == "Proposed Signatory");
+        Assert.DoesNotContain(rows, row => row.Key == "Signed by" || row.Key == "Email");
+    }
+
+    [Fact]
+    public void BuildPreview_derived_flow_shows_flagged_text_block_only()
+    {
+        var derived = new DerivedCollectionFlowConfiguration
+        {
+            FlowId = "sign",
+            Title = "Declarations",
+            SourceFieldId = "orgs",
+            FieldId = "decls",
+            Pages =
+            [
+                Page("p1",
+                [
+                    TextBlock("shown", "Shown block", "Shown text", showInPreview: true),
+                    TextBlock("hidden", "Hidden block", "Hidden text", showInPreview: false)
+                ])
+            ]
+        };
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Not signed yet" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Contains(rows, row => row.Key == "Shown block" && row.Value.Html!.Contains("Shown text"));
+        Assert.DoesNotContain(rows, row => row.Key == "Hidden block");
     }
 
     [Fact]
@@ -908,6 +1159,95 @@ public class FormEnginePresentationComposerTests
     }
 
     [Fact]
+    public void BuildPreview_derived_flow_shows_recorded_signer_for_signed_item()
+    {
+        var derived = new DerivedCollectionFlowConfiguration
+        {
+            FlowId = "sign",
+            Title = "Declarations",
+            SourceFieldId = "orgs",
+            FieldId = "decls",
+            Pages = [Page("p1", [Field("chair", "text", "Chair")])]
+        };
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>
+            {
+                ["chair"] = "Jane",
+                [DeclarationSigner.NameKey] = "Owen Lakin",
+                [DeclarationSigner.EmailKey] = "owen@example.test"
+            });
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Equal("Signed by", rows[3].Key);
+        Assert.Equal("Owen Lakin", rows[3].Value.Text);
+        Assert.Equal("Email", rows[4].Key);
+        Assert.Equal("owen@example.test", rows[4].Value.Text);
+    }
+
+    [Fact]
+    public void BuildPreview_derived_flow_shows_not_recorded_for_signed_item_without_signer()
+    {
+        var derived = new DerivedCollectionFlowConfiguration
+        {
+            FlowId = "sign",
+            Title = "Declarations",
+            SourceFieldId = "orgs",
+            FieldId = "decls",
+            Pages = [Page("p1", [Field("chair", "text", "Chair")])]
+        };
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object> { ["chair"] = "Jane" });
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Equal("Signed by", rows[3].Key);
+        Assert.Contains("Not recorded", rows[3].Value.Html);
+        Assert.Equal("Email", rows[4].Key);
+        Assert.Contains("Not recorded", rows[4].Value.Html);
+    }
+
+    [Fact]
+    public void BuildPreview_derived_flow_shows_no_signer_rows_for_unsigned_item()
+    {
+        var derived = new DerivedCollectionFlowConfiguration
+        {
+            FlowId = "sign",
+            Title = "Declarations",
+            SourceFieldId = "orgs",
+            FieldId = "decls",
+            Pages = [Page("p1", [Field("chair", "text", "Chair")])]
+        };
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Not signed yet" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object> { [DeclarationSigner.NameKey] = "Owen Lakin" });
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.DoesNotContain(rows, row => row.Key == "Signed by" || row.Key == "Email");
+    }
+
+    [Fact]
     public void BuildPreview_derived_flow_renders_radios_select_checkboxes_and_empty_values()
     {
         var derived = new DerivedCollectionFlowConfiguration
@@ -1317,9 +1657,13 @@ public class FormEnginePresentationComposerTests
         var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
             .Groups.Single().Tasks.Single().Rows;
 
-        Assert.Equal(2, rows.Count);
+        Assert.Equal(4, rows.Count);
         Assert.Equal("Trust A", rows[1].Key);
         Assert.True(rows[1].Value.StatusIsSigned);
+        Assert.Equal("Signed by", rows[2].Key);
+        Assert.Contains("Not recorded", rows[2].Value.Html);
+        Assert.Equal("Email", rows[3].Key);
+        Assert.Contains("Not recorded", rows[3].Value.Html);
     }
 
     [Fact]

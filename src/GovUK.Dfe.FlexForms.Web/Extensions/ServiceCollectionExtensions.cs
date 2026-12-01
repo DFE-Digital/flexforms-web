@@ -8,6 +8,7 @@ using GovUK.Dfe.FlexForms.Infrastructure;
 using GovUK.Dfe.FlexForms.Web.Configuration;
 using GovUK.Dfe.FlexForms.Web.Interfaces;
 using GovUK.Dfe.FlexForms.Web.Services;
+using GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
 using GovUK.Dfe.FlexForms.Web.ViewModels.FormEngine;
 using GovUK.Dfe.FlexForms.Api.Client;
 using GovUK.Dfe.FlexForms.Api.Client.Contracts;
@@ -58,6 +59,11 @@ namespace GovUK.Dfe.FlexForms.Web.Extensions
             services.AddInfrastructureDependencyGroup();
 
             services.AddScoped<IFieldRendererService, FieldRendererService>();
+
+            // Sources for {placeholders} in dynamic-text-display fields. Add new sources here.
+            services.AddSingleton<IDynamicContentSource, CurrentUserContentSource>();
+            services.AddSingleton<IDynamicContentResolver, DynamicContentResolver>();
+
             services.AddScoped<IFormErrorStore, FormErrorStore>();
             services.AddSingleton<IAutocompleteAccessTokenProvider, AutocompleteAccessTokenProvider>();
             services.AddScoped<IAutocompleteService, AutocompleteService>();
