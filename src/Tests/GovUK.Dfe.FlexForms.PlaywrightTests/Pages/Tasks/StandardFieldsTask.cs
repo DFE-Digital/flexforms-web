@@ -14,6 +14,8 @@ public sealed class StandardFieldsTask(IPage page) : TaskPage(page)
 
     protected override string TaskItem => "group-standard-fields-task-complete-standard-fields";
 
+    protected override string TaskId => "standard-fields";
+
     public async Task CompleteAsync()
     {
         await AnswerAllQuestionsAsync();
