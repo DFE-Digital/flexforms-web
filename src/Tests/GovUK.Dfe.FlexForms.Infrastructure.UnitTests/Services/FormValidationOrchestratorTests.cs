@@ -341,6 +341,29 @@ public class FormValidationOrchestratorTests
     }
 
     [Fact]
+    public void ValidatePage_ignores_display_only_field_even_with_explicit_required_rule()
+    {
+        var orchestrator = CreateExplicitOrchestrator(
+            fieldRequirementService: new FieldRequirementService(NullLogger<FieldRequirementService>.Instance));
+        var page = CreatePage(("signatory", "dynamic-text-display", [RequiredRule("Enter an answer")]));
+
+        var result = orchestrator.ValidatePage(
+            page,
+            [],
+            new FormTemplate
+            {
+                TemplateId = "t1",
+                TemplateName = "Template",
+                Description = "Template",
+                TaskGroups = [],
+                DefaultFieldRequirementPolicy = "required"
+            });
+
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
     public void ValidatePage_when_email_field_is_invalid_then_returns_error()
     {
         var orchestrator = CreateExplicitOrchestrator();

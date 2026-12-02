@@ -20,7 +20,9 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// </summary>
     public bool IsFieldRequired(Field field, FormTemplate template)
     {
-        // Display-only fields (e.g. "dynamic-text-display") never store an answer, so they can never be missing.
+        // Display-only fields (e.g. dynamic-text-display) never store an answer. They are never required for
+        // task completion or missing-field checks. Explicit "required" rules on those types are not evaluated
+        // at submit time (FormValidationOrchestrator skips them) and are rejected when the template JSON is validated.
         if (FormFieldTypes.IsDisplayOnly(field.Type))
         {
             return false;

@@ -14,7 +14,7 @@ public interface IFieldRequirementService
     /// </summary>
     /// <param name="field">The field to check</param>
     /// <param name="template">The form template containing the default policy</param>
-    /// <returns>True if the field is required</returns>
+    /// <returns>True if the field is required. Display-only field types always return false.</returns>
     bool IsFieldRequired(Field field, FormTemplate template);
 
     /// <summary>

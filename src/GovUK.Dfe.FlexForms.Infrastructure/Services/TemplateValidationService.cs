@@ -288,7 +288,7 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
             errors.Add($"{fieldContext}: a '{FormFieldTypes.DynamicTextDisplay}' field cannot be required because it does not collect an answer");
         }
 
-        if (field.Validations?.Any(rule => string.Equals(rule.Type, "required", StringComparison.OrdinalIgnoreCase) && rule.Condition is null) == true)
+        if (field.Validations?.Any(rule => string.Equals(rule.Type, "required", StringComparison.OrdinalIgnoreCase)) == true)
         {
             errors.Add($"{fieldContext}: a '{FormFieldTypes.DynamicTextDisplay}' field cannot have a 'required' validation because it does not collect an answer");
         }
