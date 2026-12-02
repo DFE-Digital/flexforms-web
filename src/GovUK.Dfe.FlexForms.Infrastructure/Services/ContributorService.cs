@@ -21,6 +21,15 @@ public class ContributorService(
     /// </summary>
     public async Task<IReadOnlyList<UserDto>> GetApplicationContributorsAsync(Guid applicationId, CancellationToken cancellationToken = default)
     {
+        return await TryGetApplicationContributorsAsync(applicationId, cancellationToken)
+               ?? new List<UserDto>().AsReadOnly();
+    }
+
+    /// <summary>
+    /// Gets all contributors, or <c>null</c> when the lookup fails so callers can tell a failure from an empty list
+    /// </summary>
+    public async Task<IReadOnlyList<UserDto>?> TryGetApplicationContributorsAsync(Guid applicationId, CancellationToken cancellationToken = default)
+    {
         try
         {
             logger.LogInformation("Getting contributors for application {ApplicationId}", applicationId);
@@ -29,10 +38,15 @@ public class ContributorService(
             
             return users.AsReadOnly();
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Client aborts are not errors (see known-pitfalls); let the exception middleware record it.
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Error getting contributors for application {ApplicationId}", applicationId);
-            return new List<UserDto>().AsReadOnly();
+            return null;
         }
     }
 
