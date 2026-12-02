@@ -42,6 +42,16 @@ public class ContributorsInviteModel(
     [Display(Name = "Name")]
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Set when the lead applicant is changing an existing contributor's permissions. The API treats a
+    /// re-invite of the same email as "replace this application's grants", so this reuses the invite call.
+    /// Name and email always come from the API for this contributor, never from the posted form.
+    /// </summary>
+    [BindProperty(SupportsGet = true, Name = "contributorId")]
+    public Guid? ContributorId { get; set; }
+
+    public bool IsEditing => ContributorId.HasValue;
+
     /// <summary>Always granted; shown checked and disabled on the page.</summary>
     public bool CanViewApplication => true;
 
@@ -64,6 +74,12 @@ public class ContributorsInviteModel(
     public string? ErrorMessage { get; private set; }
 
     /// <summary>
+    /// True when the contributor's current permissions could not be loaded. The form is hidden then,
+    /// because showing it with default ticks could save (and so revoke) access by accident.
+    /// </summary>
+    public bool LookupFailed { get; private set; }
+
+    /// <summary>
     /// Handles GET request to display the invite form
     /// </summary>
     public async Task<IActionResult> OnGetAsync()
@@ -77,6 +93,34 @@ public class ContributorsInviteModel(
         }
 
         ApplicationId = applicationId;
+
+        if (IsEditing)
+        {
+            await LoadPermissionOptionsAsync(application, applyTemplateDefaults: false);
+
+            var (lookupSucceeded, contributor) = await FindContributorAsync(applicationId!.Value, ContributorId!.Value);
+            if (!lookupSucceeded)
+            {
+                LookupFailed = true;
+                HasError = true;
+                ErrorMessage = "We could not load this contributor's current permissions, so nothing has been changed. Try again.";
+                return Page();
+            }
+
+            if (contributor is null)
+            {
+                logger.LogWarning(
+                    "Contributor {ContributorId} not found on application {ApplicationId} when changing permissions",
+                    ContributorId, applicationId);
+                return RedirectToPage("/Applications/Contributors", new { referenceNumber = ReferenceNumber });
+            }
+
+            Name = contributor.Name;
+            EmailAddress = contributor.Email;
+            ApplyExistingPermissions(contributor, applicationId.Value);
+            return Page();
+        }
+
         await LoadPermissionOptionsAsync(application, applyTemplateDefaults: true);
         return Page();
     }
@@ -96,6 +140,33 @@ public class ContributorsInviteModel(
 
         ApplicationId = applicationId;
         await LoadPermissionOptionsAsync(application, applyTemplateDefaults: false);
+
+        if (IsEditing)
+        {
+            var (lookupSucceeded, contributor) = await FindContributorAsync(applicationId!.Value, ContributorId!.Value);
+            if (!lookupSucceeded)
+            {
+                // Do not redirect as if the save worked: the ticks the lead applicant chose were not applied.
+                // The form stays on screen with their ticks so they can retry.
+                HasError = true;
+                ErrorMessage = "We could not save your changes, so this contributor's access has not been changed. Select 'Save changes' to try again.";
+                return Page();
+            }
+
+            if (contributor is null)
+            {
+                logger.LogWarning(
+                    "Contributor {ContributorId} not found on application {ApplicationId} when saving permissions",
+                    ContributorId, applicationId);
+                return RedirectToPage("/Applications/Contributors", new { referenceNumber = ReferenceNumber });
+            }
+
+            // Identity is taken from the API, not the form, so a posted email cannot target someone else.
+            Name = contributor.Name;
+            EmailAddress = contributor.Email;
+            ModelState.Remove(nameof(Name));
+            ModelState.Remove(nameof(EmailAddress));
+        }
 
         if (!ModelState.IsValid)
         {
@@ -124,10 +195,47 @@ public class ContributorsInviteModel(
 
         await contributorService.InviteContributorAsync(applicationId.Value, inviteRequest);
 
-        logger.LogInformation("Successfully invited contributor {Name} ({Email}) to application {ApplicationId}",
+        logger.LogInformation(
+            IsEditing
+                ? "Successfully updated permissions for contributor {Name} ({Email}) on application {ApplicationId}"
+                : "Successfully invited contributor {Name} ({Email}) to application {ApplicationId}",
             Name, EmailAddress, applicationId.Value);
 
         return RedirectToPage("/Applications/Contributors", new { referenceNumber = ReferenceNumber });
+    }
+
+    /// <summary>
+    /// Looks the contributor up. <c>LookupSucceeded = false</c> means the API call failed;
+    /// <c>Contributor = null</c> with success means they are genuinely not on this application.
+    /// </summary>
+    private async Task<(bool LookupSucceeded, UserDto? Contributor)> FindContributorAsync(Guid applicationId, Guid contributorId)
+    {
+        var contributors = await contributorService.TryGetApplicationContributorsAsync(applicationId);
+        if (contributors is null)
+        {
+            return (false, null);
+        }
+
+        return (true, contributors.FirstOrDefault(c => c.UserId == contributorId));
+    }
+
+    private void ApplyExistingPermissions(UserDto contributor, Guid applicationId)
+    {
+        var selection = ContributorPermissionSelection.FromContributor(contributor, applicationId);
+
+        CanChangeApplication = selection.CanChangeApplication;
+
+        if (!ShowFilePermissions)
+        {
+            CanViewUploadedFiles = false;
+            CanUploadFiles = false;
+            CanDeleteUploadedFiles = false;
+            return;
+        }
+
+        CanViewUploadedFiles = selection.CanViewUploadedFiles;
+        CanUploadFiles = selection.CanUploadFiles;
+        CanDeleteUploadedFiles = selection.CanDeleteUploadedFiles;
     }
 
     /// <summary>
