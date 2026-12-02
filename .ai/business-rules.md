@@ -7,8 +7,10 @@ API enforces persistence rules. Web enforces **navigation and UX** rules.
 **Verified** in `SaveFormPageService`:
 
 - Save-and-continue uses `SaveFormPageService`, **not** a simpler helper that ignores conditionals.
-- `returnToSummaryPage: true` still goes to the next **visible** page if a show-page conditional fires.
-- Last question in a task returns to summary even if `returnToSummaryPage` is false.
+- `navigationAfterSave` (`summary`, `linear` or `branch`) decides where a save goes. When it isn't set, `returnToSummaryPage: true` means `summary` and `false` means `linear` (`PageNavigationPolicy`).
+- `summary` goes to the task summary even when a show-page conditional reveals another page. The revealed page is listed on the summary and blocks completion until it is answered. To go straight to the revealed page, use `branch`.
+- `branch` goes to a page this page's answers reveal; if none, to the summary. `linear` goes to the next visible page in the task.
+- The last visible page in a task always returns to the summary, whatever these settings say.
 
 ## Live templates
 
@@ -23,6 +25,10 @@ Invite page (`Contributors-Invite`) lets the lead applicant choose direct Applic
 ## File summary display
 
 Task summary filenames for complex uploads require tenant FormEngine `ComplexFields` `AllowMultiple: true`. Missing config → blank names though upload succeeded. Refresh tenant settings after changing FormEngine JSON.
+
+## Who can change an application
+
+**Verified** (`BaseFormPageModel.IsApplicationEditable`, `BaseFormPageModelTests`). Admins and SuperAdmins can change an application in any status; an admin save to a deleted application moves it back to In progress. Everyone else needs Write (or to be the lead applicant) and only while it is Created or In progress. A service-authenticated caller with an Admin role is not an admin. The API enforces the same rule (`ApplicationAmendmentPolicy`), so a stale page that posts anyway gets a 403, which `ExternalApiExceptionFilter` shows as the form with "You do not have permission to make changes to this application." (or the upload/delete equivalent), never a logout. On the standalone upload page (`/applications/{ref}/…/upload-file`) the filter instead sends the user back to the page's local return URL with the upload error saved in `IFormErrorStore`, and does so even when the 403 message mentions a token (`ExternalApiExceptionFilterTests`).
 
 ## Submit
 
