@@ -26,7 +26,7 @@ Authorisation conventions (`Security/PageAccessConventions.cs`, applied by `AddR
 
 ## Controllers
 
-`SessionController`, `FrontHubTicketController` (`/internal/hub-ticket` → API hub ticket), `NotificationsController` (`/notifications/unread` etc. proxy), `FileValidationMessageController` (`/file-validation/message/render`, Markdown → safe HTML), `CookiesController`.
+`SessionController`, `FrontHubTicketController` (`/internal/hub-ticket` → API hub ticket), `NotificationsController` (`/notifications/unread` etc. proxy; `Controllers/NotificationsControllerTests`), `FileValidationMessageController` (`/file-validation/message/render`, Markdown → safe HTML), `CookiesController`.
 
 ## Middleware (order in `Program.cs`, do not reorder casually)
 

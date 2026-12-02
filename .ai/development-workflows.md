@@ -65,7 +65,7 @@ Playwright parallel runs (**Verified** in test code; timings **Unverified** unti
 
 When adding PageModels, add Application use-case tests — not only PageModel tests.
 
-Coverage: Sonar's `sonar.coverage.exclusions` (in `dotnet-ci.yml`) includes `**/*.cshtml.cs`, so no PageModel counts towards Sonar coverage, with or without `[ExcludeFromCodeCoverage]`; the attribute only changes the coverlet report. Take the attribute off a class in the commit that brings it to 80% line coverage, and don't add it to a class that is tested.
+Coverage: Sonar's `sonar.coverage.exclusions` (in `dotnet-ci.yml`) includes `**/*.cshtml.cs`, so no PageModel counts towards Sonar coverage, with or without `[ExcludeFromCodeCoverage]`; the attribute only changes the coverlet report. Take the attribute off a class in the commit that brings it to 80% line coverage, and don't add it to a class that is tested. Controllers are excluded one by one there (`NotificationsController` is not), so a new controller counts unless it is added to the list; take one off the list in the commit that brings it to 80%. `wwwroot/**` is excluded too, so the script tests don't count towards Sonar coverage.
 
 ## Template JSON
 
