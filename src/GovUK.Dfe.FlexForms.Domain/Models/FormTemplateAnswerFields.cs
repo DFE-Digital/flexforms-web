@@ -11,7 +11,7 @@ public static class FormTemplateAnswerFields
 
     foreach (var task in template.TaskGroups?.SelectMany(group => group.Tasks ?? []) ?? [])
     {
-      AddFromPages(task.Pages, ids);
+      AddFromPages(task.Pages ?? [], ids);
       AddFromPages(task.Summary?.Flows?.SelectMany(flow => flow.Pages ?? []) ?? [], ids);
       AddFromPages(task.Summary?.DerivedFlows?.SelectMany(flow => flow.Pages ?? []) ?? [], ids);
     }
