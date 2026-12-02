@@ -21,6 +21,7 @@ public sealed class FormEnginePresentationComposer(
     IInfectedUploadFilter infectedUploadFilter,
     IDerivedCollectionFlowService derivedCollectionFlowService,
     IDynamicContentResolver dynamicContentResolver,
+    ITemplateFieldPlaceholderBuilder templateFieldPlaceholderBuilder,
     IHttpContextAccessor httpContextAccessor) : IFormEnginePresentationComposer
 {
     public ApplicationPreviewViewModel BuildPreview(FormEnginePresentationContext context)
@@ -140,7 +141,7 @@ public sealed class FormEnginePresentationComposer(
                     {
                         if (FormFieldTypes.IsDisplayOnly(field.Type))
                         {
-                            if (BuildTextBlockRow(field) is { } textBlockRow)
+                            if (BuildTextBlockRow(context, field, declarationData) is { } textBlockRow)
                                 rows.Add(textBlockRow);
                             continue;
                         }
@@ -166,7 +167,10 @@ public sealed class FormEnginePresentationComposer(
     /// sets <c>showInPreview</c>. Optional <c>previewLabel</c> and <c>previewContent</c> can differ from what applicants
     /// see on the form page; otherwise the block name and <c>content</c> are used.
     /// </summary>
-    private SummaryRowViewModel? BuildTextBlockRow(Field field)
+    private SummaryRowViewModel? BuildTextBlockRow(
+        FormEnginePresentationContext context,
+        Field field,
+        IReadOnlyDictionary<string, object>? formData = null)
     {
         if (!field.ShowInPreview || httpContextAccessor.HttpContext is not { } httpContext)
             return null;
@@ -174,11 +178,15 @@ public sealed class FormEnginePresentationComposer(
         var valueMarkdown = string.IsNullOrWhiteSpace(field.PreviewContent)
             ? field.Content
             : field.PreviewContent;
-        var html = MarkdownSafe.ToSafeGovUkHtml(dynamicContentResolver.Render(valueMarkdown, httpContext));
+        var fieldPlaceholders = templateFieldPlaceholderBuilder.Build(
+            context.Template,
+            formData ?? context.FormData);
+        var html = MarkdownSafe.ToSafeGovUkHtml(dynamicContentResolver.Render(valueMarkdown, httpContext, fieldPlaceholders));
         var key = RenderTextBlockPlain(
             field.PreviewLabel,
             httpContext,
-            field.Label?.Value ?? string.Empty);
+            field.Label?.Value ?? string.Empty,
+            fieldPlaceholders);
 
         // No point showing a summary row with an empty value, even when the label or preview heading resolved.
         if (string.IsNullOrWhiteSpace(html))
@@ -191,12 +199,16 @@ public sealed class FormEnginePresentationComposer(
         };
     }
 
-    private string RenderTextBlockPlain(string? template, HttpContext httpContext, string fallback)
+    private string RenderTextBlockPlain(
+        string? template,
+        HttpContext httpContext,
+        string fallback,
+        IReadOnlyDictionary<string, string>? fieldPlaceholders = null)
     {
         if (string.IsNullOrWhiteSpace(template))
             return fallback;
 
-        var text = dynamicContentResolver.Render(template, httpContext);
+        var text = dynamicContentResolver.Render(template, httpContext, fieldPlaceholders);
         // Summary list keys are a single line of plain text, not Markdown.
         return text.ReplaceLineEndings(" ").Trim();
     }
@@ -353,7 +365,7 @@ public sealed class FormEnginePresentationComposer(
             {
                 if (FormFieldTypes.IsDisplayOnly(field.Type))
                 {
-                    if (BuildTextBlockRow(field) is { } textBlockRow)
+                    if (BuildTextBlockRow(context, field) is { } textBlockRow)
                         rows.Add(textBlockRow);
                     continue;
                 }

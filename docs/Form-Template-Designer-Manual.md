@@ -542,7 +542,7 @@ Every field shares this shape:
 | `options` | For radios / checkboxes / select. |
 | `content` | Only for `type: "dynamic-text-display"`. Markdown shown to the applicant, with `{placeholders}` filled in — see [8.11](#811-dynamic-text-display--text-with-dynamic-content). |
 | `showInPreview` | Only for `type: "dynamic-text-display"`. `true` also shows the text on the application preview page. Defaults to `false`. |
-| `previewLabel` | Optional. Template for the **left column** on the preview page (placeholders allowed), for example `Signed by: {user.fullName}`. When omitted, the preview uses `label.value`. |
+| `previewLabel` | Optional. Template for the **left column** on the preview page (placeholders allowed), for example `{field.chair}`. When omitted, the preview uses `label.value`. |
 | `previewContent` | Optional. Markdown for the **right column** on the preview page (placeholders allowed). When omitted, the preview reuses `content`. |
 | `complexField` | Only for `type: "complexField"`. Must include `id`. Optional `dropdownDisplay` and `confirmationDisplay` — see [8.10](#810-complexfield--search-or-upload). |
 | `Value` | Leave `null` in the template (runtime answers live elsewhere). |
@@ -859,48 +859,29 @@ To limit how many files can be uploaded, ask your Admin to set `MaxSelections` o
 
 ### 8.11 `dynamic-text-display` — text with dynamic content
 
-Shows text to the applicant. It has no input box, never stores an answer, never counts as required, and is left out of summaries and reporting. Use it for things like a signatory section that names the signed-in user.
+Shows Markdown to the applicant. It has no input box, never stores an answer, never counts as required, and is left out of task summaries and reporting unless you turn on the preview options below. Use it whenever you want read-only text that can pull in answers from elsewhere in the same template.
 
 ```json
 {
-  "fieldId": "signatory",
+  "fieldId": "closingSummary",
   "type": "dynamic-text-display",
-  "content": "Signed by: {user.fullName}\n\nEmail: {user.email}",
-  "label": { "value": "Signatory", "isVisible": false },
+  "content": "Chair of trustees: {field.chairName}",
+  "label": { "value": "Closing summary", "isVisible": false },
   "order": 2
 }
 ```
 
-`content` is Markdown, so a blank line starts a new paragraph. `label.value` is a name for finding the block in Template Studio; applicants don't see it unless the block is shown on the preview page (below). In Template Studio choose the question type **Text block with dynamic content**.
+`content` is Markdown (a blank line starts a new paragraph). `label.value` is a Studio-only name; applicants do not see it unless the block is shown on the application preview page. In Template Studio, on a page, use **Add text block** (not **Add question**).
 
-**Showing it on the preview page.** Add `"showInPreview": true` (in Template Studio, tick **Show on the preview page**). By default the preview row uses the block's **name** (`label.value`) on the left and the same `content` on the right. To show something different on the preview — for example **Signed by: Owen Lakin** on the left and only the email on the right — set optional `previewLabel` and `previewContent`:
+**Placeholders.** Write `{field.fieldId}` in `content`, `previewLabel`, or `previewContent`, where `fieldId` is the id of any question in this template that saves an answer. You can also use `{user.fullName}` and `{user.email}` for the current session. In Template Studio, put the caret in the text box, choose a field or session value under **Insert placeholder**, and click **Insert** instead of typing by hand. Field values use answers already saved on the application (including earlier pages and completed collections); session values use whoever is viewing the page when it is shown.
 
-```json
-{
-  "fieldId": "signatory",
-  "type": "dynamic-text-display",
-  "content": "Signed by: {user.fullName}\n\nEmail: {user.email}",
-  "showInPreview": true,
-  "previewLabel": "Signed by: {user.fullName}",
-  "previewContent": "Email: {user.email}",
-  "label": { "value": "Proposed Signatory", "isVisible": false }
-}
-```
+**Showing it on the preview page.** Add `"showInPreview": true` (tick **Show on the preview page** in Studio). By default the preview row uses the block name on the left and `content` on the right. To use different copy on the preview, set `previewLabel` (left column) and/or `previewContent` (right column); they support the same `{field.fieldId}` syntax.
 
-On the **form page**, applicants still see `content`. On the **preview page**, the left column comes from `previewLabel` and the right from `previewContent`. `label.value` stays a Studio-only name when you use `previewLabel`. The default for `showInPreview` is `false`. Placeholders on the preview are filled in for whoever is viewing the preview, the same as on the form page when that user signs.
-
-Placeholders go in curly brackets and are replaced each time the page is shown:
-
-| Placeholder | Shows |
-|-------------|--------|
-| `{user.fullName}` | The signed-in user's full name (given name and surname) |
-| `{user.email}` | The signed-in user's email address |
-
-- **Fallbacks.** If a value isn't available, `{user.fullName ?? your name}` shows the text after `??`. With no fallback the placeholder is left out.
-- **Typos are rejected.** Saving a template fails if `content` is blank or uses an unknown `user.` placeholder such as `{user.fullname}`. Other text in curly brackets is shown as written.
-- **Values can't format the text.** A name containing `*` or `_` is shown as typed, not as Markdown.
-- **More placeholders later.** New placeholders (for example application details) are added in code and appear in the Template Studio list automatically.
-- **Replaces `signed-by`.** The earlier `signed-by` type was only ever used locally and is no longer supported. A local template that uses it must be edited by hand: change `type` to `dynamic-text-display` and add the `content` shown above.
+- **Fallbacks.** `{field.chair ?? Not answered yet}` shows the text after `??` when there is no saved answer; with no fallback the placeholder is left blank.
+- **Validation.** Saving fails if `content` is blank or if `{field.something}` references a `fieldId` that does not exist on this template. Other text in curly brackets is shown as written.
+- **Same page order.** A text block only sees answers already saved; a block above a question cannot show that question's answer until the user has saved it on a later visit.
+- **Plain text in values.** Answers are escaped so they cannot add Markdown formatting.
+- **Replaces `signed-by`.** The earlier `signed-by` type is no longer supported. Change `type` to `dynamic-text-display` and add `content` with the placeholders you need.
 
 ---
 

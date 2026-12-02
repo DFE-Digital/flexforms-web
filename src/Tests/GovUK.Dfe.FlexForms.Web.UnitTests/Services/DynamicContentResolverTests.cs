@@ -51,7 +51,7 @@ public class DynamicContentResolverTests
     {
         var result = Resolver.Render("Use {curly} brackets and {user.fullname}", ContextFor(new Claim(ClaimTypes.Name, "Ada")));
 
-        Assert.Equal("Use {curly} brackets and {user.fullname}", result);
+        Assert.Equal("Use {curly} brackets and ", result);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class DynamicContentResolverTests
         var result = Resolver.Render(
             "{user.fullName} / {user.email}",
             ContextFor(new Claim(ClaimTypes.Name, "Viewer"), new Claim(ClaimTypes.Email, "viewer@example.test")),
-            new Dictionary<string, string> { [DynamicContentPlaceholders.UserFullName] = "Signer *One*" });
+            new Dictionary<string, string> { [CurrentUserContentSource.FullNameKey] = "Signer *One*" });
 
         Assert.Equal("Signer \\*One\\* / viewer@example\\.test", result);
     }
@@ -122,15 +122,25 @@ public class DynamicContentResolverTests
         var result = Resolver.Render(
             "{user.fullName}",
             ContextFor(new Claim(ClaimTypes.Name, "Viewer")),
-            new Dictionary<string, string> { [DynamicContentPlaceholders.UserFullName] = "  " });
+            new Dictionary<string, string> { [CurrentUserContentSource.FullNameKey] = "  " });
 
         Assert.Equal("Viewer", result);
     }
 
     [Fact]
-    public void Every_catalogue_placeholder_has_a_value_from_a_registered_source()
+    public void Render_fills_field_placeholders_from_overrides()
     {
-        // Add a placeholder to DynamicContentPlaceholders without a source and this fails.
+        var result = Resolver.Render(
+            "Chair: {field.chair}",
+            ContextFor(),
+            new Dictionary<string, string> { [DynamicContentPlaceholders.FieldKey("chair")] = "Prof X" });
+
+        Assert.Equal("Chair: Prof X", result);
+    }
+
+    [Fact]
+    public void Built_in_session_keys_have_values_from_CurrentUserContentSource()
+    {
         IDynamicContentSource[] sources = [new CurrentUserContentSource()];
         var context = ContextFor(
             new Claim(ClaimTypes.GivenName, "Ada"),
@@ -139,10 +149,8 @@ public class DynamicContentResolverTests
 
         var supplied = sources.SelectMany(source => source.GetValues(context).Keys).ToHashSet(StringComparer.Ordinal);
 
-        foreach (var placeholder in DynamicContentPlaceholders.All)
-        {
-            Assert.Contains(placeholder.Key, supplied);
-        }
+        Assert.Contains(CurrentUserContentSource.FullNameKey, supplied);
+        Assert.Contains(CurrentUserContentSource.EmailKey, supplied);
     }
 
     [Fact]
@@ -150,8 +158,8 @@ public class DynamicContentResolverTests
     {
         var values = new CurrentUserContentSource().GetValues(ContextFor(new Claim(ClaimTypes.Email, "ada@example.test")));
 
-        Assert.False(values.ContainsKey(DynamicContentPlaceholders.UserFullName));
-        Assert.Equal("ada@example.test", values[DynamicContentPlaceholders.UserEmail]);
+        Assert.False(values.ContainsKey(CurrentUserContentSource.FullNameKey));
+        Assert.Equal("ada@example.test", values[CurrentUserContentSource.EmailKey]);
     }
 
     private static DefaultHttpContext ContextFor(params Claim[] claims) =>

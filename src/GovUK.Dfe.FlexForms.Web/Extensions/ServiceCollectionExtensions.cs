@@ -63,6 +63,7 @@ namespace GovUK.Dfe.FlexForms.Web.Extensions
             // Sources for {placeholders} in dynamic-text-display fields. Add new sources here.
             services.AddSingleton<IDynamicContentSource, CurrentUserContentSource>();
             services.AddSingleton<IDynamicContentResolver, DynamicContentResolver>();
+            services.AddScoped<ITemplateFieldPlaceholderBuilder, TemplateFieldPlaceholderBuilder>();
 
             services.AddScoped<IFormErrorStore, FormErrorStore>();
             services.AddSingleton<IAutocompleteAccessTokenProvider, AutocompleteAccessTokenProvider>();

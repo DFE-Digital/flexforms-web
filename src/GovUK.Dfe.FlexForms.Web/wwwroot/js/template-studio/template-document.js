@@ -33,7 +33,7 @@
 
     // A text block shows Markdown with {placeholders} filled in. It has no input, so it never stores an answer.
     var DISPLAY_ONLY_TYPES = ['dynamic-text-display'];
-    var DEFAULT_DYNAMIC_CONTENT = 'Signed by: {user.fullName}\n\nEmail: {user.email}';
+    var DEFAULT_DYNAMIC_CONTENT = '';
 
     function isDisplayOnlyType(type) {
         return DISPLAY_ONLY_TYPES.indexOf(String(type || '').trim().toLowerCase()) !== -1;
@@ -267,6 +267,22 @@
         (this.root.taskGroups || []).forEach(function (group, g) {
             (group.tasks || []).forEach(function (task, t) {
                 callback(task, ['taskGroups', g, 'tasks', t]);
+            });
+        });
+    };
+
+    // Every question that saves an answer (not a text block), for {field.fieldId} placeholders.
+    TemplateDocument.prototype.eachAnswerField = function (callback) {
+        var seen = new Set();
+        this.eachPageSet(function (pages) {
+            pages.forEach(function (page) {
+                (page.fields || []).forEach(function (field) {
+                    if (!field || !field.fieldId || isDisplayOnlyType(field.type)) return;
+                    if (seen.has(field.fieldId)) return;
+                    seen.add(field.fieldId);
+                    var label = (field.label && field.label.value) ? field.label.value : field.fieldId;
+                    callback({ fieldId: field.fieldId, label: label });
+                });
             });
         });
     };
@@ -1124,10 +1140,29 @@
         return matchingRole ? matchingRole.roleId : savedRoleId || '';
     }
 
+    function insertTextAtSelection(text, start, end, insertion) {
+        var value = text == null ? '' : String(text);
+        var insert = insertion == null ? '' : String(insertion);
+        var from = start == null || isNaN(start) ? value.length : Math.max(0, start);
+        var to = end == null || isNaN(end) ? from : Math.max(0, end);
+        if (from > to) {
+            var swap = from;
+            from = to;
+            to = swap;
+        }
+        return value.slice(0, from) + insert + value.slice(to);
+    }
+
+    function fieldPlaceholderKey(fieldId) {
+        return 'field.' + fieldId;
+    }
+
     var api = {
         TemplateDocument: TemplateDocument,
         isChoiceType: isChoiceType,
         isDisplayOnlyType: isDisplayOnlyType,
+        insertTextAtSelection: insertTextAtSelection,
+        fieldPlaceholderKey: fieldPlaceholderKey,
         defaultDynamicContent: DEFAULT_DYNAMIC_CONTENT,
         defaultOptions: defaultOptions,
         kebabCase: kebabCase,

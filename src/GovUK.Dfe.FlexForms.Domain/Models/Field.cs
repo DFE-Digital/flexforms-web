@@ -23,7 +23,7 @@ public class Field
 
     /// <summary>
     /// Markdown text shown by display-only fields such as <c>dynamic-text-display</c>. It can contain
-    /// <c>{placeholders}</c>, for example <c>{user.fullName}</c>, resolved when the page is shown.
+    /// <c>{placeholders}</c> (for example <c>{field.fieldId}</c>) resolved when the page is shown.
     /// </summary>
     [JsonPropertyName("content")]
     public string? Content { get; set; }
@@ -37,7 +37,7 @@ public class Field
 
     /// <summary>
     /// Optional template for the left-hand label on the application preview page. Supports the same
-    /// <c>{placeholders}</c> as <see cref="Content"/>, for example <c>Signed by: {user.fullName}</c>.
+    /// <c>{placeholders}</c> as <see cref="Content"/>.
     /// When omitted, the preview uses <see cref="Label"/> instead.
     /// </summary>
     [JsonPropertyName("previewLabel")]

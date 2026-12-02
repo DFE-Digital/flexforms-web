@@ -3,8 +3,7 @@ using System.Security.Claims;
 namespace GovUK.Dfe.FlexForms.Web.Services;
 
 /// <summary>
-/// The signed-in user's name and email, read from their claims. Used to fill in
-/// <c>{user.fullName}</c> and <c>{user.email}</c> placeholders and to record who signed a declaration.
+/// Display name and email from the current user's claims, used when resolving built-in session placeholder keys.
 /// </summary>
 public sealed record CurrentUserDetails(string? FullName, string? Email)
 {

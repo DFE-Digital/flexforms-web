@@ -5,28 +5,31 @@ namespace GovUK.Dfe.FlexForms.Domain.Tests.Models;
 public class DynamicContentPlaceholdersTests
 {
     [Fact]
-    public void Catalogue_starts_with_the_signed_in_users_name_and_email()
+    public void Authoring_catalogue_is_empty_so_placeholders_come_from_the_template()
     {
-        Assert.Contains(DynamicContentPlaceholders.All, p => p.Key == "user.fullName");
-        Assert.Contains(DynamicContentPlaceholders.All, p => p.Key == "user.email");
-    }
-
-    [Fact]
-    public void Catalogue_keys_are_unique_and_described()
-    {
-        Assert.Equal(DynamicContentPlaceholders.All.Count, DynamicContentPlaceholders.All.Select(p => p.Key).Distinct().Count());
-        Assert.All(DynamicContentPlaceholders.All, p => Assert.False(string.IsNullOrWhiteSpace(p.Description)));
+        Assert.Empty(DynamicContentPlaceholders.All);
     }
 
     [Theory]
     [InlineData("user.fullName", true)]
     [InlineData("user.email", true)]
-    [InlineData("user.fullname", false)]
+    [InlineData("user.phone", true)]
+    [InlineData("user.fullname", true)]
     [InlineData("user", false)]
+    [InlineData("user.", false)]
     [InlineData("", false)]
-    public void IsKnown_matches_catalogue_keys_exactly(string key, bool expected)
+    public void IsUserKey_matches_user_namespace_keys(string key, bool expected)
     {
-        Assert.Equal(expected, DynamicContentPlaceholders.IsKnown(key));
+        Assert.Equal(expected, DynamicContentPlaceholders.IsUserKey(key));
+    }
+
+    [Theory]
+    [InlineData("user.fullName", true)]
+    [InlineData("field.chair", true)]
+    [InlineData("curly", false)]
+    public void IsResolvablePlaceholderKey_covers_user_and_field_namespaces(string key, bool expected)
+    {
+        Assert.Equal(expected, DynamicContentPlaceholders.IsResolvablePlaceholderKey(key));
     }
 
     [Fact]
@@ -47,17 +50,37 @@ public class DynamicContentPlaceholdersTests
     }
 
     [Fact]
-    public void FindUnknown_flags_misspelt_user_placeholders_only()
+    public void FindUnknown_does_not_validate_user_placeholders()
     {
         var unknown = DynamicContentPlaceholders.FindUnknown(
-            "{user.fullName} {user.fullname} {user.fullname} {user.phone ?? none} {curly}");
+            "{user.fullName} {user.fullname} {user.phone ?? none} {curly}");
 
-        Assert.Equal(["user.fullname", "user.phone"], unknown);
+        Assert.Empty(unknown);
     }
 
     [Fact]
-    public void FindUnknown_returns_nothing_for_known_placeholders()
+    public void FindUnknown_validates_field_placeholders_against_the_template()
     {
-        Assert.Empty(DynamicContentPlaceholders.FindUnknown("Signed by: {user.fullName}\n\nEmail: {user.email}"));
+        var answerFields = new HashSet<string>(StringComparer.Ordinal) { "chair", "date" };
+
+        var unknown = DynamicContentPlaceholders.FindUnknown(
+            "{field.chair} {field.unknown} {field.chairman}",
+            answerFields);
+
+        Assert.Equal(["field.unknown", "field.chairman"], unknown);
+    }
+
+    [Fact]
+    public void FieldKey_and_TryGetFieldId_roundtrip_field_ids()
+    {
+        Assert.Equal("field.chair", DynamicContentPlaceholders.FieldKey("chair"));
+        Assert.True(DynamicContentPlaceholders.TryGetFieldId("field.chair", out var fieldId));
+        Assert.Equal("chair", fieldId);
+    }
+
+    [Fact]
+    public void FindUnknown_returns_nothing_for_user_placeholders()
+    {
+        Assert.Empty(DynamicContentPlaceholders.FindUnknown("Name: {user.fullName}\n\nContact: {user.email}"));
     }
 }

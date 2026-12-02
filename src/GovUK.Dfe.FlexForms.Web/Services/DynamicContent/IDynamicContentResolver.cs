@@ -11,8 +11,8 @@ public interface IDynamicContentResolver
     string Render(string? content, HttpContext httpContext);
 
     /// <summary>
-    /// As <see cref="Render(string?, HttpContext)"/>, but <paramref name="valueOverrides"/> replace the values the
-    /// sources supply for the same keys. Used to show recorded values, such as who signed, instead of the viewer's.
+    /// As <see cref="Render(string?, HttpContext)"/>, but <paramref name="valueOverrides"/> replace values for the
+    /// same keys (for example <c>{field.fieldId}</c> from saved answers).
     /// </summary>
     string Render(string? content, HttpContext httpContext, IReadOnlyDictionary<string, string>? valueOverrides);
 }

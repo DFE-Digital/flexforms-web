@@ -13,9 +13,20 @@ using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
 namespace GovUK.Dfe.FlexForms.Web.Services
 {
-    public class FieldRendererService(IServiceProvider serviceProvider) : IFieldRendererService
+    public class FieldRendererService(
+        IServiceProvider serviceProvider,
+        ITemplateFieldPlaceholderBuilder templateFieldPlaceholderBuilder) : IFieldRendererService
     {
-        public async Task<IHtmlContent> RenderFieldAsync(Field field, string prefix, string currentValue, IReadOnlyCollection<string> selectedValues, string errorMessage, TaskModel currentTask, Page currentPage)
+        public async Task<IHtmlContent> RenderFieldAsync(
+            Field field,
+            string prefix,
+            string currentValue,
+            IReadOnlyCollection<string> selectedValues,
+            string errorMessage,
+            TaskModel currentTask,
+            Page currentPage,
+            FormTemplate? template = null,
+            IReadOnlyDictionary<string, object>? formData = null)
         {
             if (serviceProvider.GetRequiredService<IHtmlHelper>() is not IViewContextAware htmlHelper)
             {
@@ -77,7 +88,13 @@ namespace GovUK.Dfe.FlexForms.Web.Services
             if (FormFieldTypes.IsDisplayOnly(field.Type))
             {
                 var resolver = serviceProvider.GetRequiredService<IDynamicContentResolver>();
-                var markdown = resolver.Render(field.Content, httpContext);
+                IReadOnlyDictionary<string, string>? fieldPlaceholders = null;
+                if (template is not null && formData is not null)
+                {
+                    fieldPlaceholders = templateFieldPlaceholderBuilder.Build(template, formData);
+                }
+
+                var markdown = resolver.Render(field.Content, httpContext, fieldPlaceholders);
                 viewData.Model = new DynamicTextDisplayViewModel(MarkdownSafe.ToSafeGovUkHtml(markdown));
             }
 

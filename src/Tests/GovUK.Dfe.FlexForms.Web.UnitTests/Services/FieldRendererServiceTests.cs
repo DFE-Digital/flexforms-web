@@ -42,6 +42,7 @@ public class FieldRendererServiceTests
             .Returns(call => _fixture.Create(call.Arg<Type>(), new SpecimenContext(_fixture)));
 
         _fixture.Register(() => _serviceProvider);
+        _fixture.Register<ITemplateFieldPlaceholderBuilder>(() => Substitute.For<ITemplateFieldPlaceholderBuilder>());
 
         _service = _fixture.Create<FieldRendererService>();
     }

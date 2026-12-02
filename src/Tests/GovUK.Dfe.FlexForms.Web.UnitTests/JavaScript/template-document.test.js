@@ -446,10 +446,10 @@ test('contributor role choices mark unknown saved roles as unavailable', () => {
     assert.equal(items[1].label, 'Saved role (no longer available)');
 });
 
-test('a new text block starts with signatory content and no answer settings', () => {
-    const field = load().newField('dynamic-text-display', 'Signatory');
+test('a new text block starts empty and has no answer settings', () => {
+    const field = load().newField('dynamic-text-display', 'Summary text');
     assert.equal(field.type, 'dynamic-text-display');
-    assert.equal(field.content, 'Signed by: {user.fullName}\n\nEmail: {user.email}');
+    assert.equal(field.content, '');
     assert.equal(field.content, lib.defaultDynamicContent);
     assert.equal(field.options, undefined);
 });
@@ -460,6 +460,39 @@ test('recognises text blocks as display only', () => {
     assert.equal(lib.isDisplayOnlyType('text'), false);
     assert.equal(lib.isDisplayOnlyType(undefined), false);
     assert.equal(lib.isDisplayOnlyType('signed-by'), false);
+});
+
+test('insertTextAtSelection inserts at the caret and replaces a selection', () => {
+    assert.equal(lib.insertTextAtSelection('Hello world', 5, 5, ','), 'Hello, world');
+    assert.equal(lib.insertTextAtSelection('Hello world', 6, 11, 'there'), 'Hello there');
+    assert.equal(lib.insertTextAtSelection('', 0, 0, '{field.a}'), '{field.a}');
+});
+
+test('fieldPlaceholderKey prefixes field ids for dynamic text blocks', () => {
+    assert.equal(lib.fieldPlaceholderKey('chairName'), 'field.chairName');
+});
+
+test('eachAnswerField omits display-only fields', () => {
+    const doc = load();
+    const collected = [];
+    doc.eachAnswerField(function (field) { collected.push(field.fieldId); });
+    assert.ok(collected.includes('trustName'));
+    const block = doc.newField('dynamic-text-display', 'Summary');
+    doc.get(TRUST_PAGES.concat([0])).fields.push(block);
+    const afterBlock = [];
+    doc.eachAnswerField(function (field) { afterBlock.push(field.fieldId); });
+    assert.ok(!afterBlock.includes(block.fieldId));
+});
+
+test('answer field types used for Add question exclude display-only blocks', () => {
+    const questionTypes = [
+        'text', 'email', 'text-area', 'character-count', 'radios', 'checkboxes',
+        'select', 'date', 'complexField', 'upload'
+    ];
+    questionTypes.forEach(function (type) {
+        assert.equal(lib.isDisplayOnlyType(type), false);
+    });
+    assert.equal(lib.isDisplayOnlyType('dynamic-text-display'), true);
 });
 
 test('text blocks are not reporting fields, so adding or removing one raises no issue', () => {

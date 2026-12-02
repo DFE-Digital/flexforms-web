@@ -4,8 +4,8 @@ namespace GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
 
 /// <summary>
 /// Supplies values for <c>{placeholders}</c> in <c>dynamic-text-display</c> content.
-/// To add a new kind of dynamic content, add its keys to <c>DynamicContentPlaceholders</c> and return their values
-/// from a new source registered in <c>ServiceCollectionExtensions</c>.
+/// Template field answers are supplied separately. To add a new session-scoped key, register another source in
+/// <c>ServiceCollectionExtensions</c>.
 /// </summary>
 public interface IDynamicContentSource
 {

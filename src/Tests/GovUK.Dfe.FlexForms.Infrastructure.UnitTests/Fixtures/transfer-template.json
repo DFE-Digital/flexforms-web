@@ -3484,9 +3484,9 @@
                       {
                         "fieldId": "signatory-joining",
                         "type": "dynamic-text-display",
-                        "content": "Signed by: {user.fullName}\n\nEmail: {user.email}",
+                        "content": "Chair of trustees: {field.chairName-joining}",
                         "label": {
-                          "value": "Signed by",
+                          "value": "Closing summary",
                           "isVisible": false,
                           "validationLabelValue": null
                         },
@@ -3615,9 +3615,9 @@
                       {
                         "fieldId": "signatory-leaving",
                         "type": "dynamic-text-display",
-                        "content": "Signed by: {user.fullName}\n\nEmail: {user.email}",
+                        "content": "Chair of trustees: {field.chairName-leaving}",
                         "label": {
-                          "value": "Signed by",
+                          "value": "Closing summary",
                           "isVisible": false,
                           "validationLabelValue": null
                         },

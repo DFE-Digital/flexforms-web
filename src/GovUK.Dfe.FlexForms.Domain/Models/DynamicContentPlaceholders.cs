@@ -8,29 +8,43 @@ namespace GovUK.Dfe.FlexForms.Domain.Models;
 public sealed record DynamicPlaceholder(string Key, string Description);
 
 /// <summary>
-/// The placeholders available to <c>dynamic-text-display</c> content. Template validation, Template Studio and the
-/// renderer all read this list, so a placeholder cannot be offered to authors without also being known to the
-/// renderer's sources (a unit test checks that every key here has a source).
-/// To add one: add it here, then return its value from an <c>IDynamicContentSource</c>.
+/// Placeholder keys for <c>dynamic-text-display</c> content. Template answers use <see cref="FieldKey"/> and
+/// are validated against the template's questions. Session values use the <c>user.</c> prefix and are supplied
+/// at render time by the host; those are not listed or whitelisted here.
 /// </summary>
 public static class DynamicContentPlaceholders
 {
-    public const string UserFullName = "user.fullName";
-    public const string UserEmail = "user.email";
+    public const string UserKeyPrefix = "user.";
+    public const string FieldKeyPrefix = "field.";
 
-    public static IReadOnlyList<DynamicPlaceholder> All { get; } =
-    [
-        new(UserFullName, "Full name of the signed-in user"),
-        new(UserEmail, "Email address of the signed-in user"),
-    ];
+    /// <summary>Authoring UIs derive placeholders from the template; there is no fixed catalogue of field ids.</summary>
+    public static IReadOnlyList<DynamicPlaceholder> All { get; } = [];
+
+    public static string FieldKey(string fieldId) => FieldKeyPrefix + fieldId;
+
+    public static bool TryGetFieldId(string key, out string fieldId)
+    {
+        if (key.StartsWith(FieldKeyPrefix, StringComparison.Ordinal) && key.Length > FieldKeyPrefix.Length)
+        {
+            fieldId = key[FieldKeyPrefix.Length..];
+            return true;
+        }
+
+        fieldId = string.Empty;
+        return false;
+    }
+
+    public static bool IsUserKey(string key) =>
+        key.StartsWith(UserKeyPrefix, StringComparison.Ordinal) && key.Length > UserKeyPrefix.Length;
+
+    /// <summary>Tags the host may replace at render time (<c>user.*</c> or <c>field.*</c>).</summary>
+    public static bool IsResolvablePlaceholderKey(string key) =>
+        IsUserKey(key) || TryGetFieldId(key, out _);
 
     // Same shape as InterpolatedString tags: {key} or {key ?? default}.
     private static readonly Regex TagPattern = new(
         @"\{\s*(?<key>[^{}?]*?)\s*(?:\?\?[^{}]*)?\}",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-    public static bool IsKnown(string key) =>
-        All.Any(placeholder => string.Equals(placeholder.Key, key, StringComparison.Ordinal));
 
     /// <summary>The key of every <c>{tag}</c> in <paramref name="content"/>, without any default value.</summary>
     public static IReadOnlyList<string> FindKeys(string? content) =>
@@ -39,18 +53,13 @@ public static class DynamicContentPlaceholders
             : TagPattern.Matches(content).Select(match => match.Groups["key"].Value).ToList();
 
     /// <summary>
-    /// Tags that start with the name of a known source, such as <c>user.</c>, but are not a known placeholder.
-    /// These are almost certainly typos. Other braces are left alone because they may be ordinary text.
+    /// <c>field.*</c> tags that do not match a question on the template. <c>user.*</c> and other braces are not checked here.
     /// </summary>
-    public static IReadOnlyList<string> FindUnknown(string? content)
+    public static IReadOnlyList<string> FindUnknown(string? content, IReadOnlySet<string>? answerFieldIds = null)
     {
-        var prefixes = All
-            .Select(placeholder => placeholder.Key[..placeholder.Key.IndexOf('.')] + ".")
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
         return FindKeys(content)
-            .Where(key => !IsKnown(key) && prefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal)))
+            .Where(key => TryGetFieldId(key, out var fieldId)
+                          && (answerFieldIds is null || !answerFieldIds.Contains(fieldId)))
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }

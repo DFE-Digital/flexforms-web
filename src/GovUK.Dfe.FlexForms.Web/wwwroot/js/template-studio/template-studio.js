@@ -10,10 +10,11 @@
 
     var data = JSON.parse(dataElement.textContent || '{}');
     var complexFields = data.complexFields || [];
-    // The {placeholders} a text block can use, from the server so the list always matches what can be rendered.
-    var placeholders = data.placeholders || [];
 
-    var FIELD_TYPES = [
+    var TEXT_BLOCK_TYPE = { value: 'dynamic-text-display', label: 'Text block with dynamic placeholders', short: 'Text block' };
+
+    // Questions that collect an answer; display-only blocks are added separately on the page inspector.
+    var QUESTION_FIELD_TYPES = [
         { value: 'text', label: 'Short answer', short: 'Short answer' },
         { value: 'email', label: 'Email address', short: 'Email' },
         { value: 'text-area', label: 'Long answer', short: 'Long answer' },
@@ -23,9 +24,10 @@
         { value: 'select', label: 'Choose one option from a dropdown', short: 'Dropdown' },
         { value: 'date', label: 'Date', short: 'Date' },
         { value: 'search', label: 'Search and select, for example a trust or school', short: 'Search' },
-        { value: 'upload', label: 'File upload', short: 'Upload' },
-        { value: 'dynamic-text-display', label: 'Text block with dynamic content, for example who signed', short: 'Text block' }
+        { value: 'upload', label: 'File upload', short: 'Upload' }
     ];
+
+    var FIELD_TYPES = QUESTION_FIELD_TYPES.concat([TEXT_BLOCK_TYPE]);
 
     var TEXT_TYPES = ['text', 'email', 'text-area', 'character-count'];
 
@@ -303,7 +305,8 @@
             options.after || null,
             options.suffix
                 ? h('div', { class: 'govuk-input__wrapper' }, [input, h('div', { class: 'govuk-input__suffix', 'aria-hidden': 'true', text: options.suffix })])
-                : input
+                : input,
+            options.below || null
         ]);
     }
 
@@ -317,9 +320,13 @@
                 rows: String(options.rows || 3),
                 spellcheck: options.code ? 'false' : null,
                 value: options.value == null ? '' : String(options.value),
-                'aria-describedby': describedBy(options.id, options.hint),
-                onInput: function (e) { options.onInput(e.target.value); }
-            })
+                'aria-describedby': describedBy(options.id, options.hint, options.describedBy),
+                onFocus: options.onFocus ? function (e) { options.onFocus(e.target); } : null,
+                onInput: function (e) {
+                    if (options.onInput) options.onInput(e.target.value, e.target);
+                }
+            }),
+            options.after || null
         ]);
     }
 
@@ -390,19 +397,71 @@
     }
 
     function selectInput(options) {
+        var select = h('select', {
+            class: 'govuk-select',
+            id: options.id,
+            value: options.value == null ? '' : options.value,
+            'aria-describedby': describedBy(options.id, options.hint),
+            onChange: function (e) {
+                if (options.onChange) options.onChange(e.target.value, e.target);
+            }
+        }, options.items.map(function (item) {
+            return h('option', { value: item.value, text: item.label });
+        }));
         return formGroup([
             h('label', { class: 'govuk-label govuk-label--s', for: options.id, text: options.label }),
             hint(options.id, options.hint),
-            h('select', {
-                class: 'govuk-select',
-                id: options.id,
-                value: options.value == null ? '' : options.value,
-                'aria-describedby': describedBy(options.id, options.hint),
-                onChange: function (e) { options.onChange(e.target.value); }
-            }, options.items.map(function (item) {
-                return h('option', { value: item.value, text: item.label });
-            }))
+            select,
+            options.after || null
         ]);
+    }
+
+    function insertPlaceholderIntoInput(input, placeholderKey) {
+        if (!input || !placeholderKey) return null;
+        var token = '{' + placeholderKey + '}';
+        var start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+        var end = typeof input.selectionEnd === 'number' ? input.selectionEnd : start;
+        var next = lib.insertTextAtSelection(input.value, start, end, token);
+        input.value = next;
+        var caret = start + token.length;
+        if (typeof input.setSelectionRange === 'function') input.setSelectionRange(caret, caret);
+        input.focus();
+        return next;
+    }
+
+    function placeholderInsertKit(options) {
+        var selectId = options.selectId;
+        var insertButtonId = options.insertButtonId;
+        var hintText = 'Place the caret in the text above (or select text), choose a field or session value, then insert. Optional fallback: {placeholder ?? text to show instead}.';
+
+        function setInsertEnabled(enabled) {
+            var button = document.getElementById(insertButtonId);
+            if (button) button.disabled = !enabled;
+        }
+
+        return groupedSelect({
+            id: selectId,
+            label: 'Insert placeholder',
+            hint: hintText,
+            value: '',
+            items: placeholderInsertChoices(),
+            onChange: function (value) { setInsertEnabled(!!value); },
+            after: h('button', {
+                type: 'button',
+                id: insertButtonId,
+                class: 'govuk-button govuk-button--secondary',
+                disabled: true,
+                onClick: function () {
+                    var select = document.getElementById(selectId);
+                    var target = document.getElementById(options.targetId);
+                    if (!select || !select.value || !target) return;
+                    var next = insertPlaceholderIntoInput(target, select.value);
+                    if (next != null && options.onUpdate) options.onUpdate(next);
+                    select.value = '';
+                    setInsertEnabled(false);
+                }
+            }, 'Insert')
+        });
     }
 
     function button(text, onClick, variant, id) {
@@ -636,7 +695,11 @@
             case 'group': return node.groupName || node.groupId || 'Untitled section';
             case 'task': return node.taskName || node.taskId || 'Untitled task';
             case 'page': return node.title || node.pageId || 'Untitled page';
-            case 'field': return (node.label && node.label.value) || node.fieldId || 'Untitled question';
+            case 'field':
+                if (lib.isDisplayOnlyType(node.type)) {
+                    return (node.label && node.label.value) || node.fieldId || 'Untitled text block';
+                }
+                return (node.label && node.label.value) || node.fieldId || 'Untitled question';
             default: return node.title || node.flowId || 'Untitled list';
         }
     }
@@ -1074,10 +1137,18 @@
             })));
     }
 
+    function inspectorKindLabel(path) {
+        if (doc.kindOf(path) === 'field') {
+            var field = doc.get(path);
+            if (field && lib.isDisplayOnlyType(field.type)) return 'Text block';
+        }
+        return KIND_LABELS[doc.kindOf(path)];
+    }
+
     function header(path) {
         return [
             breadcrumbs(path),
-            h('span', { class: 'govuk-caption-m', text: KIND_LABELS[doc.kindOf(path)] }),
+            h('span', { class: 'govuk-caption-m', text: inspectorKindLabel(path) }),
             h('h2', { class: 'govuk-heading-l', id: 'tpl-inspector-title', tabindex: '-1', text: nodeTitle(path) }),
             path.length ? nodeActions(path) : null,
             path.length && confirmingDelete ? deleteConfirmation(path) : null,
@@ -1153,7 +1224,8 @@
                 onChange: options.onChange ? function (e) { options.onChange(e.target.value); } : null
             }, entries.map(function (entry) {
                 return entry.item ? option(entry.item) : h('optgroup', { label: entry.name }, entry.items.map(option));
-            }))
+            })),
+            options.after || null
         ]);
     }
 
@@ -1518,6 +1590,22 @@
             });
         });
         return choices;
+    }
+
+    // Same groups as task list / dashboard "What it shows", plus signed-in user (session), with {field.id} placeholder keys.
+    function placeholderInsertChoices() {
+        var userChoices = [
+            { value: 'user.fullName', label: 'Full name', group: 'Signed in User' },
+            { value: 'user.email', label: 'Email', group: 'Signed in User' }
+        ];
+        var fieldChoices = answerChoices().map(function (choice) {
+            return {
+                value: lib.fieldPlaceholderKey(choice.value),
+                label: choice.label,
+                group: choice.group
+            };
+        });
+        return [{ value: '', label: 'Choose something to show' }].concat(userChoices, fieldChoices);
     }
 
     function listTitleFor(fieldId) {
@@ -2150,11 +2238,11 @@
                 hint: 'Leave blank for "Save and continue".',
                 onInput: function (value) { page.saveButtonLabel = value || null; edited(path); }
             }),
-            contents(path, 'Questions', 'This page has no questions yet.'),
+            contents(path, 'Questions and text blocks', 'This page has no questions or text blocks yet.'),
             section('Add a question', [
                 selectInput({
                     id: 'tpl-new-field-type', label: 'Question type', value: 'text',
-                    items: FIELD_TYPES, onChange: function () { }
+                    items: QUESTION_FIELD_TYPES, onChange: function () { }
                 }),
                 textInput({
                     id: 'tpl-new-field-label', label: 'Question',
@@ -2168,7 +2256,18 @@
                     changeFieldType(field, type);
                     if (!lib.isDisplayOnlyType(field.type)) setRequired(field, 'required');
                     addAndSelect(path.concat(['fields']), field);
-                }, 'secondary', 'tpl-new-field-button')
+                }, 'secondary', 'tpl-new-field-button'),
+                textInput({
+                    id: 'tpl-new-text-block-label',
+                    label: 'Text block name (optional)',
+                    hint: 'Studio-only. Read-only Markdown with {field.fieldId} placeholders; does not collect an answer.'
+                }),
+                button('Add text block', function () {
+                    var label = document.getElementById('tpl-new-text-block-label').value.trim() || 'Text block';
+                    var field = doc.newField('dynamic-text-display', label);
+                    changeFieldType(field, 'dynamic-text-display');
+                    addAndSelect(path.concat(['fields']), field);
+                }, 'secondary', 'tpl-new-text-block-button')
             ]),
             ruleList(path)
         ];
@@ -2265,7 +2364,7 @@
         return 'Only when ' + titleForId(condition.triggerField) + ' ' + operator + ' "' + condition.value + '"';
     }
 
-    // A text block shows Markdown to the applicant, with {placeholders} such as the signed-in user's name filled in.
+    // A text block shows Markdown to the applicant, with {field.fieldId} placeholders filled in at render time.
     // It has no answer, so there is no required setting, hint, length, pattern or reporting key.
     function textBlockInspector(path, field, type) {
         return [
@@ -2283,10 +2382,15 @@
             }),
             textArea({
                 id: 'tpl-field-content', label: 'Text shown to applicants on the form page', value: field.content, rows: 6,
-                hint: 'You can use Markdown. Put a placeholder in curly brackets and it is replaced when the page is shown.',
-                onInput: function (value) { field.content = value; edited(path); }
+                hint: 'Markdown is allowed. Use Insert placeholder below to add answers from other questions.',
+                onInput: function (value) { field.content = value; edited(path); },
+                after: placeholderInsertKit({
+                    targetId: 'tpl-field-content',
+                    selectId: 'tpl-field-content-placeholder',
+                    insertButtonId: 'tpl-field-content-placeholder-insert',
+                    onUpdate: function (value) { field.content = value; edited(path); }
+                })
             }),
-            placeholderReference(),
             checkbox({
                 id: 'tpl-field-show-in-preview', label: 'Show on the preview page',
                 hint: 'Adds this block to the application preview page. It is off by default, so the text only appears on the form page.',
@@ -2302,7 +2406,7 @@
             }),
             field.showInPreview === true ? textInput({
                 id: 'tpl-field-preview-label', label: 'Heading on the preview page (optional)', value: field.previewLabel,
-                hint: 'Left column on the preview. Use placeholders, for example Signed by: {user.fullName}. Leave blank to use the block name above.',
+                hint: 'Left column on the preview. Leave blank to use the block name above.',
                 onInput: function (value) {
                     if (value && value.trim()) field.previewLabel = value; else delete field.previewLabel;
                     edited(path);
@@ -2314,23 +2418,20 @@
                 onInput: function (value) {
                     if (value && value.trim()) field.previewContent = value; else delete field.previewContent;
                     edited(path);
-                }
+                },
+                after: placeholderInsertKit({
+                    targetId: 'tpl-field-preview-content',
+                    selectId: 'tpl-field-preview-content-placeholder',
+                    insertButtonId: 'tpl-field-preview-content-placeholder-insert',
+                    onUpdate: function (value) {
+                        if (value && value.trim()) field.previewContent = value; else delete field.previewContent;
+                        edited(path);
+                    }
+                })
             }) : null,
-            field.showInPreview === true ? placeholderReference() : null,
             idInput(path, 'fieldId', 'Id', 'Identifies this block in the template. No answer is saved.'),
             ruleList(path)
         ];
-    }
-
-    function placeholderReference() {
-        if (!placeholders.length) return null;
-        return h('div', { class: 'govuk-inset-text' }, [
-            h('p', { class: 'govuk-body govuk-!-font-weight-bold', text: 'Placeholders you can use' }),
-            h('ul', { class: 'govuk-list govuk-list--bullet' }, placeholders.map(function (placeholder) {
-                return h('li', { text: '{' + placeholder.key + '}: ' + placeholder.description });
-            })),
-            h('p', { class: 'govuk-body', text: 'If a value isn\'t available, add a fallback: {user.fullName ?? your name}.' })
-        ]);
     }
 
     function fieldInspector(path, field) {

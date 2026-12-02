@@ -454,7 +454,7 @@ public class TemplateValidationServiceTests
         var template = CreateMinimalValidTemplate();
         var field = CreateField("signatory");
         field.Type = "dynamic-text-display";
-        field.Content = "Signed by: {user.fullName}\n\nEmail: {user.email ?? not known}\n\nCurly {text} is fine";
+        field.Content = "Summary: {user.fullName}\n\nContact: {user.email ?? not known}\n\nCurly {text} is fine";
         template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
 
         var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
@@ -486,7 +486,7 @@ public class TemplateValidationServiceTests
         var template = CreateMinimalValidTemplate();
         var field = CreateField("signatory");
         field.Type = "dynamic-text-display";
-        field.Content = "Signed by: {user.fullName}";
+        field.Content = "Name: {user.fullName}";
         field.Validations = [new ValidationRule { Type = "required", Message = "Required", Rule = true }];
         template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
 
@@ -544,34 +544,48 @@ public class TemplateValidationServiceTests
     }
 
     [Fact]
-    public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayPreviewLabelUsesUnknownPlaceholder()
+    public void ValidateTemplateJson_ShouldPass_WhenDynamicTextDisplayReferencesTemplateField()
     {
         var template = CreateMinimalValidTemplate();
-        var field = CreateField("signatory");
-        field.Type = "dynamic-text-display";
-        field.Content = "Hello";
-        field.PreviewLabel = "Signed by: {user.fullname}";
-        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+        var chair = CreateField("chair");
+        var signatory = CreateField("signatory");
+        signatory.Type = "dynamic-text-display";
+        signatory.Content = "Chair: {field.chair}";
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", chair, signatory)];
 
         var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
 
-        Assert.False(isValid);
-        Assert.Contains(errors, e => e.Contains("'{user.fullname}' isn't a known placeholder", StringComparison.Ordinal));
+        Assert.True(isValid, string.Join("; ", errors));
     }
 
     [Fact]
-    public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayUsesUnknownUserPlaceholder()
+    public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayReferencesUnknownField()
     {
         var template = CreateMinimalValidTemplate();
-        var field = CreateField("signatory");
-        field.Type = "dynamic-text-display";
-        field.Content = "Signed by: {user.fullname}";
-        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+        var signatory = CreateField("signatory");
+        signatory.Type = "dynamic-text-display";
+        signatory.Content = "Chair: {field.chair}";
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", signatory)];
 
         var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
 
         Assert.False(isValid);
-        Assert.Contains(errors, e => e.Contains("'{user.fullname}' isn't a known placeholder", StringComparison.Ordinal) && e.Contains("{user.fullName}", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("{field.chair}", StringComparison.Ordinal) && e.Contains("isn't a recognised placeholder", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldPass_WhenDynamicTextDisplayUsesUserPlaceholders_not_whitelisted_in_the_domain()
+    {
+        var template = CreateMinimalValidTemplate();
+        var field = CreateField("signatory");
+        field.Type = "dynamic-text-display";
+        field.Content = "Name: {user.fullname}";
+        field.PreviewLabel = "Email: {user.phone}";
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.True(isValid, string.Join("; ", errors));
     }
 
     [Theory]

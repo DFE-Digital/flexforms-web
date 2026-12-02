@@ -37,9 +37,15 @@ public class FormEnginePresentationComposerTests
             ], "Test"))
         };
         _httpContextAccessor = new HttpContextAccessor { HttpContext = httpContext };
+        var templateFieldPlaceholders = Substitute.For<ITemplateFieldPlaceholderBuilder>();
+        templateFieldPlaceholders
+            .Build(Arg.Any<FormTemplate>(), Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns(new Dictionary<string, string>());
         _composer = new FormEnginePresentationComposer(
             _formatting, _complexFields, _infectedFilter, _derivedFlows,
-            new DynamicContentResolver([new CurrentUserContentSource()]), _httpContextAccessor);
+            new DynamicContentResolver([new CurrentUserContentSource()]),
+            templateFieldPlaceholders,
+            _httpContextAccessor);
     }
 
     private readonly HttpContextAccessor _httpContextAccessor;

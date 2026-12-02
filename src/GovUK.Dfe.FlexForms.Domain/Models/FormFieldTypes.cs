@@ -6,8 +6,8 @@ namespace GovUK.Dfe.FlexForms.Domain.Models;
 public static class FormFieldTypes
 {
     /// <summary>
-    /// Read-only block of Markdown text whose <c>{placeholders}</c> are filled in when the page is shown,
-    /// for example the signed-in user's name and email. It never stores an answer.
+    /// Read-only block of Markdown text whose <c>{placeholders}</c> are filled in when the page is shown.
+    /// It never stores an answer.
     /// </summary>
     public const string DynamicTextDisplay = "dynamic-text-display";
 

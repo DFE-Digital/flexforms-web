@@ -1,13 +1,15 @@
-using GovUK.Dfe.FlexForms.Domain.Models;
 using Microsoft.AspNetCore.Http;
 
 namespace GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
 
 /// <summary>
-/// Supplies <c>{user.fullName}</c> and <c>{user.email}</c> from the signed-in user's claims.
+/// Supplies session placeholder values from the current user's claims. Keys are chosen by this source, not the domain catalogue.
 /// </summary>
 public sealed class CurrentUserContentSource : IDynamicContentSource
 {
+    public const string FullNameKey = "user.fullName";
+    public const string EmailKey = "user.email";
+
     public IReadOnlyDictionary<string, string> GetValues(HttpContext httpContext)
     {
         var user = CurrentUserDetails.From(httpContext.User);
@@ -15,12 +17,12 @@ public sealed class CurrentUserContentSource : IDynamicContentSource
 
         if (user.FullName is { } fullName)
         {
-            values[DynamicContentPlaceholders.UserFullName] = fullName;
+            values[FullNameKey] = fullName;
         }
 
         if (user.Email is { } email)
         {
-            values[DynamicContentPlaceholders.UserEmail] = email;
+            values[EmailKey] = email;
         }
 
         return values;

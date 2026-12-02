@@ -47,7 +47,7 @@ public sealed partial class DynamicContentResolver(IEnumerable<IDynamicContentSo
     private static string ReplaceTag(Match match, Dictionary<string, object> values)
     {
         var key = match.Groups["key"].Value;
-        if (!DynamicContentPlaceholders.IsKnown(key) && !values.ContainsKey(key))
+        if (!values.ContainsKey(key) && !DynamicContentPlaceholders.IsResolvablePlaceholderKey(key))
             return match.Value;
 
         if (values.TryGetValue(key, out var value) && value?.ToString() is { Length: > 0 } text)
