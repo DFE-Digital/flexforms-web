@@ -47,7 +47,9 @@ Contributor role labels (**Verified**): “User (can edit this {singular})” / 
 
 Template Studio front end (**Verified**): GOV.UK components that `template-studio.js` draws (accordions, radios, checkboxes, error summaries, banners) are started by `enhance()`, which waits for its own GOV.UK Frontend import if that hasn't finished yet (see `.ai/known-pitfalls.md` #22).
 
-Template Studio preview (**Verified**): the preview keeps its template and answers in session only, so they can be lost to overlapping requests (see `.ai/known-pitfalls.md` #21).
+Template Studio preview (**Verified**): the preview keeps its template and answers in session only, so they can be lost to overlapping requests (see `.ai/known-pitfalls.md` #21). Its task summary omits text blocks from answer rows (same idea as live task summary); see `.ai/features/form-engine.md` for preview rendering.
+
+Text blocks (`dynamic-text-display`) (**Verified**): added with **Add text block**, not **Add a question**. `answerChoices()`, `flowFieldIds()` and the insert-placeholder list omit display-only fields (`isDisplayOnlyType`). The block inspector has no question-type control and no **Rules** section. **Insert placeholder** reuses the grouped **What it shows** select (`groupedSelect` + `answerChoices()`), with a **Signed in User** group for `user.fullName` and `user.email`, and inserts `{field.fieldId}` tokens (`placeholderInsertKit` in `template-studio.js`). On in-use templates, converting an answered question to a text block calls `doc.retire` with an empty `replacedBy` list — text blocks are not reporting replacements (`kindChangeWarning`).
 
 ## 6. Edge cases
 

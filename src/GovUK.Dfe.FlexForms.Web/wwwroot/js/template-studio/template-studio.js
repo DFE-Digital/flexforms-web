@@ -1574,7 +1574,9 @@
         function addQuestions(pages, group) {
             (pages || []).forEach(function (page) {
                 (page.fields || []).forEach(function (field) {
-                    if (field.fieldId) choices.push({ value: field.fieldId, label: ((field.label && field.label.value) || field.fieldId) + ' (' + field.fieldId + ')', group: group });
+                    if (field.fieldId && !lib.isDisplayOnlyType(field.type)) {
+                        choices.push({ value: field.fieldId, label: ((field.label && field.label.value) || field.fieldId) + ' (' + field.fieldId + ')', group: group });
+                    }
                 });
             });
         }
@@ -1598,13 +1600,17 @@
             { value: 'user.fullName', label: 'Full name', group: 'Signed in User' },
             { value: 'user.email', label: 'Email', group: 'Signed in User' }
         ];
-        var fieldChoices = answerChoices().map(function (choice) {
-            return {
-                value: lib.fieldPlaceholderKey(choice.value),
-                label: choice.label,
-                group: choice.group
-            };
-        });
+        var answerIds = {};
+        doc.eachAnswerField(function (field) { answerIds[field.fieldId] = true; });
+        var fieldChoices = answerChoices()
+            .filter(function (choice) { return answerIds[choice.value]; })
+            .map(function (choice) {
+                return {
+                    value: lib.fieldPlaceholderKey(choice.value),
+                    label: choice.label,
+                    group: choice.group
+                };
+            });
         return [{ value: '', label: 'Choose something to show' }].concat(userChoices, fieldChoices);
     }
 
@@ -2832,7 +2838,9 @@
     function flowFieldIds(flow) {
         var ids = [];
         (flow.pages || []).forEach(function (page) {
-            (page.fields || []).forEach(function (field) { if (field.fieldId) ids.push(field.fieldId); });
+            (page.fields || []).forEach(function (field) {
+                if (field.fieldId && !lib.isDisplayOnlyType(field.type)) ids.push(field.fieldId);
+            });
         });
         return ids;
     }

@@ -178,9 +178,16 @@ public sealed class FormEnginePresentationComposer(
         var valueMarkdown = string.IsNullOrWhiteSpace(field.PreviewContent)
             ? field.Content
             : field.PreviewContent;
-        var fieldPlaceholders = templateFieldPlaceholderBuilder.Build(
-            context.Template,
-            formData ?? context.FormData);
+        var data = new Dictionary<string, object>(context.FormData);
+        if (formData is not null)
+        {
+            foreach (var (fieldId, value) in formData)
+            {
+                data[fieldId] = value;
+            }
+        }
+
+        var fieldPlaceholders = templateFieldPlaceholderBuilder.Build(context.Template, data);
         var html = MarkdownSafe.ToSafeGovUkHtml(dynamicContentResolver.Render(valueMarkdown, httpContext, fieldPlaceholders));
         var key = RenderTextBlockPlain(
             field.PreviewLabel,
