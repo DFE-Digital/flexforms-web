@@ -74,6 +74,12 @@ public class ContributorsInviteModel(
     public string? ErrorMessage { get; private set; }
 
     /// <summary>
+    /// True when the contributor's current permissions could not be loaded. The form is hidden then,
+    /// because showing it with default ticks could save (and so revoke) access by accident.
+    /// </summary>
+    public bool LookupFailed { get; private set; }
+
+    /// <summary>
     /// Handles GET request to display the invite form
     /// </summary>
     public async Task<IActionResult> OnGetAsync()
@@ -92,7 +98,15 @@ public class ContributorsInviteModel(
         {
             await LoadPermissionOptionsAsync(application, applyTemplateDefaults: false);
 
-            var contributor = await FindContributorAsync(applicationId!.Value, ContributorId!.Value);
+            var (lookupSucceeded, contributor) = await FindContributorAsync(applicationId!.Value, ContributorId!.Value);
+            if (!lookupSucceeded)
+            {
+                LookupFailed = true;
+                HasError = true;
+                ErrorMessage = "We could not load this contributor's current permissions, so nothing has been changed. Try again.";
+                return Page();
+            }
+
             if (contributor is null)
             {
                 logger.LogWarning(
@@ -129,7 +143,16 @@ public class ContributorsInviteModel(
 
         if (IsEditing)
         {
-            var contributor = await FindContributorAsync(applicationId!.Value, ContributorId!.Value);
+            var (lookupSucceeded, contributor) = await FindContributorAsync(applicationId!.Value, ContributorId!.Value);
+            if (!lookupSucceeded)
+            {
+                // Do not redirect as if the save worked: the ticks the lead applicant chose were not applied.
+                // The form stays on screen with their ticks so they can retry.
+                HasError = true;
+                ErrorMessage = "We could not save your changes, so this contributor's access has not been changed. Select 'Save changes' to try again.";
+                return Page();
+            }
+
             if (contributor is null)
             {
                 logger.LogWarning(
@@ -181,10 +204,19 @@ public class ContributorsInviteModel(
         return RedirectToPage("/Applications/Contributors", new { referenceNumber = ReferenceNumber });
     }
 
-    private async Task<UserDto?> FindContributorAsync(Guid applicationId, Guid contributorId)
+    /// <summary>
+    /// Looks the contributor up. <c>LookupSucceeded = false</c> means the API call failed;
+    /// <c>Contributor = null</c> with success means they are genuinely not on this application.
+    /// </summary>
+    private async Task<(bool LookupSucceeded, UserDto? Contributor)> FindContributorAsync(Guid applicationId, Guid contributorId)
     {
-        var contributors = await contributorService.GetApplicationContributorsAsync(applicationId);
-        return contributors.FirstOrDefault(c => c.UserId == contributorId);
+        var contributors = await contributorService.TryGetApplicationContributorsAsync(applicationId);
+        if (contributors is null)
+        {
+            return (false, null);
+        }
+
+        return (true, contributors.FirstOrDefault(c => c.UserId == contributorId));
     }
 
     private void ApplyExistingPermissions(UserDto contributor, Guid applicationId)

@@ -559,7 +559,7 @@ On the invite page, the lead applicant chooses what the invitee can do on **that
 - **Change this …**
 - If the form has file uploads: **View uploaded files**, **Upload files**, and **Delete uploaded files**
 
-Those choices are set only when the person is invited. They are not changed later from this screen. On the contributors list, each invitee appears as a card that shows the permissions they were given.
+The lead applicant first sets these choices when they invite the person. On the contributors list, each invitee appears as a card that shows the permissions they have. To change them later, the lead applicant selects **Edit permissions** on that person's card, changes the ticks and selects **Save changes**. They do not need to remove the person and invite them again. The person's name and email address cannot be changed here. They get the same "access granted" email as when they were first invited, each time changes are saved. If FlexForms cannot load or save the change, the lead applicant sees an error and the person's access is left as it was.
 
 The checkboxes are pre-selected from the template’s **Role for invited contributors**:
 

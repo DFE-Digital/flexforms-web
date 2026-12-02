@@ -33,11 +33,47 @@
             </div>
         }
 
+        @if (Model.HasError)
+        {
+            <div class="govuk-error-summary" aria-labelledby="lookup-error-summary-title" role="alert" data-module="govuk-error-summary">
+                <h2 class="govuk-error-summary__title" id="lookup-error-summary-title">
+                    There is a problem
+                </h2>
+                <div class="govuk-error-summary__body">
+                    <p class="govuk-body">@Model.ErrorMessage</p>
+                </div>
+            </div>
+        }
+
+        @if (Model.LookupFailed)
+        {
+            <div class="govuk-button-group">
+                <a class="govuk-button"
+                   id="try-again"
+                   draggable="false"
+                   asp-page="/Applications/Contributors-Invite"
+                   asp-route-referenceNumber="@Model.ReferenceNumber"
+                   asp-route-contributorId="@Model.ContributorId">
+                    Try again
+                </a>
+                <a class="govuk-button govuk-button--secondary"
+                   id="back-to-contributors"
+                   draggable="false"
+                   asp-page="/Applications/Contributors"
+                   asp-route-referenceNumber="@Model.ReferenceNumber">
+                    Back to contributors
+                </a>
+            </div>
+        }
+        else
+        {
         <form method="post" asp-page-handler="SendInvite" novalidate>
             @if (Model.IsEditing)
             {
                 <input type="hidden" name="contributorId" value="@Model.ContributorId" />
 
+                @if (!string.IsNullOrWhiteSpace(Model.Name))
+                {
                 <dl class="govuk-summary-list govuk-!-margin-bottom-6" id="contributor-details">
                     <div class="govuk-summary-list__row">
                         <dt class="govuk-summary-list__key">Name</dt>
@@ -48,6 +84,7 @@
                         <dd class="govuk-summary-list__value">@Model.EmailAddress</dd>
                     </div>
                 </dl>
+                }
             }
             else
             {
@@ -175,5 +212,6 @@
                 </button>
             </div>
         </form>
+        }
     </div>
 </div>
