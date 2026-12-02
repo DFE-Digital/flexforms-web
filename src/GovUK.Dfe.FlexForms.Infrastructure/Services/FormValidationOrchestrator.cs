@@ -109,6 +109,10 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
 
         private bool ValidateFieldCore(Field field, object value, Dictionary<string, object>? formData, List<FormValidationError> errors, string fieldKey, FormTemplate? template)
         {
+            // Display-only fields never collect an answer, so no policy or rule can require one.
+            if (FormFieldTypes.IsDisplayOnly(field.Type))
+                return true;
+
             var normalizedCheckboxValues = field.Type == "checkboxes"
                 ? CheckboxValueNormalizer.Normalize(value)
                 : Array.Empty<string>();

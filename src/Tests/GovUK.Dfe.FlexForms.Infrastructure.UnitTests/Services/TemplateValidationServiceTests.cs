@@ -481,6 +481,38 @@ public class TemplateValidationServiceTests
     }
 
     [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayHasRequiredValidation()
+    {
+        var template = CreateMinimalValidTemplate();
+        var field = CreateField("signatory");
+        field.Type = "dynamic-text-display";
+        field.Content = "Signed by: {user.fullName}";
+        field.Validations = [new ValidationRule { Type = "required", Message = "Required", Rule = true }];
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("cannot have a 'required' validation", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayIsMarkedRequired()
+    {
+        var template = CreateMinimalValidTemplate();
+        var field = CreateField("signatory");
+        field.Type = "dynamic-text-display";
+        field.Content = "Hello";
+        field.Required = true;
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", field)];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("cannot be required", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ValidateTemplateJson_ShouldFail_WhenDynamicTextDisplayPreviewLabelUsesUnknownPlaceholder()
     {
         var template = CreateMinimalValidTemplate();

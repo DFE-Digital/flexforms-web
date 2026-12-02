@@ -887,7 +887,7 @@ Shows text to the applicant. It has no input box, never stores an answer, never 
 }
 ```
 
-On the **form page**, applicants still see `content`. On the **preview page**, the left column comes from `previewLabel` and the right from `previewContent`. `label.value` stays a Studio-only name when you use `previewLabel`. The default for `showInPreview` is `false`. For a signed declaration, `{user.fullName}` and `{user.email}` on the preview show who signed (or "Not recorded" if that was not saved), not whoever is viewing the preview. The preview does not add separate "Signed by" and "Email" rows when the declaration already includes a text block.
+On the **form page**, applicants still see `content`. On the **preview page**, the left column comes from `previewLabel` and the right from `previewContent`. `label.value` stays a Studio-only name when you use `previewLabel`. The default for `showInPreview` is `false`. Placeholders on the preview are filled in for whoever is viewing the preview, the same as on the form page when that user signs.
 
 Placeholders go in curly brackets and are replaced each time the page is shown:
 
@@ -901,8 +901,6 @@ Placeholders go in curly brackets and are replaced each time the page is shown:
 - **Values can't format the text.** A name containing `*` or `_` is shown as typed, not as Markdown.
 - **More placeholders later.** New placeholders (for example application details) are added in code and appear in the Template Studio list automatically.
 - **Replaces `signed-by`.** The earlier `signed-by` type was only ever used locally and is no longer supported. A local template that uses it must be edited by hand: change `type` to `dynamic-text-display` and add the `content` shown above.
-
-When the declaration is signed, the application summary also records who signed it.
 
 ---
 

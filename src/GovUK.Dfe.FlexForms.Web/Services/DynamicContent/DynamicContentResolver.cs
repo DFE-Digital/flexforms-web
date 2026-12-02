@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using GovUK.Dfe.FlexForms.Domain.Models;
-using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
 using Microsoft.AspNetCore.Http;
 
 namespace GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
@@ -40,16 +39,24 @@ public sealed partial class DynamicContentResolver(IEnumerable<IDynamicContentSo
             Add(values, valueOverrides);
         }
 
-        // Done on the template, before values go in, so a value can never be mistaken for a placeholder.
-        var template = TagWithoutDefaultPattern().Replace(content, match =>
-        {
-            var key = match.Groups["key"].Value;
-            return DynamicContentPlaceholders.IsKnown(key) && !values.ContainsKey(key)
-                ? string.Empty
-                : match.Value;
-        });
+        // Only catalogue keys and keys a source supplied are filled in. Unknown tags (even with ?? defaults)
+        // stay exactly as written — InterpolatedString would wrongly apply defaults to those tags.
+        return TagPattern().Replace(content, match => ReplaceTag(match, values));
+    }
 
-        return new InterpolatedString(template).Render(values);
+    private static string ReplaceTag(Match match, Dictionary<string, object> values)
+    {
+        var key = match.Groups["key"].Value;
+        if (!DynamicContentPlaceholders.IsKnown(key) && !values.ContainsKey(key))
+            return match.Value;
+
+        if (values.TryGetValue(key, out var value) && value?.ToString() is { Length: > 0 } text)
+            return text;
+
+        if (match.Groups["default"].Success)
+            return EscapeMarkdown(match.Groups["default"].Value.Trim());
+
+        return string.Empty;
     }
 
     private static void Add(Dictionary<string, object> values, IReadOnlyDictionary<string, string> source)
@@ -79,7 +86,7 @@ public sealed partial class DynamicContentResolver(IEnumerable<IDynamicContentSo
         return escaped.ToString();
     }
 
-    // {key} with no "?? default". The key stops at "?", so tags with a default never match.
-    [GeneratedRegex(@"\{\s*(?<key>[^{}?]*?)\s*\}")]
-    private static partial Regex TagWithoutDefaultPattern();
+    // {key} or {key ?? default}, same shape as InterpolatedString and DynamicContentPlaceholders.
+    [GeneratedRegex(@"\{\s*(?<key>[^{}?]*?)\s*(?:\?\?\s*(?<default>[^{}]*)?\s*)?\}", RegexOptions.Compiled)]
+    private static partial Regex TagPattern();
 }

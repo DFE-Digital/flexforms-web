@@ -54,6 +54,14 @@ public class DynamicContentResolverTests
         Assert.Equal("Use {curly} brackets and {user.fullname}", result);
     }
 
+    [Fact]
+    public void Render_leaves_unknown_braces_with_defaults_as_written()
+    {
+        var result = Resolver.Render("Use {curly ?? literal} here", ContextFor());
+
+        Assert.Equal("Use {curly ?? literal} here", result);
+    }
+
     [Theory]
     [InlineData("**Ada**", "\\*\\*Ada\\*\\*")]
     [InlineData("a_b_c", "a\\_b\\_c")]

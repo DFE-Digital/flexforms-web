@@ -45,9 +45,7 @@ public partial class RenderFormModel
             DerivedPageId = DerivedPageId,
             ConditionalState = ConditionalState,
             IsEditable = IsApplicationEditable(),
-            IsTaskCompleted = IsTaskCompleted,
-            SignedByName = CurrentUserDetails.From(User).FullName,
-            SignedByEmail = CurrentUserDetails.From(User).Email
+            IsTaskCompleted = IsTaskCompleted
         };
 
     private void ApplyWorkState(FormEngineWorkState state)

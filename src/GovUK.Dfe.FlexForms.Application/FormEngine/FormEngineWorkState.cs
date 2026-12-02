@@ -51,12 +51,6 @@ public sealed class FormEngineWorkState
 
     public bool IsTaskCompleted { get; set; }
 
-    /// <summary>Full name of the signed-in user, recorded if they sign a declaration.</summary>
-    public string? SignedByName { get; set; }
-
-    /// <summary>Email of the signed-in user, recorded if they sign a declaration.</summary>
-    public string? SignedByEmail { get; set; }
-
     public string ErrorContextKey => $"{ReferenceNumber}_{TaskId}_{CurrentPageId}";
 
     public FormFileFieldContext FileFieldContext => new(ApplicationId, FlowId, InstanceId);

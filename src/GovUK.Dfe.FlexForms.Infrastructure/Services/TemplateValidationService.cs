@@ -282,6 +282,16 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
         {
             ValidateDynamicTextPlaceholderStrings(field, fieldContext, extra, errors);
         }
+
+        if (field.Required == true)
+        {
+            errors.Add($"{fieldContext}: a '{FormFieldTypes.DynamicTextDisplay}' field cannot be required because it does not collect an answer");
+        }
+
+        if (field.Validations?.Any(rule => string.Equals(rule.Type, "required", StringComparison.OrdinalIgnoreCase) && rule.Condition is null) == true)
+        {
+            errors.Add($"{fieldContext}: a '{FormFieldTypes.DynamicTextDisplay}' field cannot have a 'required' validation because it does not collect an answer");
+        }
     }
 
     private static void ValidateDynamicTextPlaceholderStrings(Field field, string fieldContext, string text, List<string> errors)

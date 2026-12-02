@@ -680,6 +680,25 @@ public class FormValidationOrchestratorTests
     }
 
     [Fact]
+    public void ValidateField_skips_validation_for_display_only_fields_even_with_required_rule()
+    {
+        var fieldRequirementService = Substitute.For<IFieldRequirementService>();
+        fieldRequirementService.IsFieldRequired(Arg.Any<Field>(), Arg.Any<FormTemplate>()).Returns(false);
+        var orchestrator = CreateExplicitOrchestrator(fieldRequirementService: fieldRequirementService);
+        var field = CreateField("dynamic-text-display", [RequiredRule("Enter an answer")]);
+
+        var result = orchestrator.ValidateField(
+            field,
+            string.Empty,
+            new Dictionary<string, object>(),
+            "signatory",
+            new FormTemplate { TemplateId = "t", TemplateName = "t", Description = "t", TaskGroups = [], DefaultFieldRequirementPolicy = "required" });
+
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
     public void ValidateField_when_condition_evaluation_throws_then_rule_is_skipped()
     {
         var conditionalEngine = Substitute.For<IConditionalLogicEngine>();

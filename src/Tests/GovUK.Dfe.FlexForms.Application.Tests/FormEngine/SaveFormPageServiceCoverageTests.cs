@@ -747,7 +747,7 @@ public class SaveFormPageServiceCoverageTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_ShouldRecordSignerWithDerivedFlowDeclaration_WhenPageIsValid()
+    public async Task ExecuteAsync_ShouldSaveDerivedFlowDeclarationAnswersWithoutExtraSignerFields_WhenPageIsValid()
     {
         var page = CreatePage("p1", returnToSummaryPage: false);
         var task = CreateDerivedFlowTask("df1", "sources", page);
@@ -767,18 +767,15 @@ public class SaveFormPageServiceCoverageTests
         _derivedFlows.GenerateItemsFromSourceField("sources", Arg.Any<Dictionary<string, object>>(), Arg.Any<DerivedCollectionFlowConfiguration>())
             .Returns([new DerivedCollectionItem { Id = "item1", DisplayName = "Trust A" }]);
 
-        var state = EditablePageState("df1/derived/item1/p1", task.TaskId, task);
-        state.SignedByName = "Owen Lakin";
-        state.SignedByEmail = "owen@example.test";
-
-        await _service.ExecuteAsync(state, Posted("Data[chair]", "Jane"), null);
+        await _service.ExecuteAsync(
+            EditablePageState("df1/derived/item1/p1", task.TaskId, task),
+            Posted("Data[chair]", "Jane"),
+            null);
 
         _derivedFlows.Received().SaveItemDeclaration(
             "declarations",
             "item1",
-            Arg.Is<Dictionary<string, object>>(d =>
-                Equals(d[DeclarationSigner.NameKey], "Owen Lakin")
-                && Equals(d[DeclarationSigner.EmailKey], "owen@example.test")),
+            Arg.Is<Dictionary<string, object>>(d => Equals(d["chair"], "Jane")),
             "Signed",
             Arg.Any<Dictionary<string, object>>());
     }
