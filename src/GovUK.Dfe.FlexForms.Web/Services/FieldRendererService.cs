@@ -95,7 +95,7 @@ namespace GovUK.Dfe.FlexForms.Web.Services
                 }
 
                 var markdown = resolver.Render(field.Content, httpContext, fieldPlaceholders);
-                viewData.Model = new DynamicTextDisplayViewModel(MarkdownSafe.ToSafeGovUkHtml(markdown));
+                viewData.Model = new DynamicTextDisplayViewModel(field.FieldId, MarkdownSafe.ToSafeGovUkHtml(markdown));
             }
 
             var content = await ((IHtmlHelper)htmlHelper).PartialAsync($"~/Views/Shared/{partialName}.cshtml", viewData.Model);

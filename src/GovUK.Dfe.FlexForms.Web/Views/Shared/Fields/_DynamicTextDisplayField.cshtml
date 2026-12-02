@@ -1,6 +1,8 @@
 @model GovUK.Dfe.FlexForms.Web.Services.DynamicTextDisplayViewModel
 @* Html is produced by MarkdownSafe.ToSafeGovUkHtml, so it is already sanitised. *@
+<div class="govuk-!-margin-bottom-6" data-field-id="@Model.FieldId" data-dynamic-text-display>
 @if (!string.IsNullOrWhiteSpace(Model.Html))
 {
-    <div class="govuk-!-margin-bottom-6" data-dynamic-text-display>@Html.Raw(Model.Html)</div>
+    @Html.Raw(Model.Html)
 }
+</div>

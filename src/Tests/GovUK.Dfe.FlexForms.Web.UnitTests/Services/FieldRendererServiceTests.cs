@@ -146,6 +146,7 @@ public class FieldRendererServiceTests
             .Returns(new DynamicContentResolver([new CurrentUserContentSource()]));
 
         var field = _fixture.Build<Field>()
+            .With(f => f.FieldId, "signatory")
             .With(f => f.Type, "dynamic-text-display")
             .With(f => f.Content, "Signed by: {user.fullName}\n\nEmail: {user.email}")
             .Create();
@@ -155,6 +156,7 @@ public class FieldRendererServiceTests
         Assert.NotNull(result);
         _ = htmlHelper.Received()!.PartialAsync("~/Views/Shared/Fields/_DynamicTextDisplayField.cshtml", Arg.Any<object?>(), null);
         var model = Assert.IsType<DynamicTextDisplayViewModel>(capturedModel);
+        Assert.Equal("signatory", model.FieldId);
         Assert.Contains("Signed by: Ada Lovelace", model.Html);
         Assert.Contains("Email: ada@example.test", model.Html);
         Assert.Contains("govuk-body", model.Html);
