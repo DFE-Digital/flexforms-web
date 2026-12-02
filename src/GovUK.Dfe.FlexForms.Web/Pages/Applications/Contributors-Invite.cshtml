@@ -1,13 +1,14 @@
 @page "/applications/{referenceNumber}/contributors/invite"
 @model ContributorsInviteModel
 @{
-    ViewData["Title"] = "Add a contributor";
+    var pageHeading = Model.IsEditing ? "Change contributor permissions" : "Add a contributor";
+    ViewData["Title"] = pageHeading;
 }
 
 <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
         <h1 class="govuk-heading-xl">
-            Add a contributor
+            @pageHeading
         </h1>
 
         @if (!ViewData.ModelState.IsValid)
@@ -33,6 +34,23 @@
         }
 
         <form method="post" asp-page-handler="SendInvite" novalidate>
+            @if (Model.IsEditing)
+            {
+                <input type="hidden" name="contributorId" value="@Model.ContributorId" />
+
+                <dl class="govuk-summary-list govuk-!-margin-bottom-6" id="contributor-details">
+                    <div class="govuk-summary-list__row">
+                        <dt class="govuk-summary-list__key">Name</dt>
+                        <dd class="govuk-summary-list__value">@Model.Name</dd>
+                    </div>
+                    <div class="govuk-summary-list__row">
+                        <dt class="govuk-summary-list__key">Email address</dt>
+                        <dd class="govuk-summary-list__value">@Model.EmailAddress</dd>
+                    </div>
+                </dl>
+            }
+            else
+            {
             <div class="govuk-form-group @(ViewData.ModelState.ContainsKey(nameof(Model.Name)) && ViewData.ModelState[nameof(Model.Name)]!.Errors.Count > 0 ? "govuk-form-group--error" : "")">
                 <label class="govuk-label govuk-label--m" for="Name">
                     Full name
@@ -76,6 +94,7 @@
                        value="@Model.EmailAddress"
                        aria-describedby="EmailAddress-hint @(ViewData.ModelState.ContainsKey(nameof(Model.EmailAddress)) && ViewData.ModelState[nameof(Model.EmailAddress)]!.Errors.Count > 0 ? "EmailAddress-error" : "")">
             </div>
+            }
 
             <div class="govuk-form-group">
                 <fieldset class="govuk-fieldset" aria-describedby="permissions-hint">
@@ -143,7 +162,7 @@
 
             <div class="govuk-button-group">
                 <button id="send-email-invite" class="govuk-button" data-module="govuk-button" type="submit">
-                    Send email invite
+                    @(Model.IsEditing ? "Save changes" : "Send email invite")
                 </button>
 
                 <button class="govuk-button govuk-button--secondary"
