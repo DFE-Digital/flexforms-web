@@ -33,6 +33,19 @@ public sealed record ContributorPermissionSelection(
             CanDeleteUploadedFiles: Has(permissions, ResourceType.ApplicationFiles, AccessType.Delete));
     }
 
+    /// <summary>
+    /// The selection as the change-permissions form treats it, so two selections can be compared with <c>==</c>:
+    /// file options are off when the form has no file options (<paramref name="showFilePermissions"/> false),
+    /// and upload or delete implies view uploaded files (the API grants files Read in that case).
+    /// </summary>
+    public ContributorPermissionSelection Normalised(bool showFilePermissions)
+    {
+        if (!showFilePermissions)
+            return this with { CanViewUploadedFiles = false, CanUploadFiles = false, CanDeleteUploadedFiles = false };
+
+        return this with { CanViewUploadedFiles = CanViewUploadedFiles || CanUploadFiles || CanDeleteUploadedFiles };
+    }
+
     private static bool Has(
         IEnumerable<UserPermissionDto> permissions,
         ResourceType resourceType,

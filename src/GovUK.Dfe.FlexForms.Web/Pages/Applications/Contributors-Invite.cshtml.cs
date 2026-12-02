@@ -141,6 +141,8 @@ public class ContributorsInviteModel(
         ApplicationId = applicationId;
         await LoadPermissionOptionsAsync(application, applyTemplateDefaults: false);
 
+        ContributorPermissionSelection? currentSelection = null;
+
         if (IsEditing)
         {
             var (lookupSucceeded, contributor) = await FindContributorAsync(applicationId!.Value, ContributorId!.Value);
@@ -166,6 +168,10 @@ public class ContributorsInviteModel(
             EmailAddress = contributor.Email;
             ModelState.Remove(nameof(Name));
             ModelState.Remove(nameof(EmailAddress));
+
+            currentSelection = ContributorPermissionSelection
+                .FromContributor(contributor, applicationId.Value)
+                .Normalised(ShowFilePermissions);
         }
 
         if (!ModelState.IsValid)
@@ -178,6 +184,26 @@ public class ContributorsInviteModel(
             CanViewUploadedFiles = false;
             CanUploadFiles = false;
             CanDeleteUploadedFiles = false;
+        }
+
+        // Nothing changed: don't call the API. A re-invite would rewrite the grants for no reason
+        // and email the contributor "access granted" again.
+        if (currentSelection is not null)
+        {
+            var requestedSelection = new ContributorPermissionSelection(
+                    CanChangeApplication,
+                    CanViewUploadedFiles,
+                    CanUploadFiles,
+                    CanDeleteUploadedFiles)
+                .Normalised(ShowFilePermissions);
+
+            if (requestedSelection == currentSelection)
+            {
+                logger.LogInformation(
+                    "Permissions for contributor {ContributorId} on application {ApplicationId} unchanged; not calling the API",
+                    ContributorId, applicationId.Value);
+                return RedirectToPage("/Applications/Contributors", new { referenceNumber = ReferenceNumber });
+            }
         }
 
         var inviteRequest = new AddContributorRequest
@@ -221,18 +247,12 @@ public class ContributorsInviteModel(
 
     private void ApplyExistingPermissions(UserDto contributor, Guid applicationId)
     {
-        var selection = ContributorPermissionSelection.FromContributor(contributor, applicationId);
+        // Normalised the same way as the "unchanged" check on save, so what is shown is what is compared.
+        var selection = ContributorPermissionSelection
+            .FromContributor(contributor, applicationId)
+            .Normalised(ShowFilePermissions);
 
         CanChangeApplication = selection.CanChangeApplication;
-
-        if (!ShowFilePermissions)
-        {
-            CanViewUploadedFiles = false;
-            CanUploadFiles = false;
-            CanDeleteUploadedFiles = false;
-            return;
-        }
-
         CanViewUploadedFiles = selection.CanViewUploadedFiles;
         CanUploadFiles = selection.CanUploadFiles;
         CanDeleteUploadedFiles = selection.CanDeleteUploadedFiles;
