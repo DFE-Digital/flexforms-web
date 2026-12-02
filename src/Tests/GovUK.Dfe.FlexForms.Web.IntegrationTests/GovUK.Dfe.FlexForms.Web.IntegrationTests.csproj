@@ -33,4 +33,9 @@
         <Using Include="Xunit" />
     </ItemGroup>
 
+    <ItemGroup>
+        <None Include="..\GovUK.Dfe.FlexForms.Application.Tests\Fixtures\all-features-template.json"
+              Link="Fixtures\all-features-template.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
 </Project>

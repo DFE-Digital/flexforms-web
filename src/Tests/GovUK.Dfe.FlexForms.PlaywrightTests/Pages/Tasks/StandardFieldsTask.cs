@@ -4,11 +4,6 @@ namespace GovUK.Dfe.FlexForms.PlaywrightTests.Pages.Tasks;
 
 public sealed class StandardFieldsTask(IPage page) : TaskPage(page)
 {
-    public const string TopicsPage = "topics-page";
-    public const string GovernanceDetailsPage = "governance-details-page";
-    public const string EducationDetailsPage = "education-details-page";
-    public const string RegionPage = "region-page";
-
     public const string Topics = "topics";
     public const string ProposedDate = "proposedDate";
 
