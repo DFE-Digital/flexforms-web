@@ -2366,13 +2366,9 @@
 
     // A text block shows Markdown to the applicant, with {field.fieldId} placeholders filled in at render time.
     // It has no answer, so there is no required setting, hint, length, pattern or reporting key.
-    function textBlockInspector(path, field, type) {
+    function textBlockInspector(path, field) {
         return [
             header(path),
-            selectInput({
-                id: 'tpl-field-type', label: 'Question type', value: type, items: FIELD_TYPES,
-                onChange: function (value) { changeFieldType(field, value); restructured(); }
-            }),
             kindChangeWarning(path, field),
             nameInput(path, {
                 id: 'tpl-field-label', label: 'Name', kind: 'field', idKey: 'fieldId',
@@ -2429,15 +2425,14 @@
                     }
                 })
             }) : null,
-            idInput(path, 'fieldId', 'Id', 'Identifies this block in the template. No answer is saved.'),
-            ruleList(path)
+            idInput(path, 'fieldId', 'Id', 'Identifies this block in the template. No answer is saved.')
         ];
     }
 
     function fieldInspector(path, field) {
         var type = editorType(field);
         var label = field.label || (field.label = { value: '', isVisible: false });
-        if (lib.isDisplayOnlyType(field.type)) return textBlockInspector(path, field, type);
+        if (lib.isDisplayOnlyType(field.type)) return textBlockInspector(path, field);
         var requiredRule = findRule(field, ['required']);
         var policy = doc.root.defaultFieldRequirementPolicy === 'required' ? 'required' : 'optional';
 
