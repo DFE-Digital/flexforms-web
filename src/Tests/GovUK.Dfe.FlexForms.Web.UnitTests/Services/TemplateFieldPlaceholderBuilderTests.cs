@@ -10,6 +10,11 @@ namespace GovUK.Dfe.FlexForms.Web.UnitTests.Services;
 
 public class TemplateFieldPlaceholderBuilderTests
 {
+    private static TemplateFieldPlaceholderBuilder CreateBuilder(
+        IFieldFormattingService formatting,
+        IDerivedCollectionFlowService? derived = null) =>
+        new(formatting, derived ?? Substitute.For<IDerivedCollectionFlowService>());
+
     [Fact]
     public void Build_uses_formatted_answers_for_field_placeholders()
     {
@@ -18,7 +23,7 @@ public class TemplateFieldPlaceholderBuilderTests
         formatting.GetFormattedFieldValue("chair", Arg.Any<Dictionary<string, object>>()).Returns("Prof A");
         var template = TemplateWithChairField();
 
-        var values = new TemplateFieldPlaceholderBuilder(formatting).Build(
+        var values = CreateBuilder(formatting).Build(
             template,
             new Dictionary<string, object> { ["chair"] = "Prof A" });
 
@@ -37,9 +42,63 @@ public class TemplateFieldPlaceholderBuilderTests
         });
         var formData = new Dictionary<string, object> { ["memberList"] = items };
 
-        var values = new TemplateFieldPlaceholderBuilder(formatting).Build(template, formData);
+        var values = CreateBuilder(formatting).Build(template, formData);
 
         Assert.Equal("Lead, Member", values[DynamicContentPlaceholders.FieldKey("role")]);
+    }
+
+    [Fact]
+    public void Build_does_not_mutate_the_callers_form_data_when_aggregating_collections()
+    {
+        var formatting = new FieldFormattingService(Substitute.For<IComplexFieldConfigurationService>());
+        var template = TemplateWithCollectionRoleField();
+        var items = JsonSerializer.Serialize(new[] { new Dictionary<string, object> { ["id"] = "i1", ["role"] = "Lead" } });
+        var formData = new Dictionary<string, object> { ["memberList"] = items };
+
+        _ = CreateBuilder(formatting).Build(template, formData);
+
+        Assert.False(formData.ContainsKey("role"));
+    }
+
+    [Fact]
+    public void Build_does_not_aggregate_collection_values_when_root_key_exists_even_if_empty()
+    {
+        var formatting = new FieldFormattingService(Substitute.For<IComplexFieldConfigurationService>());
+        var template = TemplateWithCollectionRoleField();
+        var items = JsonSerializer.Serialize(new[] { new Dictionary<string, object> { ["id"] = "i1", ["role"] = "Lead" } });
+        var formData = new Dictionary<string, object>
+        {
+            ["memberList"] = items,
+            ["role"] = string.Empty
+        };
+
+        var values = CreateBuilder(formatting).Build(template, formData);
+
+        Assert.DoesNotContain(DynamicContentPlaceholders.FieldKey("role"), values.Keys);
+    }
+
+    [Fact]
+    public void Build_reads_answers_from_derived_flow_declaration_json()
+    {
+        var formatting = new FieldFormattingService(Substitute.For<IComplexFieldConfigurationService>());
+        var derived = Substitute.For<IDerivedCollectionFlowService>();
+        var template = TemplateWithDerivedChairField();
+        var formData = new Dictionary<string, object>
+        {
+            ["orgs"] = "[]",
+            ["decls_data_d1"] = JsonSerializer.Serialize(new Dictionary<string, object> { ["chair"] = "Jane" })
+        };
+        derived.GenerateItemsFromSourceField(
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<DerivedCollectionFlowConfiguration>())
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        derived.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object> { ["chair"] = "Jane" });
+
+        var values = CreateBuilder(formatting, derived).Build(template, formData);
+
+        Assert.Equal("Jane", values[DynamicContentPlaceholders.FieldKey("chair")]);
     }
 
     [Fact]
@@ -137,6 +196,61 @@ public class TemplateFieldPlaceholderBuilderTests
                                     Fields = [new Field { FieldId = "chair", Type = "text", Order = 1, Label = new Label { Value = "chair" } }],
                                 }
                             ]
+                        }
+                    ]
+                }
+            ]
+        };
+
+    private static FormTemplate TemplateWithDerivedChairField() =>
+        new()
+        {
+            TemplateId = "t",
+            TemplateName = "t",
+            Description = "t",
+            TaskGroups =
+            [
+                new TaskGroup
+                {
+                    GroupId = "g",
+                    GroupName = "g",
+                    GroupOrder = 1,
+                    GroupStatus = "NotStarted",
+                    Tasks =
+                    [
+                        new TaskModel
+                        {
+                            TaskId = "task",
+                            TaskName = "task",
+                            TaskOrder = 1,
+                            TaskStatusString = "NotStarted",
+                            Pages = null,
+                            Summary = new TaskSummaryConfiguration
+                            {
+                                Mode = "derivedCollectionFlow",
+                                DerivedFlows =
+                                [
+                                    new DerivedCollectionFlowConfiguration
+                                    {
+                                        FlowId = "decl",
+                                        FieldId = "decls",
+                                        SourceFieldId = "orgs",
+                                        SourceType = "collection",
+                                        Pages =
+                                        [
+                                            new Page
+                                            {
+                                                PageId = "p",
+                                                Slug = "p",
+                                                Title = "p",
+                                                Description = "p",
+                                                PageOrder = 1,
+                                                Fields = [new Field { FieldId = "chair", Type = "text", Order = 1, Label = new Label { Value = "Chair" } }],
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
                         }
                     ]
                 }
