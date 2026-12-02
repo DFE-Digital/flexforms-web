@@ -201,7 +201,7 @@ public class FormEnginePresentationComposerTests
         var block = Assert.Single(rows, row => row.Key == "Signed by: Ada Lovelace");
         Assert.DoesNotContain(rows, row => row.Key == "Proposed Signatory");
         Assert.Contains("Email: ada@example.test", block.Value.Html);
-        Assert.DoesNotContain(block.Value.Html, "Signed by:");
+        Assert.DoesNotContain("Signed by:", block.Value.Html);
         Assert.DoesNotContain(rows, row => row.Key == "Signed by" || row.Key == "Email");
     }
 
