@@ -1,0 +1,11 @@
+{
+  "name": "flexforms-web-script-tests",
+  "private": true,
+  "description": "Test-only dependencies for the Web scripts' Node tests. TemplateStudioScriptTests installs them with npm ci.",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
+  },
+  "devDependencies": {
+    "jsdom": "29.1.1"
+  }
+}

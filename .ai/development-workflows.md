@@ -16,6 +16,15 @@ The Web project's `BuildDockerImage` target runs `docker compose` after build wh
 
 `dotnet test GovUK.Dfe.FlexForms.Web.sln` — Domain, Application, Infrastructure.UnitTests, Web.UnitTests (includes architecture guards).
 
+### Script tests (Node and jsdom)
+
+`src/Tests/GovUK.Dfe.FlexForms.Web.UnitTests/JavaScript` holds Node tests for the Web's own scripts (**Verified**). `WebScriptTests` runs each `*.test.js` there with `node --test` as part of `dotnet test`: one case per file. They need Node 20.19+, 22.13+ or 24 (CI's runner has it; locally, without Node the cases pass with a note, but in CI, where `CI` is set, a missing Node fails them). Their only dependency is jsdom, pinned in that folder's `package.json` and `package-lock.json`: `WebScriptTests` runs `npm ci` there the first time and whenever the lockfile is newer than the install, so `node_modules` (gitignored, and excluded from the project's items) never needs installing by hand. To run one file directly: `npm ci` then `node --test template-studio.test.js` in that folder.
+
+- `support/page.js` loads a page into jsdom and runs scripts from `wwwroot/js` in it, with a `fetch` stub that records requests and any script error collected. The scripts are loaded unchanged; none of them has a Node export.
+- `support/studio-page.js` is Template Studio: a copy of the editor markup from `Pages/Admin/TemplateStudio.cshtml` (a test fails if an id it uses leaves the page), the real `template-document.js` and `template-studio.js`, and a stand-in for GOV.UK Tabs (a tab click shows its panel unless the script's capture-phase guard stops it). `openTab` waits for the panel to be drawn, because the script redraws a panel from a `MutationObserver`. History is committed 500 ms after an edit, so wait for Undo to be enabled, as a browser test would; Ctrl+Z commits first.
+- `conditionalLogic.test.js` and `notifications.test.js` use the field and layout markup the Web renders. jsdom arrays come from the page's realm, so copy them (`[...value]`) before `assert.deepEqual`.
+- These replace the Playwright Template Studio tests that only checked the editor; Playwright keeps the ones that save through the API or open the preview.
+
 ### Web integration tests (in-process host)
 
 `src/Tests/GovUK.Dfe.FlexForms.Web.IntegrationTests` boots the real Web host with `WebApplicationFactory<Program>` (**Verified**). It runs in the normal `dotnet test` step; it needs no Docker, Redis, Service Bus or network.
