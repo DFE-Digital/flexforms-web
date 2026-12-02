@@ -4,12 +4,7 @@ namespace GovUK.Dfe.FlexForms.PlaywrightTests.Pages.Tasks;
 
 public sealed class AddSampleItemsTask(IPage page) : TaskPage(page)
 {
-    public const string DescriptionPage = "sample-item-description-page";
-    public const string DetailsPage = "sample-item-details-page";
-
     protected override string TaskItem => "group-collection-flows-task-add-sample-items";
-
-    protected override string TaskId => "sample-items";
 
     public async Task CompleteAsync(string establishment)
     {
@@ -34,6 +29,4 @@ public sealed class AddSampleItemsTask(IPage page) : TaskPage(page)
         await ChooseAsync(status);
         await SaveAndContinueAsync();
     }
-
-    public async Task ExpectItemPageAsync(string pageId) => await ExpectUrlEndsWithAsync($"/{pageId}");
 }

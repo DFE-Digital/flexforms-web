@@ -5,6 +5,8 @@ using WireMock.Matchers;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
+using WireMock.Types;
+using WireMock.Util;
 
 namespace GovUK.Dfe.FlexForms.Web.IntegrationTests.Hosting;
 
@@ -73,6 +75,26 @@ public sealed class StubFlexFormsApi : IDisposable
 
         stub.RespondWith(response);
     }
+
+    /// <summary>
+    /// Stubs a 200 whose body <paramref name="body"/> makes as each request arrives, for an endpoint that
+    /// answers with what the Web host sent it earlier.
+    /// </summary>
+    public void Respond(IRequestBuilder request, Func<object> body, int priority = 10)
+        => _server.Given(request).AtPriority(priority).RespondWith(Response.Create().WithCallback(_ =>
+        {
+            var value = body();
+            return new ResponseMessage
+            {
+                StatusCode = 200,
+                Headers = new Dictionary<string, WireMockList<string>> { ["Content-Type"] = new("application/json") },
+                BodyData = new BodyData
+                {
+                    BodyAsString = JsonSerializer.Serialize(value, value.GetType(), Json),
+                    DetectedBodyType = BodyType.String,
+                },
+            };
+        }));
 
     /// <summary>Removes the stub given <paramref name="id"/>, so the ones under it answer again.</summary>
     public void Remove(Guid id) => _server.DeleteMapping(id);
