@@ -330,12 +330,27 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
 
         public async Task SaveTaskStatusAsync(Guid applicationId, string taskId, Domain.Models.TaskStatus status)
         {
+            var sessionKey = $"TaskStatus_{applicationId}_{taskId}";
+            var previousStatus = sessionStore.GetString(sessionKey);
+
             // Save task status to session
             applicationResponseService.SaveTaskStatusToSession(applicationId, taskId, status.ToString());
             
-            // Save all accumulated data (including task status) to API
-            var formData = new Dictionary<string, object>(); // Empty form data since we're just updating task status
-            await applicationResponseService.SaveApplicationResponseAsync(applicationId, formData);
+            try
+            {
+                // Save all accumulated data (including task status) to API
+                var formData = new Dictionary<string, object>(); // Empty form data since we're just updating task status
+                await applicationResponseService.SaveApplicationResponseAsync(applicationId, formData);
+            }
+            catch
+            {
+                // Undo the optimistic session status so the session never claims a status the API has not stored.
+                if (previousStatus == null)
+                    sessionStore.Remove(sessionKey);
+                else
+                    sessionStore.SetString(sessionKey, previousStatus);
+                throw;
+            }
         }
 
         public bool AreAllTasksCompleted(FormTemplate template, Dictionary<string, object> formData, Guid? applicationId, string applicationStatus)

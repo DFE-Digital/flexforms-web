@@ -35,5 +35,6 @@
 
 - Keep manual and automatic rules in `TaskCompletionRules`; do not duplicate.
 - `SaveTaskStatusAsync` triggers an API save, so only call it when status changes.
+- `SaveTaskStatusAsync` writes session first; if the API save throws it restores the previous session status and rethrows (`Infrastructure/Services/ApplicationStateService.cs`). `AutoCompleteTaskService` only catches evaluation errors, never persistence errors, so a failed write reaches the normal error boundary instead of leaving an unsaved Completed status. **Verified**.
 - Upload changes are not hooked; evaluation happens on next save or summary load.
 - Automatic tasks with no required fields/flows fall back to manual.
