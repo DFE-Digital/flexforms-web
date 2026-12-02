@@ -523,6 +523,43 @@ public class FormEnginePresentationComposerTests
     }
 
     [Fact]
+    public void BuildPreview_collection_flow_shows_flagged_text_block_per_item()
+    {
+        var flow = new MultiCollectionFlowConfiguration
+        {
+            FlowId = "members",
+            FieldId = "memberList",
+            Title = "Team members",
+            ItemKind = "Member",
+            ItemTitleBinding = "fullName",
+            SummaryColumns = [new FlowSummaryColumn { Field = "fullName", Label = "Full name" }],
+            Pages =
+            [
+                Page("p1",
+                [
+                    TextBlock("shown", "Shown block", "Role: {field.role}", showInPreview: true),
+                    TextBlock("hidden", "Hidden block", "Hidden text", showInPreview: false)
+                ])
+            ]
+        };
+        var task = Task("t1", "Team", mode: FormStepPolicy.MultiCollectionFlowMode, flows: [flow]);
+        var items = JsonSerializer.Serialize(new[]
+        {
+            new Dictionary<string, object> { ["id"] = "i1", ["fullName"] = "Ada", ["role"] = "Lead" }
+        });
+        var formData = new Dictionary<string, object> { ["memberList"] = items };
+
+        _formatting.GetFormattedFieldValues("fullName", Arg.Any<Dictionary<string, object>>())
+            .Returns(call => [call.Arg<Dictionary<string, object>>()["fullName"].ToString() ?? ""]);
+
+        var rows = _composer.BuildPreview(Context(formData, Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Contains(rows, row => row.Key == "Shown block" && row.Value.Html!.Contains("Role:"));
+        Assert.DoesNotContain(rows, row => row.Key == "Hidden block");
+    }
+
+    [Fact]
     public void BuildPreview_collection_flow_shows_date_columns_as_dd_MM_yyyy()
     {
         var dateField = Field("visitDate", "date", "Visit date");

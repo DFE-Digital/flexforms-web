@@ -2295,6 +2295,17 @@
             ]);
         }
         if (!previous || previous.kind === lib.fieldKind(field)) return null;
+        if (lib.isDisplayOnlyType(field.type)) {
+            return h('div', null, [
+                warningText('Applications already have answers to this question saved as ' + previous.kind
+                    + '. It is now a text block and does not collect an answer, so the old answer id will be retired.'),
+                button('Retire the old answer id', function () {
+                    doc.retire(key, []);
+                    delete field.semanticKey;
+                    restructured();
+                }, 'secondary', 'tpl-retire-for-text-block')
+            ]);
+        }
         return h('div', null, [
             warningText('Applications already have answers to this question saved as ' + previous.kind + '. It now stores '
                 + lib.fieldKind(field) + ', so it needs a new answer id. The old one will be retired.'),

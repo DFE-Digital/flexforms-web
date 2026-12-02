@@ -276,6 +276,16 @@ test('reports a question that changes what kind of answer it stores', () => {
     assert.match(issue.message, /used to store a single choice but now stores multiple choices/);
 });
 
+test('retiring without replacement is enough when a question becomes a text block', () => {
+    const baseline = template();
+    const doc = load();
+    const field = doc.get(TRUST_PAGES.concat([1, 'fields', 0]));
+    field.type = 'dynamic-text-display';
+    field.content = 'Hello';
+    doc.retire({ fieldId: field.fieldId, parentFieldId: '' }, []);
+    assert.deepEqual(doc.reportingIssues(baseline), []);
+});
+
 test('reports a changed reporting key', () => {
     const baseline = template();
     const doc = load();

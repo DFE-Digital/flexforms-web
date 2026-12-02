@@ -305,6 +305,19 @@ public sealed class FormEnginePresentationComposer(
                             : BuildPreviewCollectionFieldValue(context, task, col.Field, value)
                     });
                 }
+
+                foreach (var page in (flow.Pages ?? []).OrderBy(p => p.PageOrder))
+                {
+                    foreach (var field in page.Fields.OrderBy(f => f.Order))
+                    {
+                        if (!FormFieldTypes.IsDisplayOnly(field.Type))
+                            continue;
+                        if (context.IsFieldHiddenForItem(field.FieldId, item))
+                            continue;
+                        if (BuildTextBlockRow(context, field, expandedItem) is { } textBlockRow)
+                            rows.Add(textBlockRow);
+                    }
+                }
             }
         }
 
