@@ -1409,6 +1409,35 @@ public class FormEnginePresentationComposerTests
     }
 
     [Fact]
+    public void BuildPreview_derived_flow_omits_text_block_hidden_for_the_item()
+    {
+        var shown = Field("shown", FormFieldTypes.DynamicTextDisplay, "Shown block");
+        shown.ShowInPreview = true;
+        shown.PreviewContent = "Visible text";
+        var hidden = Field("hidden", FormFieldTypes.DynamicTextDisplay, "Hidden block");
+        hidden.ShowInPreview = true;
+        hidden.PreviewContent = "Hidden by a rule";
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [shown, hidden])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+
+        var rows = _composer.BuildPreview(Context(
+                new Dictionary<string, object>(),
+                Template(task),
+                isFieldHiddenForItem: (fieldId, _) => fieldId == "hidden"))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Single(rows, row => row.Key == "Shown block");
+        Assert.DoesNotContain(rows, row => row.Key == "Hidden block");
+    }
+
+    [Fact]
     public void BuildPreview_derived_flow_treats_null_declaration_value_as_not_answered()
     {
         var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [Field("chair", "text", "Chair")])]);

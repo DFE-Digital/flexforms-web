@@ -133,13 +133,19 @@ public sealed class FormEnginePresentationComposer(
                     Value = SummaryValueViewModel.FromStatusTag(status)
                 });
 
+                // One dictionary per item: the visibility evaluator caches its result per dictionary instance.
+                var placeholderData = MergePlaceholderData(context.FormData, declarationData);
+                foreach (var (key, value) in item.PrefilledData)
+                    placeholderData.TryAdd(key, value);
+
                 foreach (var page in (derivedFlow.Pages ?? []).OrderBy(p => p.PageOrder))
                 {
-                    var placeholderData = MergePlaceholderData(context.FormData, declarationData);
-                    foreach (var (key, value) in item.PrefilledData)
-                        placeholderData.TryAdd(key, value);
                     foreach (var field in page.Fields.OrderBy(f => f.Order))
                     {
+                        if (FormFieldTypes.IsDisplayOnly(field.Type)
+                            && context.IsFieldHiddenForItem(field.FieldId, placeholderData))
+                            continue;
+
                         if (TryBuildTextBlockPreviewRow(field, placeholderData) is { } textBlockRow)
                         {
                             rows.Add(textBlockRow);

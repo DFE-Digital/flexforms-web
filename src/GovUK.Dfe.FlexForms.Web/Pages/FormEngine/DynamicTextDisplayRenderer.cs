@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using GovUK.Dfe.FlexForms.Application.Interfaces;
@@ -10,6 +11,8 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
 /// </summary>
 public sealed partial class DynamicTextDisplayRenderer(IFieldFormattingService fieldFormattingService)
 {
+    private const string FieldPrefix = "field.";
+
     public string Render(string? markdown, IReadOnlyDictionary<string, object> formData, ClaimsPrincipal? user)
     {
         if (string.IsNullOrWhiteSpace(markdown))
@@ -26,7 +29,10 @@ public sealed partial class DynamicTextDisplayRenderer(IFieldFormattingService f
             return string.Empty;
 
         var data = BuildInterpolationData(markdown, formData, user);
-        return new InterpolatedString(markdown).Render(data).ReplaceLineEndings(" ").Trim();
+        var text = new InterpolatedString(markdown).Render(data);
+
+        // Formatted answers are HTML-encoded; the label is encoded again when the row is rendered.
+        return WebUtility.HtmlDecode(text).ReplaceLineEndings(" ").Trim();
     }
 
     private Dictionary<string, object> BuildInterpolationData(
@@ -38,20 +44,30 @@ public sealed partial class DynamicTextDisplayRenderer(IFieldFormattingService f
         AddUserValues(data, user);
 
         var lookup = formData as Dictionary<string, object> ?? formData.ToDictionary(pair => pair.Key, pair => pair.Value);
-        foreach (Match match in FieldPlaceholderRegex().Matches(markdown))
+        foreach (Match match in PlaceholderRegex().Matches(markdown))
         {
-            var fieldId = match.Groups["id"].Value;
-            if (string.IsNullOrWhiteSpace(fieldId) || data.ContainsKey($"field.{fieldId}"))
+            var key = match.Groups["key"].Value;
+            if (data.ContainsKey(key))
                 continue;
 
-            if (!fieldFormattingService.HasFieldValue(fieldId, lookup))
-                continue;
+            if (key.StartsWith(FieldPrefix, StringComparison.Ordinal))
+            {
+                var fieldId = key[FieldPrefix.Length..];
+                if (fieldFormattingService.HasFieldValue(fieldId, lookup))
+                {
+                    var formatted = fieldFormattingService.GetFormattedFieldValue(fieldId, lookup);
+                    if (!string.IsNullOrWhiteSpace(formatted))
+                    {
+                        data[key] = StripMarkup(formatted);
+                        continue;
+                    }
+                }
+            }
 
-            var formatted = fieldFormattingService.GetFormattedFieldValue(fieldId, lookup);
-            if (string.IsNullOrWhiteSpace(formatted))
-                continue;
-
-            data[$"field.{fieldId}"] = StripMarkup(formatted);
+            // InterpolatedString prints an unresolved placeholder as raw text. Blank it, unless the author gave a
+            // `?? fallback`: a value here (even empty) would stop the fallback being used.
+            if (!match.Groups["fallback"].Success)
+                data[key] = string.Empty;
         }
 
         return data;
@@ -85,8 +101,9 @@ public sealed partial class DynamicTextDisplayRenderer(IFieldFormattingService f
         return HtmlTagRegex().Replace(withNewlines, string.Empty).Trim();
     }
 
-    [GeneratedRegex(@"\{field\.(?<id>[a-zA-Z0-9_-]+)(?:\s*\?\?[^}]*)?\}", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
-    private static partial Regex FieldPlaceholderRegex();
+    // Same shape InterpolatedString accepts: whitespace is allowed inside the braces and around `??`.
+    [GeneratedRegex(@"\{\s*(?<key>(?:field|user)\.[a-zA-Z0-9_-]+)\s*(?<fallback>\?\?[^}]*)?\}", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex PlaceholderRegex();
 
     [GeneratedRegex("<[^>]+>", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex HtmlTagRegex();

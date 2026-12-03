@@ -1494,7 +1494,10 @@
 
     // Every answer a dashboard column or task list detail can show, grouped by task and by the list each question is in,
     // in the order applicants see them. A whole list isn't a choice: it would show as raw data.
-    function answerChoices() {
+    // Questions that can be picked as an answer. With a scope, the questions inside lists and repeated pages are
+    // limited to the one list (or repeated pages) the caller sits in: they are stored inside that list, so nothing
+    // outside it can read them. Without a scope every question is offered.
+    function answerChoices(scope) {
         var choices = [];
         function addQuestions(pages, group) {
             (pages || []).forEach(function (page) {
@@ -1509,13 +1512,21 @@
             var summary = task.summary || {};
             addQuestions(task.pages, taskName);
             (summary.flows || []).forEach(function (flow) {
+                if (scope && flow !== scope.flow) return;
                 addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)');
             });
             (summary.derivedFlows || []).forEach(function (flow) {
+                if (scope && flow !== scope.flow) return;
                 addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeated pages)');
             });
         });
         return choices;
+    }
+
+    // The list or repeated pages the node at this path sits in, or none for an ordinary task page.
+    function answerScope(path) {
+        var flowPath = doc.ancestorPath(path, 'flow') || doc.ancestorPath(path, 'derivedFlow');
+        return { flow: flowPath ? doc.get(flowPath) : null };
     }
 
     function listTitleFor(fieldId) {
@@ -2204,16 +2215,16 @@
         return section(title, body);
     }
 
-    function placeholderInsertChoices() {
+    function placeholderInsertChoices(path) {
         return [
             { value: 'user.fullName', label: 'Full name', group: 'Signed in user' },
             { value: 'user.email', label: 'Email', group: 'Signed in user' }
-        ].concat(answerChoices().map(function (choice) {
+        ].concat(answerChoices(answerScope(path)).map(function (choice) {
             return { value: 'field.' + choice.value, label: choice.label, group: choice.group };
         }));
     }
 
-    function placeholderInsertKit(idPrefix, textareaId, insert) {
+    function placeholderInsertKit(path, idPrefix, textareaId, insert) {
         var selectId = idPrefix + '-placeholder';
         return [
             groupedSelect({
@@ -2221,7 +2232,7 @@
                 label: 'Insert placeholder',
                 hint: 'Place the caret in the text above (or select text), choose a field or session value, then insert. Optional fallback: {placeholder ?? text to show instead}.',
                 value: '',
-                items: [{ value: '', label: 'Choose something to show' }].concat(placeholderInsertChoices()),
+                items: [{ value: '', label: 'Choose something to show' }].concat(placeholderInsertChoices(path)),
                 onChange: function () { }
             }),
             button('Insert', function () {
@@ -2256,6 +2267,7 @@
                 value: field.content,
                 onInput: function (value) { field.content = value; edited(path); },
                 after: h('div', { class: 'govuk-!-margin-top-3' }, placeholderInsertKit(
+                    path,
                     'tpl-text-block-content',
                     'tpl-text-block-content',
                     function (value) { field.content = value; edited(path); }
@@ -2284,6 +2296,7 @@
                 value: field.previewContent,
                 onInput: function (value) { field.previewContent = value || null; edited(path); },
                 after: h('div', { class: 'govuk-!-margin-top-3' }, placeholderInsertKit(
+                    path,
                     'tpl-text-block-preview-content',
                     'tpl-text-block-preview-content',
                     function (value) { field.previewContent = value || null; edited(path); }
