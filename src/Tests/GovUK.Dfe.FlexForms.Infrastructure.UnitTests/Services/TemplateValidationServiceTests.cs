@@ -448,6 +448,33 @@ public class TemplateValidationServiceTests
         Assert.True(isValid, string.Join("; ", errors));
     }
 
+    [Fact]
+    public void ValidateTemplateJson_ShouldAllow_dynamic_text_display_on_flow_pages()
+    {
+        var template = CreateMinimalValidTemplate();
+        template.TaskGroups[0].Tasks[0].Pages = null;
+        var block = CreateField("signature");
+        block.Type = FormFieldTypes.DynamicTextDisplay;
+        block.Content = "Signed by: {user.fullName}";
+        template.TaskGroups[0].Tasks[0].Summary = new TaskSummaryConfiguration
+        {
+            Mode = "derivedCollectionFlow",
+            DerivedFlows =
+            [
+                new DerivedCollectionFlowConfiguration
+                {
+                    FlowId = "decls",
+                    FieldId = "trust-declarations-joining",
+                    Pages = [CreatePage("declaration-form-joining", block)]
+                }
+            ]
+        };
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.True(isValid, string.Join("; ", errors));
+    }
+
     [Theory]
     [InlineData("number", "type 'number' isn't supported")]
     [InlineData("autocomplete", "type 'autocomplete' can't be shown to users")]
