@@ -1355,6 +1355,38 @@ public class FormEnginePresentationComposerTests
     }
 
     [Fact]
+    public void BuildPreview_derived_flow_text_block_resolves_prefilled_source_placeholders()
+    {
+        var block = Field("blurb", FormFieldTypes.DynamicTextDisplay, "About");
+        block.ShowInPreview = true;
+        block.PreviewContent = "Org: {field.trustName}";
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [block])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([
+                new DerivedCollectionItem
+                {
+                    Id = "d1",
+                    DisplayName = "Trust A",
+                    PrefilledData = new Dictionary<string, object> { ["trustName"] = "Academy X" }
+                }
+            ]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+        _formatting.HasFieldValue("trustName", Arg.Any<Dictionary<string, object>>()).Returns(true);
+        _formatting.GetFormattedFieldValue("trustName", Arg.Any<Dictionary<string, object>>()).Returns("Academy X");
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        var blockRow = Assert.Single(rows, row => row.Key == "About");
+        Assert.Contains("Academy X", blockRow.Value.Html);
+    }
+
+    [Fact]
     public void BuildPreview_derived_flow_omits_text_block_when_show_in_preview_is_off()
     {
         var block = Field("signature", FormFieldTypes.DynamicTextDisplay, "Signature");

@@ -136,6 +136,8 @@ public sealed class FormEnginePresentationComposer(
                 foreach (var page in (derivedFlow.Pages ?? []).OrderBy(p => p.PageOrder))
                 {
                     var placeholderData = MergePlaceholderData(context.FormData, declarationData);
+                    foreach (var (key, value) in item.PrefilledData)
+                        placeholderData.TryAdd(key, value);
                     foreach (var field in page.Fields.OrderBy(f => f.Order))
                     {
                         if (TryBuildTextBlockPreviewRow(field, placeholderData) is { } textBlockRow)
