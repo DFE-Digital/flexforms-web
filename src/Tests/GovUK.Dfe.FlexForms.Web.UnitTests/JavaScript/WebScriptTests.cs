@@ -56,7 +56,7 @@ public class WebScriptTests(ITestOutputHelper output)
         try
         {
             // Node first: on Windows npm runs through cmd, which starts whether or not Node is installed.
-            var node = await RunAsync("node", ["--version"], directory, TestFileTimeout);
+            var node = await RunAsync("node", ["--version"], directory, TestFileTimeout, skipIfMissing: true);
             if (node is not { ExitCode: 0 })
                 return node;
 
@@ -90,7 +90,12 @@ public class WebScriptTests(ITestOutputHelper output)
     private static string[] NpmArguments(params string[] arguments) =>
         RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ["/c", "npm", .. arguments] : arguments;
 
-    private static async Task<ProcessResult?> RunAsync(string fileName, string[] arguments, string directory, TimeSpan timeout)
+    /// <summary>
+    /// Runs <paramref name="fileName"/> and waits for it. Null, outside CI, when it can't be started and
+    /// <paramref name="skipIfMissing"/> is set; otherwise not starting it throws, so a missing npm fails the tests.
+    /// </summary>
+    private static async Task<ProcessResult?> RunAsync(
+        string fileName, string[] arguments, string directory, TimeSpan timeout, bool skipIfMissing = false)
     {
         Process process;
         try
@@ -102,7 +107,7 @@ public class WebScriptTests(ITestOutputHelper output)
                 WorkingDirectory = directory
             })!;
         }
-        catch (Win32Exception) when (Environment.GetEnvironmentVariable("CI") is null)
+        catch (Win32Exception) when (skipIfMissing && Environment.GetEnvironmentVariable("CI") is null)
         {
             return null;
         }
