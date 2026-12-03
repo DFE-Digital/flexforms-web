@@ -13,7 +13,15 @@ namespace GovUK.Dfe.FlexForms.Web.Services
 {
     public class FieldRendererService(IServiceProvider serviceProvider) : IFieldRendererService
     {
-        public async Task<IHtmlContent> RenderFieldAsync(Field field, string prefix, string currentValue, IReadOnlyCollection<string> selectedValues, string errorMessage, TaskModel currentTask, Page currentPage)
+        public async Task<IHtmlContent> RenderFieldAsync(
+            Field field,
+            string prefix,
+            string currentValue,
+            IReadOnlyCollection<string> selectedValues,
+            string errorMessage,
+            TaskModel currentTask,
+            Page currentPage,
+            IReadOnlyDictionary<string, object>? formData = null)
         {
             if (serviceProvider.GetRequiredService<IHtmlHelper>() is not IViewContextAware htmlHelper)
             {
@@ -30,7 +38,15 @@ namespace GovUK.Dfe.FlexForms.Web.Services
 
             var viewData = new ViewDataDictionary(new EmptyModelMetadataProvider(), new ModelStateDictionary())
             {
-                Model = new FieldViewModel(field, prefix, DisplayHelpers.UnsanitiseHtmlInput(currentValue), errorMessage, currentTask, currentPage, selectedValues)
+                Model = new FieldViewModel(
+                    field,
+                    prefix,
+                    DisplayHelpers.UnsanitiseHtmlInput(currentValue),
+                    errorMessage,
+                    currentTask,
+                    currentPage,
+                    selectedValues,
+                    formData)
             };
 
             // Pass route parameters to ViewData for use in partial views
@@ -66,10 +82,19 @@ namespace GovUK.Dfe.FlexForms.Web.Services
                 "date" => "Fields/_DateInputField",
                 "autocomplete" => "Fields/_AutocompleteField",
                 "complexField" => "Fields/_ComplexField",
+                FormFieldTypes.DynamicTextDisplay => "Fields/_DynamicTextDisplayField",
                 _ => throw new NotSupportedException($"Field type '{field.Type}' not supported")
             };
 
-            viewData.Model = new FieldViewModel(field, prefix, DisplayHelpers.UnsanitiseHtmlInput(currentValue), errorMessage, currentTask, currentPage, selectedValues);
+            viewData.Model = new FieldViewModel(
+                field,
+                prefix,
+                DisplayHelpers.UnsanitiseHtmlInput(currentValue),
+                errorMessage,
+                currentTask,
+                currentPage,
+                selectedValues,
+                formData);
 
             var content = await ((IHtmlHelper)htmlHelper).PartialAsync($"~/Views/Shared/{partialName}.cshtml", viewData.Model);
 

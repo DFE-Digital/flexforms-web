@@ -6,6 +6,7 @@ using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
 using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
 using GovUK.Dfe.FlexForms.Web.Utilities;
+using Microsoft.AspNetCore.Http;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
 namespace GovUK.Dfe.FlexForms.Web.ViewModels.FormEngine;
@@ -17,7 +18,9 @@ public sealed class FormEnginePresentationComposer(
     IFieldFormattingService fieldFormattingService,
     IComplexFieldConfigurationService complexFieldConfigurationService,
     IInfectedUploadFilter infectedUploadFilter,
-    IDerivedCollectionFlowService derivedCollectionFlowService) : IFormEnginePresentationComposer
+    IDerivedCollectionFlowService derivedCollectionFlowService,
+    DynamicTextDisplayRenderer dynamicTextDisplayRenderer,
+    IHttpContextAccessor httpContextAccessor) : IFormEnginePresentationComposer
 {
     public ApplicationPreviewViewModel BuildPreview(FormEnginePresentationContext context)
     {
@@ -300,6 +303,32 @@ public sealed class FormEnginePresentationComposer(
         {
             foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !context.IsFieldHidden(f.FieldId)))
             {
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                {
+                    if (field.ShowInPreview == true)
+                    {
+                        var labelTemplate = string.IsNullOrWhiteSpace(field.PreviewLabel)
+                            ? field.Label.Value
+                            : field.PreviewLabel;
+                        var contentTemplate = string.IsNullOrWhiteSpace(field.PreviewContent)
+                            ? field.Content
+                            : field.PreviewContent;
+                        var user = httpContextAccessor.HttpContext?.User;
+                        var key = dynamicTextDisplayRenderer.RenderPlainLabel(labelTemplate, context.FormData, user);
+                        var html = dynamicTextDisplayRenderer.Render(contentTemplate, context.FormData, user);
+                        if (!string.IsNullOrWhiteSpace(html))
+                        {
+                            rows.Add(new SummaryRowViewModel
+                            {
+                                Key = string.IsNullOrWhiteSpace(key) ? field.Label.Value : key,
+                                Value = SummaryValueViewModel.FromHtml(html)
+                            });
+                        }
+                    }
+
+                    continue;
+                }
+
                 var fieldValue = fieldFormattingService.GetFieldValue(field.FieldId, context.FormData);
                 var hasValue = fieldFormattingService.HasFieldValue(field.FieldId, context.FormData);
 

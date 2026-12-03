@@ -62,6 +62,9 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
 
             foreach (var field in page.Fields)
             {
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                    continue;
+
                 // Check if field is hidden by conditional logic
                 var isHidden = isFieldHidden != null && isFieldHidden(field.FieldId);
                 
@@ -121,6 +124,9 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
 
             foreach (var field in page.Fields)
             {
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                    continue;
+
                 // Check if field is hidden by conditional logic
                 var isHidden = isFieldHidden != null && isFieldHidden(field.FieldId);
                 

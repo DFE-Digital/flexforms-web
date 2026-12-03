@@ -4,7 +4,9 @@ using GovUK.Dfe.FlexForms.Application.FormEngine;
 using GovUK.Dfe.FlexForms.Application.Interfaces;
 using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
+using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
 using GovUK.Dfe.FlexForms.Web.ViewModels.FormEngine;
+using Microsoft.AspNetCore.Http;
 using NSubstitute;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
@@ -24,8 +26,14 @@ public class FormEnginePresentationComposerTests
             .Returns(call => (call.Arg<IReadOnlyList<UploadDto>>() ?? []).ToList());
         _complexFields.GetConfiguration(Arg.Any<string>())
             .Returns(call => new ComplexFieldConfiguration { Id = call.Arg<string>() });
+        var httpContext = new DefaultHttpContext();
         _composer = new FormEnginePresentationComposer(
-            _formatting, _complexFields, _infectedFilter, _derivedFlows);
+            _formatting,
+            _complexFields,
+            _infectedFilter,
+            _derivedFlows,
+            new DynamicTextDisplayRenderer(_formatting),
+            new HttpContextAccessor { HttpContext = httpContext });
     }
 
     [Fact]

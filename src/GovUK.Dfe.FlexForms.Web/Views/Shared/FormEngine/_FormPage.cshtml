@@ -156,7 +156,7 @@
                field.ComplexField == null ||
                !ComplexFieldConfigurationService.GetConfiguration(field.ComplexField.Id).FieldType.Equals("upload", StringComparison.OrdinalIgnoreCase))
                 {
-                    @await FieldRenderer.RenderFieldAsync(field, "Data", currentValue, selectedValues, errorMessage, Model.CurrentTask, Model.CurrentPage)
+                    @await FieldRenderer.RenderFieldAsync(field, "Data", currentValue, selectedValues, errorMessage, Model.CurrentTask, Model.CurrentPage, Model.Data)
                 }
             }
 
@@ -210,7 +210,7 @@
             var fieldModelState = ViewData.ModelState.Where(f => f.Key == field.FieldId).FirstOrDefault();
             var errorMessage = fieldModelState.Value?.Errors?.FirstOrDefault()?.ErrorMessage ?? String.Empty;
 
-            @await FieldRenderer.RenderFieldAsync(field, "Data", currentValue, selectedValues, errorMessage, Model.CurrentTask, Model.CurrentPage)
+            @await FieldRenderer.RenderFieldAsync(field, "Data", currentValue, selectedValues, errorMessage, Model.CurrentTask, Model.CurrentPage, Model.Data)
         }
     }
 }

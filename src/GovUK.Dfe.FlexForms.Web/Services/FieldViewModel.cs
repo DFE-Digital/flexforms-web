@@ -20,8 +20,17 @@ namespace GovUK.Dfe.FlexForms.Web.Services
         public string TaskName => CurrentTask.TaskName;
         public Page CurrentPage { get; }
         public Task CurrentTask { get; }
+        public IReadOnlyDictionary<string, object> FormData { get; }
 
-        public FieldViewModel(Field field, string prefix, string currentValue, string errorMessage, Task currentTask, Page currentPage, IReadOnlyCollection<string>? selectedValues = null)
+        public FieldViewModel(
+            Field field,
+            string prefix,
+            string currentValue,
+            string errorMessage,
+            Task currentTask,
+            Page currentPage,
+            IReadOnlyCollection<string>? selectedValues = null,
+            IReadOnlyDictionary<string, object>? formData = null)
         {
             Field = field;
             Prefix = prefix;
@@ -30,6 +39,7 @@ namespace GovUK.Dfe.FlexForms.Web.Services
             ErrorMessage = errorMessage;
             CurrentTask = currentTask;
             CurrentPage = currentPage;
+            FormData = formData ?? new Dictionary<string, object>();
         }
 
         public string Name => $"{Prefix}[{Field.FieldId}]";

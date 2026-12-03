@@ -58,6 +58,7 @@ namespace GovUK.Dfe.FlexForms.Web.Extensions
             services.AddInfrastructureDependencyGroup();
 
             services.AddScoped<IFieldRendererService, FieldRendererService>();
+            services.AddScoped<Pages.FormEngine.DynamicTextDisplayRenderer>();
             services.AddScoped<IFormErrorStore, FormErrorStore>();
             services.AddSingleton<IAutocompleteAccessTokenProvider, AutocompleteAccessTokenProvider>();
             services.AddScoped<IAutocompleteService, AutocompleteService>();
