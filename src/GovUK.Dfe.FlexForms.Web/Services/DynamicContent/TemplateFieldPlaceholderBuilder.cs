@@ -129,7 +129,7 @@ public sealed partial class TemplateFieldPlaceholderBuilder(
 
             if (parts.Count > 0)
             {
-                lookup[itemFieldId] = string.Join(", ", parts);
+                lookup[itemFieldId] = WebUtility.HtmlEncode(string.Join(", ", parts));
             }
         }
     }

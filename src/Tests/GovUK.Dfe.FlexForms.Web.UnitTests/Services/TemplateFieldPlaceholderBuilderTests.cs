@@ -102,6 +102,22 @@ public class TemplateFieldPlaceholderBuilderTests
     }
 
     [Fact]
+    public void Build_preserves_angle_brackets_in_aggregated_collection_answers()
+    {
+        var formatting = new FieldFormattingService(Substitute.For<IComplexFieldConfigurationService>());
+        var template = TemplateWithCollectionRoleField();
+        var items = JsonSerializer.Serialize(new[]
+        {
+            new Dictionary<string, object> { ["id"] = "i1", ["role"] = "&lt;portal&gt;" }
+        });
+        var formData = new Dictionary<string, object> { ["memberList"] = items };
+
+        var values = CreateBuilder(formatting).Build(template, formData);
+
+        Assert.Equal("<portal>", values[DynamicContentPlaceholders.FieldKey("role")]);
+    }
+
+    [Fact]
     public void ToPlainTextForMarkdown_strips_line_break_markup()
     {
         var plain = TemplateFieldPlaceholderBuilder.ToPlainTextForMarkdown("One<br />Two");
