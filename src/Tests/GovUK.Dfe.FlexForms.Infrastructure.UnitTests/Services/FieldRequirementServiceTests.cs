@@ -145,6 +145,25 @@ public class FieldRequirementServiceTests
     }
 
     [Fact]
+    public void IsFieldRequired_returns_false_for_display_only_fields_even_when_template_requires_by_default()
+    {
+        var signatory = Field("signatory-joining", required: null);
+        signatory.Type = "dynamic-text-display";
+
+        Assert.False(_service.IsFieldRequired(signatory, Template("required")));
+    }
+
+    [Fact]
+    public void IsFieldRequired_returns_false_for_display_only_fields_even_with_an_explicit_required_rule()
+    {
+        var signatory = Field("signatory", required: null);
+        signatory.Type = "dynamic-text-display";
+        signatory.Validations = [new ValidationRule { Type = "required", Message = "Enter an answer", Rule = true }];
+
+        Assert.False(_service.IsFieldRequired(signatory, Template("required")));
+    }
+
+    [Fact]
     public void IsFieldRequired_returns_false_when_explicitly_optional()
     {
         var field = Field("notes", required: false);

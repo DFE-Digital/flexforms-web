@@ -175,7 +175,10 @@
             <dl class="govuk-summary-list">
                 @foreach (var screen in visiblePages)
                 {
-                    var fields = (screen.Fields ?? []).OrderBy(field => field.Order).Where(field => visibility?.IsFieldHidden(field.FieldId) != true).ToList();
+                    var fields = (screen.Fields ?? []).OrderBy(field => field.Order)
+                        .Where(field => visibility?.IsFieldHidden(field.FieldId) != true
+                            && !GovUK.Dfe.FlexForms.Domain.Models.FormFieldTypes.IsDisplayOnly(field.Type))
+                        .ToList();
                     foreach (var field in fields)
                     {
                         Model.Answers.TryGetValue(field.FieldId, out var value);
@@ -455,7 +458,7 @@
                             string? renderError = null;
                             try
                             {
-                                rendered = await FieldRenderer.RenderFieldAsync(field, "Data", currentValue, selectedValues, errorMessage, task, screen);
+                                rendered = await FieldRenderer.RenderFieldAsync(field, "Data", currentValue, selectedValues, errorMessage, task, screen, Model.Template, Model.Data);
                             }
                             catch (Exception ex)
                             {
@@ -554,7 +557,7 @@
                             string? renderError = null;
                             try
                             {
-                                rendered = await FieldRenderer.RenderFieldAsync(field, "Data", string.Empty, Array.Empty<string>(), string.Empty, task, screen);
+                                rendered = await FieldRenderer.RenderFieldAsync(field, "Data", string.Empty, Array.Empty<string>(), string.Empty, task, screen, Model.Template, Model.Answers);
                             }
                             catch (Exception ex)
                             {

@@ -55,7 +55,7 @@
 <dl class="govuk-summary-list">
     @foreach (var page in (Model.CurrentTask.Pages ?? new List<GovUK.Dfe.FlexForms.Domain.Models.Page>()).OrderBy(p => p.PageOrder).Where(p => !Model.IsPageHidden(p.PageId)))
     {
-        @foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !Model.IsFieldHidden(f.FieldId)))
+        @foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !Model.IsFieldHidden(f.FieldId) && !GovUK.Dfe.FlexForms.Domain.Models.FormFieldTypes.IsDisplayOnly(f.Type)))
         {
             var fieldValue = Model.GetFieldValue(field.FieldId);
             var hasValue = Model.HasFieldValue(field.FieldId);

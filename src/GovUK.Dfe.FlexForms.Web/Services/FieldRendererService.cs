@@ -7,13 +7,26 @@ using Microsoft.AspNetCore.Mvc.ViewEngines;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using System.Diagnostics.CodeAnalysis;
 using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
+using GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
+using GovUK.Dfe.FlexForms.Web.Utilities;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
 namespace GovUK.Dfe.FlexForms.Web.Services
 {
-    public class FieldRendererService(IServiceProvider serviceProvider) : IFieldRendererService
+    public class FieldRendererService(
+        IServiceProvider serviceProvider,
+        ITemplateFieldPlaceholderBuilder templateFieldPlaceholderBuilder) : IFieldRendererService
     {
-        public async Task<IHtmlContent> RenderFieldAsync(Field field, string prefix, string currentValue, IReadOnlyCollection<string> selectedValues, string errorMessage, TaskModel currentTask, Page currentPage)
+        public async Task<IHtmlContent> RenderFieldAsync(
+            Field field,
+            string prefix,
+            string currentValue,
+            IReadOnlyCollection<string> selectedValues,
+            string errorMessage,
+            TaskModel currentTask,
+            Page currentPage,
+            FormTemplate? template = null,
+            IReadOnlyDictionary<string, object>? formData = null)
         {
             if (serviceProvider.GetRequiredService<IHtmlHelper>() is not IViewContextAware htmlHelper)
             {
@@ -66,10 +79,24 @@ namespace GovUK.Dfe.FlexForms.Web.Services
                 "date" => "Fields/_DateInputField",
                 "autocomplete" => "Fields/_AutocompleteField",
                 "complexField" => "Fields/_ComplexField",
+                _ when FormFieldTypes.IsDisplayOnly(field.Type) => "Fields/_DynamicTextDisplayField",
                 _ => throw new NotSupportedException($"Field type '{field.Type}' not supported")
             };
 
-            viewData.Model = new FieldViewModel(field, prefix, DisplayHelpers.UnsanitiseHtmlInput(currentValue), errorMessage, currentTask, currentPage, selectedValues);
+            // Display-only fields have no input. They show the field's Markdown content with its placeholders
+            // filled in for this request, so they get their own view model.
+            if (FormFieldTypes.IsDisplayOnly(field.Type))
+            {
+                var resolver = serviceProvider.GetRequiredService<IDynamicContentResolver>();
+                IReadOnlyDictionary<string, string>? fieldPlaceholders = null;
+                if (template is not null && formData is not null)
+                {
+                    fieldPlaceholders = templateFieldPlaceholderBuilder.Build(template, formData);
+                }
+
+                var markdown = resolver.Render(field.Content, httpContext, fieldPlaceholders);
+                viewData.Model = new DynamicTextDisplayViewModel(field.FieldId, MarkdownSafe.ToSafeGovUkHtml(markdown));
+            }
 
             var content = await ((IHtmlHelper)htmlHelper).PartialAsync($"~/Views/Shared/{partialName}.cshtml", viewData.Model);
 

@@ -3482,6 +3482,25 @@
                         "Value": null
                       },
                       {
+                        "fieldId": "signatory-joining",
+                        "type": "dynamic-text-display",
+                        "content": "Chair of trustees: {field.chairName-joining}",
+                        "label": {
+                          "value": "Closing summary",
+                          "isVisible": false,
+                          "validationLabelValue": null
+                        },
+                        "placeholder": null,
+                        "tooltip": null,
+                        "required": false,
+                        "order": 2,
+                        "visibility": null,
+                        "validations": null,
+                        "options": null,
+                        "complexField": null,
+                        "Value": null
+                      },
+                      {
                         "fieldId": "chairName-joining",
                         "type": "text",
                         "label": {
@@ -3492,7 +3511,7 @@
                         "placeholder": null,
                         "tooltip": null,
                         "required": null,
-                        "order": 2,
+                        "order": 3,
                         "visibility": null,
                         "validations": [
                           {
@@ -3517,7 +3536,7 @@
                         "placeholder": null,
                         "tooltip": null,
                         "required": null,
-                        "order": 3,
+                        "order": 4,
                         "visibility": null,
                         "validations": [
                           {
@@ -3594,6 +3613,25 @@
                         "Value": null
                       },
                       {
+                        "fieldId": "signatory-leaving",
+                        "type": "dynamic-text-display",
+                        "content": "Chair of trustees: {field.chairName-leaving}",
+                        "label": {
+                          "value": "Closing summary",
+                          "isVisible": false,
+                          "validationLabelValue": null
+                        },
+                        "placeholder": null,
+                        "tooltip": null,
+                        "required": false,
+                        "order": 2,
+                        "visibility": null,
+                        "validations": null,
+                        "options": null,
+                        "complexField": null,
+                        "Value": null
+                      },
+                      {
                         "fieldId": "chairName-leaving",
                         "type": "text",
                         "label": {
@@ -3604,7 +3642,7 @@
                         "placeholder": null,
                         "tooltip": null,
                         "required": null,
-                        "order": 2,
+                        "order": 3,
                         "visibility": null,
                         "validations": [
                           {
@@ -3629,7 +3667,7 @@
                         "placeholder": null,
                         "tooltip": "For example, 27 3 2027",
                         "required": null,
-                        "order": 3,
+                        "order": 4,
                         "visibility": null,
                         "validations": [
                           {

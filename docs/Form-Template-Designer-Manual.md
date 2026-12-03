@@ -540,6 +540,10 @@ Every field shares this shape:
 | `visibility.default` | Starting visibility before conditional logic runs. |
 | `validations` | Rules (required, regex, maxLength…). |
 | `options` | For radios / checkboxes / select. |
+| `content` | Only for `type: "dynamic-text-display"`. Markdown shown to the applicant, with `{placeholders}` filled in — see [8.11](#811-dynamic-text-display--text-with-dynamic-content). |
+| `showInPreview` | Only for `type: "dynamic-text-display"`. `true` also shows the text on the application preview page. Defaults to `false`. |
+| `previewLabel` | Optional. Template for the **left column** on the preview page (placeholders allowed), for example `{field.chair}`. When omitted, the preview uses `label.value`. |
+| `previewContent` | Optional. Markdown for the **right column** on the preview page (placeholders allowed). When omitted, the preview reuses `content`. |
 | `complexField` | Only for `type: "complexField"`. Must include `id`. Optional `dropdownDisplay` and `confirmationDisplay` — see [8.10](#810-complexfield--search-or-upload). |
 | `Value` | Leave `null` in the template (runtime answers live elsewhere). |
 
@@ -850,6 +854,34 @@ To limit how many files can be uploaded, ask your Admin to set `MaxSelections` o
 4. If the API is not trusts/academies-shaped, add `dropdownDisplay` and `confirmationDisplay` (or ask Admin to set them on the FormEngine entry).
 5. Add `required` (and usually a min-length regex matching the config `MinLength`).
 6. Save a new template version, **preview**, type past the minimum length, pick a result, and check check your answers.
+
+---
+
+### 8.11 `dynamic-text-display` — text with dynamic content
+
+Shows Markdown to the applicant. It has no input box, never stores an answer, never counts as required, and is left out of task summaries and reporting unless you turn on the preview options below. Use it whenever you want read-only text that can pull in answers from elsewhere in the same template.
+
+```json
+{
+  "fieldId": "closingSummary",
+  "type": "dynamic-text-display",
+  "content": "Chair of trustees: {field.chairName}",
+  "label": { "value": "Closing summary", "isVisible": false },
+  "order": 2
+}
+```
+
+`content` is Markdown (a blank line starts a new paragraph). `label.value` is a Studio-only name; applicants do not see it unless the block is shown on the application preview page. In Template Studio, on a page, use **Add text block** (not **Add question**).
+
+**Placeholders.** Write `{field.fieldId}` in `content`, `previewLabel`, or `previewContent`, where `fieldId` is the id of any question in this template that saves an answer. You can also use `{user.fullName}` and `{user.email}` for the current session. In Template Studio, put the caret in the text box, choose a field or session value under **Insert placeholder**, and click **Insert** instead of typing by hand. Field values use answers already saved on the application (including earlier pages and completed collections); session values use whoever is viewing the page when it is shown.
+
+**Showing it on the preview page.** Add `"showInPreview": true` (tick **Show on the preview page** in Studio). By default the preview row uses the block name on the left and `content` on the right. To use different copy on the preview, set `previewLabel` (left column) and/or `previewContent` (right column); they support the same `{field.fieldId}` syntax.
+
+- **Fallbacks.** `{field.chair ?? Not answered yet}` shows the text after `??` when there is no saved answer; with no fallback the placeholder is left blank.
+- **Validation.** Saving fails if `content` is blank or if `{field.something}` references a `fieldId` that does not exist on this template. Other text in curly brackets is shown as written.
+- **Same page order.** A text block only sees answers already saved; a block above a question cannot show that question's answer until the user has saved it on a later visit.
+- **Plain text in values.** Answers are escaped so they cannot add Markdown formatting.
+- **Replaces `signed-by`.** The earlier `signed-by` type is no longer supported. Change `type` to `dynamic-text-display` and add `content` with the placeholders you need.
 
 ---
 

@@ -778,6 +778,40 @@ public class SaveFormPageServiceCoverageTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ShouldSaveDerivedFlowDeclarationAnswersWithoutExtraSignerFields_WhenPageIsValid()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: false);
+        var task = CreateDerivedFlowTask("df1", "sources", page);
+        Register(task, page);
+        _derivedFlows.When(x => x.SaveItemDeclaration(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>()))
+            .Do(call =>
+            {
+                var formData = call.ArgAt<Dictionary<string, object>>(4);
+                formData["declarations_status_item1"] = "Signed";
+                formData["declarations_data_item1"] = "{}";
+            });
+        _derivedFlows.GenerateItemsFromSourceField("sources", Arg.Any<Dictionary<string, object>>(), Arg.Any<DerivedCollectionFlowConfiguration>())
+            .Returns([new DerivedCollectionItem { Id = "item1", DisplayName = "Trust A" }]);
+
+        await _service.ExecuteAsync(
+            EditablePageState("df1/derived/item1/p1", task.TaskId, task),
+            Posted("Data[chair]", "Jane"),
+            null);
+
+        _derivedFlows.Received().SaveItemDeclaration(
+            "declarations",
+            "item1",
+            Arg.Is<Dictionary<string, object>>(d => Equals(d["chair"], "Jane")),
+            "Signed",
+            Arg.Any<Dictionary<string, object>>());
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShouldPersistDerivedFlowErrors_WhenDeclarationPageIsInvalid()
     {
         var page = CreatePage("p1", returnToSummaryPage: false);

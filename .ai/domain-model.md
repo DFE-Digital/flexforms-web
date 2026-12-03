@@ -8,7 +8,9 @@ Under `Domain/Models/`: `FormTemplate`, `Task`, `Page`, `Field`, conditional-log
 
 `ComplexField.ValidationStatusText` (**Verified**) is an optional `validationStatusText` object (`pending`/`passed`/`failed`, type `FileValidationStatusText`) for upload questions; blank or missing keys keep the `FileValidationUi` defaults. flexforms-prism flattening may need to ignore the new property.
 
-`ComplexField.Label` (**Verified**) is an optional sentence name for one search question, stored as `complexField.label`. Blank keeps the tenant `FormEngine:ComplexFields` Label. Summary item labels use it as written. `ComplexField.ConfirmationTitle` (**Verified**) is an optional confirmation heading, stored as `confirmationTitle`. `{name}` is replaced with that sentence name. Blank keeps "Is this the right {name}?".
+`ComplexField.Label` (**Verified**) is an optional sentence name for one search question, stored as `complexField.label`. Blank keeps the tenant `FormEngine:ComplexFields` Label. Summary item labels use it as written. `ComplexField.ConfirmationTitle` (**Verified**) is an optional confirmation heading, stored as `confirmationTitle`. `{name}` is replaced with that sentence name. Blank keeps "Is this the right {name}?"
+
+`dynamic-text-display` (**Verified**): display-only field type (`FormFieldTypes.IsDisplayOnly`). JSON: `content` (required), optional `showInPreview`, `previewLabel`, `previewContent`. Not counted in reporting inventory; `FormTemplateAnswerFields.CollectAnswerFieldIds` skips display-only fields and treats `task.Pages` as empty when null (multi/derived collection tasks). Replaces the retired `signed-by` type and fixed session placeholder catalogue — placeholders are template- and host-driven. Operator detail: `docs/Form-Template-Designer-Manual.md` §8.11..
 
 `Domain/FormEngine/`: `FormRouteParser`, `FormStepPolicy`, `CheckboxValueNormalizer`.
 

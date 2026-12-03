@@ -125,6 +125,9 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
 
         ValidateApplicationMetaData(template, errors);
         ValidateStructure(template, errors);
+        // Second pass: text-block placeholders can reference {field.fieldId} once structure ids are known.
+        var answerFieldIds = FormTemplateAnswerFields.CollectAnswerFieldIds(template);
+        ValidateDynamicTextPlaceholders(template, answerFieldIds, errors);
     }
 
     /// <summary>
@@ -132,7 +135,8 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
     /// </summary>
     public static readonly IReadOnlySet<string> SupportedFieldTypes = new HashSet<string>(StringComparer.Ordinal)
     {
-        "text", "email", "text-area", "character-count", "radios", "checkboxes", "select", "date", "complexField"
+        "text", "email", "text-area", "character-count", "radios", "checkboxes", "select", "date", "complexField",
+        FormFieldTypes.DynamicTextDisplay,
     };
 
     private static readonly HashSet<string> ChoiceFieldTypes = new(StringComparer.Ordinal) { "radios", "checkboxes", "select" };
@@ -256,7 +260,101 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
 
                 if (field.Type == "complexField" && string.IsNullOrWhiteSpace(field.ComplexField?.Id))
                     errors.Add($"{fieldContext}: 'complexField.id' is required");
+
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                    ValidateDynamicTextContent(field, fieldContext, errors);
             }
+        }
+    }
+
+    private static void ValidateDynamicTextPlaceholders(FormTemplate template, IReadOnlySet<string> answerFieldIds, List<string> errors)
+    {
+        foreach (var (field, fieldContext) in EnumerateDisplayOnlyFields(template))
+        {
+            foreach (var extra in new[] { field.Content, field.PreviewLabel, field.PreviewContent }.Where(text => !string.IsNullOrWhiteSpace(text)))
+            {
+                ValidateDynamicTextPlaceholderStrings(fieldContext, extra!, answerFieldIds, errors);
+            }
+        }
+    }
+
+    private static IEnumerable<(Field Field, string Context)> EnumerateDisplayOnlyFields(FormTemplate template)
+    {
+        foreach (var task in template.TaskGroups?.SelectMany(group => group.Tasks ?? []) ?? [])
+        {
+            foreach (var page in task.Pages ?? [])
+            {
+                foreach (var field in page.Fields ?? [])
+                {
+                    if (FormFieldTypes.IsDisplayOnly(field.Type))
+                    {
+                        yield return (field, $"Field '{field.FieldId}' on page '{page.PageId}' in task '{task.TaskId}'");
+                    }
+                }
+            }
+
+            foreach (var flow in task.Summary?.Flows ?? [])
+            {
+                foreach (var page in flow.Pages ?? [])
+                {
+                    foreach (var field in page.Fields ?? [])
+                    {
+                        if (FormFieldTypes.IsDisplayOnly(field.Type))
+                        {
+                            yield return (field, $"Field '{field.FieldId}' on page '{page.PageId}' in collection '{flow.FlowId}' in task '{task.TaskId}'");
+                        }
+                    }
+                }
+            }
+
+            foreach (var flow in task.Summary?.DerivedFlows ?? [])
+            {
+                foreach (var page in flow.Pages ?? [])
+                {
+                    foreach (var field in page.Fields ?? [])
+                    {
+                        if (FormFieldTypes.IsDisplayOnly(field.Type))
+                        {
+                            yield return (field, $"Field '{field.FieldId}' on page '{page.PageId}' in derived list '{flow.FlowId}' in task '{task.TaskId}'");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A text block with dynamic content shows nothing without 'content', and a misspelled placeholder such as
+    /// Unknown <c>{field.fieldId}</c> tags would otherwise be shown to applicants as typed.
+    /// </summary>
+    private static void ValidateDynamicTextContent(Field field, string fieldContext, List<string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(field.Content))
+        {
+            errors.Add($"{fieldContext}: 'content' is required for a '{FormFieldTypes.DynamicTextDisplay}' field");
+            return;
+        }
+
+        // Placeholder keys are validated after the template structure is known (see ValidateDynamicTextPlaceholders).
+
+        if (field.Required == true)
+        {
+            errors.Add($"{fieldContext}: a '{FormFieldTypes.DynamicTextDisplay}' field cannot be required because it does not collect an answer");
+        }
+
+        if (field.Validations?.Any(rule => string.Equals(rule.Type, "required", StringComparison.OrdinalIgnoreCase)) == true)
+        {
+            errors.Add($"{fieldContext}: a '{FormFieldTypes.DynamicTextDisplay}' field cannot have a 'required' validation because it does not collect an answer");
+        }
+    }
+
+    private static void ValidateDynamicTextPlaceholderStrings(string fieldContext, string text, IReadOnlySet<string> answerFieldIds, List<string> errors)
+    {
+        foreach (var unknown in DynamicContentPlaceholders.FindUnknown(text, answerFieldIds))
+        {
+            errors.Add(
+                $"{fieldContext}: '{{{unknown}}}' isn't a recognised placeholder. " +
+                "Use {field.fieldId} where fieldId is a question id from this template.");
         }
     }
 

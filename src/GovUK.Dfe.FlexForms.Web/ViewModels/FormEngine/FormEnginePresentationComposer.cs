@@ -5,6 +5,8 @@ using GovUK.Dfe.FlexForms.Application.Interfaces;
 using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
 using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
+using Microsoft.AspNetCore.Http;
+using GovUK.Dfe.FlexForms.Web.Services.DynamicContent;
 using GovUK.Dfe.FlexForms.Web.Utilities;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
@@ -17,7 +19,10 @@ public sealed class FormEnginePresentationComposer(
     IFieldFormattingService fieldFormattingService,
     IComplexFieldConfigurationService complexFieldConfigurationService,
     IInfectedUploadFilter infectedUploadFilter,
-    IDerivedCollectionFlowService derivedCollectionFlowService) : IFormEnginePresentationComposer
+    IDerivedCollectionFlowService derivedCollectionFlowService,
+    IDynamicContentResolver dynamicContentResolver,
+    ITemplateFieldPlaceholderBuilder templateFieldPlaceholderBuilder,
+    IHttpContextAccessor httpContextAccessor) : IFormEnginePresentationComposer
 {
     public ApplicationPreviewViewModel BuildPreview(FormEnginePresentationContext context)
     {
@@ -134,6 +139,13 @@ public sealed class FormEnginePresentationComposer(
                 {
                     foreach (var field in page.Fields.OrderBy(f => f.Order))
                     {
+                        if (FormFieldTypes.IsDisplayOnly(field.Type))
+                        {
+                            if (BuildTextBlockRow(context, field, declarationData) is { } textBlockRow)
+                                rows.Add(textBlockRow);
+                            continue;
+                        }
+
                         var fieldValue = declarationData.TryGetValue(field.FieldId, out var v)
                             ? v?.ToString() ?? string.Empty
                             : string.Empty;
@@ -148,6 +160,64 @@ public sealed class FormEnginePresentationComposer(
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// A text block (<c>dynamic-text-display</c>) has no answer, so it only appears on the preview when the template
+    /// sets <c>showInPreview</c>. Optional <c>previewLabel</c> and <c>previewContent</c> can differ from what applicants
+    /// see on the form page; otherwise the block name and <c>content</c> are used.
+    /// </summary>
+    private SummaryRowViewModel? BuildTextBlockRow(
+        FormEnginePresentationContext context,
+        Field field,
+        IReadOnlyDictionary<string, object>? formData = null)
+    {
+        if (!field.ShowInPreview || httpContextAccessor.HttpContext is not { } httpContext)
+            return null;
+
+        var valueMarkdown = string.IsNullOrWhiteSpace(field.PreviewContent)
+            ? field.Content
+            : field.PreviewContent;
+        var data = new Dictionary<string, object>(context.FormData);
+        if (formData is not null)
+        {
+            foreach (var (fieldId, value) in formData)
+            {
+                data[fieldId] = value;
+            }
+        }
+
+        var fieldPlaceholders = templateFieldPlaceholderBuilder.Build(context.Template, data);
+        var html = MarkdownSafe.ToSafeGovUkHtml(dynamicContentResolver.Render(valueMarkdown, httpContext, fieldPlaceholders));
+        var key = RenderTextBlockPlain(
+            field.PreviewLabel,
+            httpContext,
+            field.Label?.Value ?? string.Empty,
+            fieldPlaceholders);
+
+        // No point showing a summary row with an empty value, even when the label or preview heading resolved.
+        if (string.IsNullOrWhiteSpace(html))
+            return null;
+
+        return new SummaryRowViewModel
+        {
+            Key = key,
+            Value = SummaryValueViewModel.FromHtml(html)
+        };
+    }
+
+    private string RenderTextBlockPlain(
+        string? template,
+        HttpContext httpContext,
+        string fallback,
+        IReadOnlyDictionary<string, string>? fieldPlaceholders = null)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+            return fallback;
+
+        var text = dynamicContentResolver.Render(template, httpContext, fieldPlaceholders);
+        // Summary list keys are a single line of plain text, not Markdown.
+        return text.ReplaceLineEndings(" ").Trim();
     }
 
     private SummaryValueViewModel BuildDerivedFieldValue(
@@ -242,6 +312,19 @@ public sealed class FormEnginePresentationComposer(
                             : BuildPreviewCollectionFieldValue(context, task, col.Field, value)
                     });
                 }
+
+                foreach (var page in (flow.Pages ?? []).OrderBy(p => p.PageOrder))
+                {
+                    foreach (var field in page.Fields.OrderBy(f => f.Order))
+                    {
+                        if (!FormFieldTypes.IsDisplayOnly(field.Type))
+                            continue;
+                        if (context.IsFieldHiddenForItem(field.FieldId, item))
+                            continue;
+                        if (BuildTextBlockRow(context, field, expandedItem) is { } textBlockRow)
+                            rows.Add(textBlockRow);
+                    }
+                }
             }
         }
 
@@ -300,6 +383,13 @@ public sealed class FormEnginePresentationComposer(
         {
             foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !context.IsFieldHidden(f.FieldId)))
             {
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                {
+                    if (BuildTextBlockRow(context, field) is { } textBlockRow)
+                        rows.Add(textBlockRow);
+                    continue;
+                }
+
                 var fieldValue = fieldFormattingService.GetFieldValue(field.FieldId, context.FormData);
                 var hasValue = fieldFormattingService.HasFieldValue(field.FieldId, context.FormData);
 
