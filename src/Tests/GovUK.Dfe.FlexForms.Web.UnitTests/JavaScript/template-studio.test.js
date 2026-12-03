@@ -181,20 +181,8 @@ test.describe('the rule builder', () => {
         assert.match(studio.status(), /^Unsaved changes/);
 
         // The builder saves the show rule and its opposite, which skips the page when any condition isn't met.
-        const condition = (operator, value) => ({ triggerField: 'hasTrust', operator, value, dataType: 'string' });
-        const page = (action) => [{ elementId: 'trust-name', elementType: 'page', action }];
-        assert.deepEqual((await studio.savedJson()).conditionalLogic, [
-            {
-                id: 'ask-for-the-trust-name-hide', name: 'Hide unless: Ask for the trust name', priority: 100, enabled: true,
-                conditionGroup: { logicalOperator: 'OR', conditions: [condition('notEquals', 'yes'), condition('isEmpty', '')] },
-                affectedElements: page('skip')
-            },
-            {
-                id: 'ask-for-the-trust-name-show', name: 'Ask for the trust name', priority: 101, enabled: true,
-                conditionGroup: { logicalOperator: 'AND', conditions: [condition('equals', 'yes'), condition('isNotEmpty', '')] },
-                affectedElements: page('show')
-            }
-        ]);
+        // TemplateStudioPreviewModelTests runs the preview on the same file, so the two can't drift apart.
+        assert.deepEqual((await studio.savedJson()).conditionalLogic, require('./fixtures/rule-builder-show-trust-name.json'));
         noScriptErrors(studio);
     });
 

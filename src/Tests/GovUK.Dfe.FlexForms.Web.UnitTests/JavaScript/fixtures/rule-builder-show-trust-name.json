@@ -1,0 +1,30 @@
+[
+  {
+    "id": "ask-for-the-trust-name-hide",
+    "name": "Hide unless: Ask for the trust name",
+    "priority": 100,
+    "enabled": true,
+    "conditionGroup": {
+      "logicalOperator": "OR",
+      "conditions": [
+        { "triggerField": "hasTrust", "operator": "notEquals", "value": "yes", "dataType": "string" },
+        { "triggerField": "hasTrust", "operator": "isEmpty", "value": "", "dataType": "string" }
+      ]
+    },
+    "affectedElements": [{ "elementId": "trust-name", "elementType": "page", "action": "skip" }]
+  },
+  {
+    "id": "ask-for-the-trust-name-show",
+    "name": "Ask for the trust name",
+    "priority": 101,
+    "enabled": true,
+    "conditionGroup": {
+      "logicalOperator": "AND",
+      "conditions": [
+        { "triggerField": "hasTrust", "operator": "equals", "value": "yes", "dataType": "string" },
+        { "triggerField": "hasTrust", "operator": "isNotEmpty", "value": "", "dataType": "string" }
+      ]
+    },
+    "affectedElements": [{ "elementId": "trust-name", "elementType": "page", "action": "show" }]
+  }
+]

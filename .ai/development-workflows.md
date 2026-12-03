@@ -22,6 +22,7 @@ The Web project's `BuildDockerImage` target runs `docker compose` after build wh
 
 - `support/page.js` loads a page into jsdom and runs scripts from `wwwroot/js` in it, with a `fetch` stub that records requests and any script error collected. The scripts are loaded unchanged; none of them has a Node export.
 - `support/studio-page.js` is Template Studio: a copy of the editor markup from `Pages/Admin/TemplateStudio.cshtml` (a test fails if an id it uses leaves the page), the real `template-document.js` and `template-studio.js`, and a stand-in for GOV.UK Tabs (a tab click shows its panel unless the script's capture-phase guard stops it). `openTab` waits for the panel to be drawn, because the script redraws a panel from a `MutationObserver`. History is committed 500 ms after an edit, so wait for Undo to be enabled, as a browser test would; Ctrl+Z commits first.
+- `fixtures/` holds JSON shared with C# tests in the same project. `rule-builder-show-trust-name.json` is what the rule builder saves: `template-studio.test.js` checks the editor writes exactly that, and `TemplateStudioPreviewModelTests` runs the preview on it, so a change to either side shows up as a failing test.
 - `conditionalLogic.test.js` and `notifications.test.js` use the field and layout markup the Web renders. jsdom arrays come from the page's realm, so copy them (`[...value]`) before `assert.deepEqual`.
 - These replace the Playwright Template Studio tests that only checked the editor; Playwright keeps the ones that save through the API or open the preview.
 
