@@ -81,10 +81,10 @@ public class TemplateStudioPreviewModelTests
         };
     }
 
-    private void StartPreview(string? taskId = null)
+    private void StartPreview(string? taskId = null, string schema = Schema)
     {
         var model = NewModel();
-        model.Schema = Schema;
+        model.Schema = schema;
         model.TaskId = taskId;
         model.OnPost();
     }
@@ -102,6 +102,48 @@ public class TemplateStudioPreviewModelTests
 
         Assert.Equal(TemplateStudioPreviewModel.PreviewView.NoPreview, model.View);
         Assert.Null(model.Template);
+    }
+
+    [Fact]
+    public async Task OnPostAnswerAsync_ShouldFollowTheRulesTheRuleBuilderSaves_SkippingAPageForNo_AndShowingItForYes()
+    {
+        StartPreview(schema: RuleBuilderTemplate());
+
+        Assert.Equal("notes", await AnswerHasTrustAsync("no"));
+        Assert.Equal("trust-name", await AnswerHasTrustAsync("yes"));
+        Assert.Equal("notes", await AnswerHasTrustAsync("no"));
+    }
+
+    private async Task<string?> AnswerHasTrustAsync(string answer)
+    {
+        var model = NewModel(new() { ["Data[hasTrust]"] = answer });
+        model.TaskId = "studio-details";
+        model.PageId = "has-trust";
+
+        var redirect = Assert.IsType<RedirectToPageResult>(await model.OnPostAnswerAsync());
+        return redirect.RouteValues!["pageId"] as string;
+    }
+
+    // A task asking whether there is a trust, then its name, then notes, with the rules Template Studio's rule builder
+    // saves to show the trust name only for yes. template-studio.test.js checks the builder writes exactly these.
+    private static string RuleBuilderTemplate()
+    {
+        static string Page(string id, int order, string field) =>
+            $$"""{ "pageId": "{{id}}", "slug": "{{id}}", "title": "{{id}}", "description": "", "pageOrder": {{order}}, "returnToSummaryPage": false, "fields": [ {{field}} ] }""";
+
+        var rules = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "JavaScript", "fixtures", "rule-builder-show-trust-name.json"));
+        return $$"""
+            {
+              "templateId": "studio-template", "templateName": "Studio template", "description": "",
+              "taskGroups": [ { "groupId": "g", "groupName": "G", "groupOrder": 1, "groupStatus": "NotStarted", "tasks": [
+                { "taskId": "studio-details", "taskName": "Studio details", "taskOrder": 1, "taskStatus": "NotStarted", "pages": [
+                  {{Page("has-trust", 1, """{ "fieldId": "hasTrust", "type": "radios", "order": 1, "label": { "value": "Is there a trust?" }, "options": [ { "value": "yes", "label": "Yes" }, { "value": "no", "label": "No" } ] }""")}},
+                  {{Page("trust-name", 2, """{ "fieldId": "trustName", "type": "text", "order": 1, "label": { "value": "Trust name" } }""")}},
+                  {{Page("notes", 3, """{ "fieldId": "notes", "type": "text-area", "order": 1, "label": { "value": "Notes" } }""")}}
+                ] } ] } ],
+              "conditionalLogic": {{rules}}
+            }
+            """;
     }
 
     [Fact]

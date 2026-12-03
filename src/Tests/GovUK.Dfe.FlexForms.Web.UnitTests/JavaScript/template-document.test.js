@@ -1,5 +1,5 @@
 // Tests for Template Studio's document model. Run with: node --test
-// TemplateStudioScriptTests runs them as part of dotnet test.
+// WebScriptTests runs every *.test.js here as part of dotnet test.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
