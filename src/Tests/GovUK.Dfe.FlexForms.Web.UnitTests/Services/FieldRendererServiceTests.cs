@@ -90,6 +90,7 @@ public class FieldRendererServiceTests
     [InlineData("date", "~/Views/Shared/Fields/_DateInputField.cshtml")]
     [InlineData("autocomplete", "~/Views/Shared/Fields/_AutocompleteField.cshtml")]
     [InlineData("complexField", "~/Views/Shared/Fields/_ComplexField.cshtml")]
+    [InlineData("dynamic-text-display", "~/Views/Shared/Fields/_DynamicTextDisplayField.cshtml")]
     public async Task RenderFieldAsync_returns_expected_view_name(string fieldType, string expectedViewName)
     {
         var htmlHelper = Substitute.For([typeof(IHtmlHelper), typeof(IViewContextAware)], []) as IHtmlHelper;

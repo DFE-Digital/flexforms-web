@@ -315,8 +315,12 @@
                 spellcheck: options.code ? 'false' : null,
                 value: options.value == null ? '' : String(options.value),
                 'aria-describedby': describedBy(options.id, options.hint),
-                onInput: function (e) { options.onInput(e.target.value); }
-            })
+                onFocus: options.onFocus ? function (e) { options.onFocus(e.target); } : null,
+                onInput: function (e) {
+                    if (options.onInput) options.onInput(e.target.value, e.target);
+                }
+            }),
+            options.after || null
         ]);
     }
 
@@ -619,7 +623,9 @@
             case 'group': return node.groupName || node.groupId || 'Untitled section';
             case 'task': return node.taskName || node.taskId || 'Untitled task';
             case 'page': return node.title || node.pageId || 'Untitled page';
-            case 'field': return (node.label && node.label.value) || node.fieldId || 'Untitled question';
+            case 'field':
+                return (node.label && node.label.value) || node.fieldId
+                    || (lib.isDisplayOnlyType(node.type) ? 'Untitled text block' : 'Untitled question');
             default: return node.title || node.flowId || 'Untitled list';
         }
     }
@@ -632,7 +638,9 @@
                 if (mode === 'multiCollectionFlow') return 'Task with repeatable lists';
                 if (mode === 'derivedCollectionFlow') return 'Task with repeated pages';
                 return 'Task';
-            case 'field': return fieldTypeInfo(editorType(node)).short + (isRequired(node) ? '' : ', optional');
+            case 'field':
+                if (lib.isDisplayOnlyType(node.type)) return 'Text block';
+                return fieldTypeInfo(editorType(node)).short + (isRequired(node) ? '' : ', optional');
             default: return KIND_LABELS[doc.kindOf(path)];
         }
     }
@@ -1030,7 +1038,9 @@
             group: groupInspector,
             task: taskInspector,
             page: pageInspector,
-            field: fieldInspector,
+            field: function (path, node) {
+                return lib.isDisplayOnlyType(node.type) ? textBlockInspector(path, node) : fieldInspector(path, node);
+            },
             flow: flowInspector,
             derivedFlow: derivedFlowInspector
         };
@@ -1055,10 +1065,16 @@
             })));
     }
 
+    function inspectorCaption(path) {
+        var node = doc.get(path);
+        if (doc.kindOf(path) === 'field' && lib.isDisplayOnlyType(node.type)) return 'Text block';
+        return KIND_LABELS[doc.kindOf(path)];
+    }
+
     function header(path) {
         return [
             breadcrumbs(path),
-            h('span', { class: 'govuk-caption-m', text: KIND_LABELS[doc.kindOf(path)] }),
+            h('span', { class: 'govuk-caption-m', text: inspectorCaption(path) }),
             h('h2', { class: 'govuk-heading-l', id: 'tpl-inspector-title', tabindex: '-1', text: nodeTitle(path) }),
             path.length ? nodeActions(path) : null,
             path.length && confirmingDelete ? deleteConfirmation(path) : null,
@@ -1478,12 +1494,16 @@
 
     // Every answer a dashboard column or task list detail can show, grouped by task and by the list each question is in,
     // in the order applicants see them. A whole list isn't a choice: it would show as raw data.
-    function answerChoices() {
+    // Questions that can be picked as an answer. With a scope, the questions inside lists and repeated pages are
+    // limited to the one list (or repeated pages) the caller sits in: they are stored inside that list, so nothing
+    // outside it can read them. Without a scope every question is offered.
+    function answerChoices(scope) {
         var choices = [];
         function addQuestions(pages, group) {
             (pages || []).forEach(function (page) {
                 (page.fields || []).forEach(function (field) {
-                    if (field.fieldId) choices.push({ value: field.fieldId, label: ((field.label && field.label.value) || field.fieldId) + ' (' + field.fieldId + ')', group: group });
+                    if (!field.fieldId || lib.isDisplayOnlyType(field.type)) return;
+                    choices.push({ value: field.fieldId, label: ((field.label && field.label.value) || field.fieldId) + ' (' + field.fieldId + ')', group: group });
                 });
             });
         }
@@ -1492,13 +1512,21 @@
             var summary = task.summary || {};
             addQuestions(task.pages, taskName);
             (summary.flows || []).forEach(function (flow) {
+                if (scope && flow !== scope.flow) return;
                 addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)');
             });
             (summary.derivedFlows || []).forEach(function (flow) {
+                if (scope && flow !== scope.flow) return;
                 addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeated pages)');
             });
         });
         return choices;
+    }
+
+    // The list or repeated pages the node at this path sits in, or none for an ordinary task page.
+    function answerScope(path) {
+        var flowPath = doc.ancestorPath(path, 'flow') || doc.ancestorPath(path, 'derivedFlow');
+        return { flow: flowPath ? doc.get(flowPath) : null };
     }
 
     function listTitleFor(fieldId) {
@@ -2131,7 +2159,7 @@
                 hint: 'Leave blank for "Save and continue".',
                 onInput: function (value) { page.saveButtonLabel = value || null; edited(path); }
             }),
-            contents(path, 'Questions', 'This page has no questions yet.'),
+            pageContents(path, 'Questions', 'This page has no questions yet.', false),
             section('Add a question', [
                 selectInput({
                     id: 'tpl-new-field-type', label: 'Question type', value: 'text',
@@ -2151,7 +2179,130 @@
                     addAndSelect(path.concat(['fields']), field);
                 }, 'secondary', 'tpl-new-field-button')
             ]),
+            pageContents(path, 'Text blocks', 'This page has no text blocks yet.', true),
+            section('Add text block', [
+                textInput({
+                    id: 'tpl-new-text-block-label',
+                    label: 'Name',
+                    hint: 'Only used to find this block in Template Studio. Applicants never see it on the form page.'
+                }),
+                button('Add text block', function () {
+                    var label = document.getElementById('tpl-new-text-block-label').value.trim() || 'Text block';
+                    addAndSelect(path.concat(['fields']), doc.newTextBlock(label));
+                }, 'secondary', 'tpl-new-text-block-button')
+            ]),
             ruleList(path)
+        ];
+    }
+
+    function pageChildren(path, displayOnly) {
+        return childrenOf(path).filter(function (child) {
+            return displayOnly === lib.isDisplayOnlyType(doc.get(child).type);
+        });
+    }
+
+    function pageContents(path, title, emptyText, displayOnly) {
+        var children = pageChildren(path, displayOnly);
+        var body = children.length
+            ? summaryList(children.map(function (child) {
+                return {
+                    key: nodeTitle(child),
+                    value: nodeType(child),
+                    actions: [{ text: 'Change', hidden: nodeTitle(child), onClick: function () { select(child, true); } }]
+                };
+            }))
+            : h('p', { class: 'govuk-body', text: emptyText });
+        return section(title, body);
+    }
+
+    function placeholderInsertChoices(path) {
+        return [
+            { value: 'user.fullName', label: 'Full name', group: 'Signed in user' },
+            { value: 'user.email', label: 'Email', group: 'Signed in user' }
+        ].concat(answerChoices(answerScope(path)).map(function (choice) {
+            return { value: 'field.' + choice.value, label: choice.label, group: choice.group };
+        }));
+    }
+
+    function placeholderInsertKit(path, idPrefix, textareaId, insert) {
+        var selectId = idPrefix + '-placeholder';
+        return [
+            groupedSelect({
+                id: selectId,
+                label: 'Insert placeholder',
+                hint: 'Place the caret in the text above (or select text), choose a field or session value, then insert. Optional fallback: {placeholder ?? text to show instead}.',
+                value: '',
+                items: [{ value: '', label: 'Choose something to show' }].concat(placeholderInsertChoices(path)),
+                onChange: function () { }
+            }),
+            button('Insert', function () {
+                var key = document.getElementById(selectId).value;
+                if (!key) return;
+                var textarea = document.getElementById(textareaId);
+                lib.insertTextAtSelection(textarea, '{' + key + '}');
+                insert(textarea.value);
+            }, 'secondary', idPrefix + '-insert')
+        ];
+    }
+
+    function textBlockInspector(path, field) {
+        if (field.content == null) field.content = '';
+        if (field.previewLabel == null) field.previewLabel = '';
+        if (field.previewContent == null) field.previewContent = '';
+        var label = field.label || (field.label = { value: '', isVisible: false });
+
+        return [
+            header(path),
+            nameInput(path, {
+                id: 'tpl-text-block-name', label: 'Name', kind: 'field', idKey: 'fieldId',
+                hint: 'Only used to find this block in Template Studio. Applicants never see it on the form page.',
+                get: function (node) { return node.label.value; },
+                set: function (node, value) { node.label.value = value; }
+            }),
+            textArea({
+                id: 'tpl-text-block-content',
+                label: 'Text shown to applicants on the form page',
+                hint: 'Markdown is allowed. Use Insert placeholder below to add answers from other questions.',
+                rows: 6,
+                value: field.content,
+                onInput: function (value) { field.content = value; edited(path); },
+                after: h('div', { class: 'govuk-!-margin-top-3' }, placeholderInsertKit(
+                    path,
+                    'tpl-text-block-content',
+                    'tpl-text-block-content',
+                    function (value) { field.content = value; edited(path); }
+                ))
+            }),
+            checkbox({
+                id: 'tpl-text-block-preview',
+                label: 'Show on the preview page',
+                hint: 'Adds this block to the application preview page. It is off by default, so the text only appears on the form page.',
+                checked: field.showInPreview === true,
+                onChange: function (checked) { field.showInPreview = checked || null; edited(path); }
+            }),
+            textArea({
+                id: 'tpl-text-block-preview-label',
+                label: 'Heading on the preview page (optional)',
+                hint: 'Left blank, the name is used. Markdown placeholders are allowed.',
+                rows: 2,
+                value: field.previewLabel,
+                onInput: function (value) { field.previewLabel = value || null; edited(path); }
+            }),
+            textArea({
+                id: 'tpl-text-block-preview-content',
+                label: 'Text on the preview page (optional)',
+                hint: 'Left blank, the form page text is shown. Markdown placeholders are allowed.',
+                rows: 6,
+                value: field.previewContent,
+                onInput: function (value) { field.previewContent = value || null; edited(path); },
+                after: h('div', { class: 'govuk-!-margin-top-3' }, placeholderInsertKit(
+                    path,
+                    'tpl-text-block-preview-content',
+                    'tpl-text-block-preview-content',
+                    function (value) { field.previewContent = value || null; edited(path); }
+                ))
+            }),
+            idInput(path, 'fieldId', 'Block id', 'Answers are not stored for this block.')
         ];
     }
 
@@ -2646,7 +2797,9 @@
     function flowFieldIds(flow) {
         var ids = [];
         (flow.pages || []).forEach(function (page) {
-            (page.fields || []).forEach(function (field) { if (field.fieldId) ids.push(field.fieldId); });
+            (page.fields || []).forEach(function (field) {
+                if (field.fieldId && !lib.isDisplayOnlyType(field.type)) ids.push(field.fieldId);
+            });
         });
         return ids;
     }

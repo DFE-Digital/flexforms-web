@@ -20,6 +20,9 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// </summary>
     public bool IsFieldRequired(Field field, FormTemplate template)
     {
+        if (FormFieldTypes.IsDisplayOnly(field.Type))
+            return false;
+
         // Priority 1: Check if field has explicit validation rule with type="required"
         if (field.Validations != null)
         {

@@ -132,7 +132,8 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
     /// </summary>
     public static readonly IReadOnlySet<string> SupportedFieldTypes = new HashSet<string>(StringComparer.Ordinal)
     {
-        "text", "email", "text-area", "character-count", "radios", "checkboxes", "select", "date", "complexField"
+        "text", "email", "text-area", "character-count", "radios", "checkboxes", "select", "date", "complexField",
+        FormFieldTypes.DynamicTextDisplay
     };
 
     private static readonly HashSet<string> ChoiceFieldTypes = new(StringComparer.Ordinal) { "radios", "checkboxes", "select" };
