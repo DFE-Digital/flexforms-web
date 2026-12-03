@@ -4,7 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { openPage, settle } = require('./support/page');
+const { openPage, settle, waitFor } = require('./support/page');
 
 function radios(fieldId, options) {
     return `<div id="question-${fieldId}"><div class="govuk-form-group" id="Data_${fieldId}" data-field-id="${fieldId}"><fieldset class="govuk-fieldset">
@@ -119,13 +119,14 @@ test('typing is checked once the person stops for 300ms, not on every key', asyn
     const input = page.document.getElementById('Data_trustName');
     assert.equal(hidden(page, 'trustNumber'), true);
 
+    // Timed rather than checked at a set moment, so a slow machine can only make it pass more slowly.
+    const typed = Date.now();
     input.value = 'Oak';
     input.dispatchEvent(new page.window.Event('input', { bubbles: true }));
-    await new Promise((resolve) => page.window.setTimeout(resolve, 100));
-    assert.equal(hidden(page, 'trustNumber'), true, 'Checked before the person stopped typing');
+    assert.equal(hidden(page, 'trustNumber'), true, 'Checked on the key press');
+    await waitFor(page.window, () => !hidden(page, 'trustNumber'), 'the trust number to show');
 
-    await new Promise((resolve) => page.window.setTimeout(resolve, 300));
-    assert.equal(hidden(page, 'trustNumber'), false);
+    assert.ok(Date.now() - typed >= 290, `Checked ${Date.now() - typed}ms after typing, before the 300ms pause`);
 });
 
 test('a disabled rule is ignored, on load and when the answer changes', async () => {

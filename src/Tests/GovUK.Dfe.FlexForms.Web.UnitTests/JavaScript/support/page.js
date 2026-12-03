@@ -62,9 +62,9 @@ async function settle(window, rounds = 3) {
     for (let i = 0; i < rounds; i++) await new Promise((resolve) => window.setTimeout(resolve, 0));
 }
 
-/** Waits, up to a second, for <predicate> to hold. */
+/** Waits, up to five seconds, for <predicate> to hold; slow CI runners need the room. */
 async function waitFor(window, predicate, what) {
-    const until = Date.now() + 1000;
+    const until = Date.now() + 5000;
     while (!predicate()) {
         if (Date.now() > until) throw new Error(`Timed out waiting for ${what}`);
         await new Promise((resolve) => window.setTimeout(resolve, 10));

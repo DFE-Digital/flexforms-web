@@ -114,10 +114,12 @@ test.describe('dismissing a notification', () => {
         });
 
         page.window.renderOrUpdate({ id: 'a', type: 0, message: 'Saved', autoDismiss: true, autoDismissSeconds: 0.05 });
-        await settle(page.window);
-        const before = sent(page, 'GET', '/notifications/unread').length;
-        await waitFor(page.window, () => sent(page, 'POST', '/notifications/remove/a').length === 1, 'the removal to be sent');
-        await waitFor(page.window, () => sent(page, 'GET', '/notifications/unread').length > before, 'the count to be refreshed after it');
+        const isRemoval = (request) => request.init.method === 'POST' && request.url.endsWith('/notifications/remove/a');
+        const isCount = (request) => (request.init.method || 'GET') === 'GET' && request.url.endsWith('/notifications/unread');
+        await waitFor(page.window, () => page.requests.some(isRemoval), 'the removal to be sent');
+        // Showing the notification refreshes the count too, so look only at requests after the removal.
+        const removal = page.requests.findIndex(isRemoval);
+        await waitFor(page.window, () => page.requests.slice(removal + 1).some(isCount), 'the count to be refreshed after the removal');
         await new Promise((resolve) => page.window.setTimeout(resolve, 350));
 
         assert.ok(banner(page, 'a'));

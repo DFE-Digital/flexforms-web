@@ -150,7 +150,7 @@ class StudioPage {
         await settle(this.window);
     }
 
-    /** Waits, up to a second, for <predicate> to hold, as a browser test waits for a button to be enabled. */
+    /** Waits for <predicate> to hold, as a browser test waits for a button to be enabled. */
     async waitFor(predicate, what) {
         await waitFor(this.window, predicate, what);
     }
