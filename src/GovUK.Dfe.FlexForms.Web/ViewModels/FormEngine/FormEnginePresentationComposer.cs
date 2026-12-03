@@ -135,8 +135,18 @@ public sealed class FormEnginePresentationComposer(
 
                 foreach (var page in (derivedFlow.Pages ?? []).OrderBy(p => p.PageOrder))
                 {
+                    var placeholderData = MergePlaceholderData(context.FormData, declarationData);
                     foreach (var field in page.Fields.OrderBy(f => f.Order))
                     {
+                        if (TryBuildTextBlockPreviewRow(field, placeholderData) is { } textBlockRow)
+                        {
+                            rows.Add(textBlockRow);
+                            continue;
+                        }
+
+                        if (FormFieldTypes.IsDisplayOnly(field.Type))
+                            continue;
+
                         var fieldValue = declarationData.TryGetValue(field.FieldId, out var v)
                             ? v?.ToString() ?? string.Empty
                             : string.Empty;
@@ -199,6 +209,46 @@ public sealed class FormEnginePresentationComposer(
         return SummaryValueViewModel.FromHtml(ToHtmlBreaks(fieldValue));
     }
 
+    private SummaryRowViewModel? TryBuildTextBlockPreviewRow(
+        Field field,
+        IReadOnlyDictionary<string, object> placeholderData)
+    {
+        if (!FormFieldTypes.IsDisplayOnly(field.Type) || field.ShowInPreview != true)
+            return null;
+
+        var labelTemplate = string.IsNullOrWhiteSpace(field.PreviewLabel)
+            ? field.Label.Value
+            : field.PreviewLabel;
+        var contentTemplate = string.IsNullOrWhiteSpace(field.PreviewContent)
+            ? field.Content
+            : field.PreviewContent;
+        var user = httpContextAccessor.HttpContext?.User;
+        var key = dynamicTextDisplayRenderer.RenderPlainLabel(labelTemplate, placeholderData, user);
+        var html = dynamicTextDisplayRenderer.Render(contentTemplate, placeholderData, user);
+        if (string.IsNullOrWhiteSpace(html))
+            return null;
+
+        return new SummaryRowViewModel
+        {
+            Key = string.IsNullOrWhiteSpace(key) ? field.Label.Value : key,
+            Value = SummaryValueViewModel.FromHtml(html)
+        };
+    }
+
+    private static Dictionary<string, object> MergePlaceholderData(
+        IReadOnlyDictionary<string, object> applicationData,
+        IReadOnlyDictionary<string, object>? itemData)
+    {
+        var merged = new Dictionary<string, object>(applicationData);
+        if (itemData is null)
+            return merged;
+
+        foreach (var (key, value) in itemData)
+            merged[key] = value;
+
+        return merged;
+    }
+
     private List<SummaryRowViewModel> BuildCollectionPreviewRows(
         FormEnginePresentationContext context,
         TaskModel task)
@@ -244,6 +294,18 @@ public sealed class FormEnginePresentationComposer(
                             ? SummaryValueViewModel.NotAnswered
                             : BuildPreviewCollectionFieldValue(context, task, col.Field, value)
                     });
+                }
+
+                var placeholderData = MergePlaceholderData(context.FormData, expandedItem);
+                foreach (var page in (flow.Pages ?? []).OrderBy(p => p.PageOrder))
+                {
+                    foreach (var field in page.Fields.OrderBy(f => f.Order))
+                    {
+                        if (context.IsFieldHiddenForItem(field.FieldId, item))
+                            continue;
+                        if (TryBuildTextBlockPreviewRow(field, placeholderData) is { } textBlockRow)
+                            rows.Add(textBlockRow);
+                    }
                 }
             }
         }
@@ -303,31 +365,14 @@ public sealed class FormEnginePresentationComposer(
         {
             foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !context.IsFieldHidden(f.FieldId)))
             {
-                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                if (TryBuildTextBlockPreviewRow(field, context.FormData) is { } textBlockRow)
                 {
-                    if (field.ShowInPreview == true)
-                    {
-                        var labelTemplate = string.IsNullOrWhiteSpace(field.PreviewLabel)
-                            ? field.Label.Value
-                            : field.PreviewLabel;
-                        var contentTemplate = string.IsNullOrWhiteSpace(field.PreviewContent)
-                            ? field.Content
-                            : field.PreviewContent;
-                        var user = httpContextAccessor.HttpContext?.User;
-                        var key = dynamicTextDisplayRenderer.RenderPlainLabel(labelTemplate, context.FormData, user);
-                        var html = dynamicTextDisplayRenderer.Render(contentTemplate, context.FormData, user);
-                        if (!string.IsNullOrWhiteSpace(html))
-                        {
-                            rows.Add(new SummaryRowViewModel
-                            {
-                                Key = string.IsNullOrWhiteSpace(key) ? field.Label.Value : key,
-                                Value = SummaryValueViewModel.FromHtml(html)
-                            });
-                        }
-                    }
-
+                    rows.Add(textBlockRow);
                     continue;
                 }
+
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                    continue;
 
                 var fieldValue = fieldFormattingService.GetFieldValue(field.FieldId, context.FormData);
                 var hasValue = fieldFormattingService.HasFieldValue(field.FieldId, context.FormData);

@@ -1331,6 +1331,52 @@ public class FormEnginePresentationComposerTests
     }
 
     [Fact]
+    public void BuildPreview_derived_flow_shows_text_block_preview_content_when_enabled()
+    {
+        var block = Field("signature", FormFieldTypes.DynamicTextDisplay, "Signature");
+        block.ShowInPreview = true;
+        block.PreviewContent = "Email: ada@example.test";
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [block])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        var blockRow = Assert.Single(rows, row => row.Key == "Signature");
+        Assert.Contains("ada@example.test", blockRow.Value.Html);
+        Assert.NotEqual(SummaryDisplayKind.NotAnswered, blockRow.Value.Kind);
+    }
+
+    [Fact]
+    public void BuildPreview_derived_flow_omits_text_block_when_show_in_preview_is_off()
+    {
+        var block = Field("signature", FormFieldTypes.DynamicTextDisplay, "Signature");
+        block.ShowInPreview = false;
+        block.PreviewContent = "Should not appear";
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [block])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.DoesNotContain(rows, row => row.Key == "Signature");
+    }
+
+    [Fact]
     public void BuildPreview_derived_flow_treats_null_declaration_value_as_not_answered()
     {
         var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [Field("chair", "text", "Chair")])]);
