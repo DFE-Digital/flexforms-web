@@ -38,7 +38,7 @@ public class WebScriptTests(ITestOutputHelper output)
             return;
         }
 
-        Assert.True(install.ExitCode == 0, $"npm ci failed:{Environment.NewLine}{install.Output}");
+        Assert.True(install.ExitCode == 0, $"Couldn't get Node and the npm packages ready:{Environment.NewLine}{install.Output}");
 
         var run = await RunAsync("node", ["--test", testFile], directory, TestFileTimeout);
         Assert.NotNull(run);
@@ -55,10 +55,15 @@ public class WebScriptTests(ITestOutputHelper output)
         await InstallLock.WaitAsync();
         try
         {
+            // Node first: on Windows npm runs through cmd, which starts whether or not Node is installed.
+            var node = await RunAsync("node", ["--version"], directory, TestFileTimeout);
+            if (node is not { ExitCode: 0 })
+                return node;
+
             if (_installed || IsInstalled(directory))
             {
                 _installed = true;
-                return await RunAsync("node", ["--version"], directory, TestFileTimeout);
+                return node;
             }
 
             var result = await RunAsync(Npm, NpmArguments("ci", "--no-audit", "--no-fund", "--ignore-scripts"), directory, NpmTimeout);
