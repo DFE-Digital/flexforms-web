@@ -175,7 +175,9 @@
             <dl class="govuk-summary-list">
                 @foreach (var screen in visiblePages)
                 {
-                    var fields = (screen.Fields ?? []).OrderBy(field => field.Order).Where(field => visibility?.IsFieldHidden(field.FieldId) != true).ToList();
+                    var fields = (screen.Fields ?? []).OrderBy(field => field.Order)
+                        .Where(field => !GovUK.Dfe.FlexForms.Domain.Models.FormFieldTypes.IsDisplayOnly(field.Type))
+                        .Where(field => visibility?.IsFieldHidden(field.FieldId) != true).ToList();
                     foreach (var field in fields)
                     {
                         Model.Answers.TryGetValue(field.FieldId, out var value);

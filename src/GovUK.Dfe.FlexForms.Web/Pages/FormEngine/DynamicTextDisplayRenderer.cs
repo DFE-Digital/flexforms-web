@@ -18,8 +18,7 @@ public sealed partial class DynamicTextDisplayRenderer(IFieldFormattingService f
         if (string.IsNullOrWhiteSpace(markdown))
             return string.Empty;
 
-        var data = BuildInterpolationData(markdown, formData, user);
-        var text = new InterpolatedString(markdown).Render(data);
+        var text = Interpolate(markdown, formData, user);
         return MarkdownSafe.ToSafeGovUkHtml(text);
     }
 
@@ -28,13 +27,31 @@ public sealed partial class DynamicTextDisplayRenderer(IFieldFormattingService f
         if (string.IsNullOrWhiteSpace(markdown))
             return string.Empty;
 
-        var data = BuildInterpolationData(markdown, formData, user);
-        var text = new InterpolatedString(markdown).Render(data);
+        var text = Interpolate(markdown, formData, user);
 
         // Formatted answers are HTML-encoded; the label is encoded again when the row is rendered.
         return WebUtility.HtmlDecode(text).ReplaceLineEndings(" ").Trim();
     }
 
+    private string Interpolate(
+        string markdown,
+        IReadOnlyDictionary<string, object> formData,
+        ClaimsPrincipal? user)
+    {
+        var data = BuildInterpolationData(markdown, formData, user);
+
+        // InterpolatedString prints a placeholder it can't resolve as raw text. Blank the bare ones here, one
+        // occurrence at a time: the same key can appear bare and with a `?? fallback`, and the fallback must survive.
+        // (Putting an empty value in `data` would be per key, and an empty value stops a fallback being used.)
+        var resolved = PlaceholderRegex().Replace(markdown, match =>
+            data.ContainsKey(match.Groups["key"].Value) || match.Groups["fallback"].Success
+                ? match.Value
+                : string.Empty);
+
+        return new InterpolatedString(resolved).Render(data);
+    }
+
+    // Only the placeholders that have a value. Unresolved ones are left out; see Interpolate.
     private Dictionary<string, object> BuildInterpolationData(
         string markdown,
         IReadOnlyDictionary<string, object> formData,
@@ -63,11 +80,6 @@ public sealed partial class DynamicTextDisplayRenderer(IFieldFormattingService f
                     }
                 }
             }
-
-            // InterpolatedString prints an unresolved placeholder as raw text. Blank it, unless the author gave a
-            // `?? fallback`: a value here (even empty) would stop the fallback being used.
-            if (!match.Groups["fallback"].Success)
-                data[key] = string.Empty;
         }
 
         return data;

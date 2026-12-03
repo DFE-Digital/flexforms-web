@@ -78,6 +78,26 @@ public class DynamicTextDisplayRendererTests
     }
 
     [Fact]
+    public void Render_keeps_the_fallback_when_the_same_unanswered_key_is_also_used_bare()
+    {
+        var formatting = Substitute.For<IFieldFormattingService>();
+        var renderer = new DynamicTextDisplayRenderer(formatting);
+
+        var html = renderer.Render(
+            "Bare [{field.chair}] then {field.chair ?? not chosen yet}",
+            new Dictionary<string, object>(),
+            null);
+        var label = renderer.RenderPlainLabel(
+            "{field.chair ?? Unnamed} / [{field.chair}] / {user.fullName ?? Applicant} [{user.fullName}]",
+            new Dictionary<string, object>(),
+            null);
+
+        Assert.Contains("Bare []", html);
+        Assert.Contains("not chosen yet", html);
+        Assert.Equal("Unnamed / [] / Applicant []", label);
+    }
+
+    [Fact]
     public void Render_leaves_other_braces_alone()
     {
         var formatting = Substitute.For<IFieldFormattingService>();
