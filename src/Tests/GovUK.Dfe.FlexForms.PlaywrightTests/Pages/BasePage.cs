@@ -69,17 +69,4 @@ public abstract class BasePage(IPage page)
 
     public async Task ExpectLinkExists(string linkText) => await Assertions
         .Expect(Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = linkText }).First).ToBeVisibleAsync();
-
-    public async Task ExpectButton(string buttonText) => await Assertions
-        .Expect(Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = buttonText }))
-        .ToBeVisibleAsync();
-
-    public async Task ExpectNotificationBanner(string heading, string message)
-    {
-        var banner = Page.Locator(".app-notification-banner");
-
-        await Assertions.Expect(banner).ToBeVisibleAsync();
-        await Assertions.Expect(banner.Locator(".govuk-notification-banner__title")).ToHaveTextAsync(heading);
-        await Assertions.Expect(banner.Locator(".govuk-notification-banner__heading")).ToHaveTextAsync(message);
-    }
 }

@@ -44,28 +44,6 @@ public sealed class SummaryCards
         return this;
     }
 
-    public SummaryCards HasLink(string linkText, string href)
-    {
-        Enqueue(async () =>
-        {
-            var card = Card(_reference);
-            await Assertions.Expect(card.GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = linkText }).First)
-                .ToHaveAttributeAsync("href", href);
-        });
-        return this;
-    }
-
-    public SummaryCards HasButton(string buttonText)
-    {
-        Enqueue(async () =>
-        {
-            var card = Card(_reference);
-            await Assertions.Expect(card.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = buttonText }).First)
-                .ToBeVisibleAsync();
-        });
-        return this;
-    }
-
     public SummaryCards HasText(string expectedText)
     {
         Enqueue(async () =>

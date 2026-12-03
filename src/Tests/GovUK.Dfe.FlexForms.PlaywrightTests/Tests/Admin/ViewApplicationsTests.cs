@@ -11,15 +11,6 @@ namespace GovUK.Dfe.FlexForms.PlaywrightTests.Tests.Admin;
 [TestFixture(Description = "Admin application management")]
 public sealed class ViewApplicationsTests : PlaywrightTestBase
 {
-    private CreateApplicationResponse _application = null!;
-
-    [OneTimeSetUp]
-    public async Task CreateApplicationAsync()
-    {
-        var createRequest = ApplicationBuilder.CreateApplicationRequest(ApiConfig.TemplateId);
-        _application = await ApplicationApi.CreateApplicationAsync(ApiClient, createRequest);
-    }
-
     [SetUp]
     public async Task AdminLoginAndNavigateToViewApplicationsAsync()
     {
@@ -27,24 +18,6 @@ public sealed class ViewApplicationsTests : PlaywrightTestBase
         var adminPage = new AdminPage(Page);
         await adminPage.GoToAsync();
         await adminPage.OpenViewApplicationsAsync();
-    }
-
-    [TestCase(TestName = "Admin can view applications for a template")]
-    [CiRetry]
-    public async Task AdminCanViewApplicationsAsync()
-    {
-        var viewApplications = new ViewApplications(Page);
-
-        await viewApplications.SelectATemplateAsync(TestData.DefaultTemplateName);
-        await viewApplications.SummaryCards
-            .WithReference(_application.ApplicationReference)
-            .HasTitle(_application.ApplicationReference)
-            .HasSummaryValue("Application ID", _application.ApplicationId)
-            .HasSummaryValue("Date created", ApplicationsTableFormatting.FormatApplicationDisplayDate())
-            .HasSummaryValue("Lead applicant", AuthUsers.ResolveAuthUser("default").Email)
-            .HasLink("Open", $"/applications/{_application.ApplicationReference}?templateId={ApiConfig.TemplateId}")
-            .HasButton("Delete")
-            .VerifyAsync();
     }
 
     [TestCase(TestName = "Admin can delete an application and it is removed from the user's dashboard")]

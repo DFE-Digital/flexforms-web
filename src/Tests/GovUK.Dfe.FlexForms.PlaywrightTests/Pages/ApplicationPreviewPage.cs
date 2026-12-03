@@ -10,18 +10,6 @@ public sealed class ApplicationPreviewPage(IPage page) : BasePage(page)
 
     public async Task SubmitAsync() => await SubmitApplicationButton().ClickAsync();
 
-    public async Task SubmitButtonNotVisibleAsync()
-    {
-        await Assertions.Expect(Preview()).ToBeVisibleAsync();
-        await Assertions.Expect(SubmitApplicationButton()).ToHaveCountAsync(0);
-    }
-
-    public async Task ExpectNonLeadApplicantCannotSubmitAsync(string singular)
-    {
-        await SubmitButtonNotVisibleAsync();
-        await Assertions.Expect(LeadApplicantSubmitMessage(singular)).ToBeVisibleAsync();
-    }
-
     /// <summary>
     /// The lead applicant gets an enabled submit button. It is only disabled while an uploaded file blocks
     /// submission; whether every task is complete is checked when it is pressed.

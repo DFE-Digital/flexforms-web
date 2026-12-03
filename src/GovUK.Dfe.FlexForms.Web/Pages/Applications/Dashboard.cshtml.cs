@@ -15,14 +15,12 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using SystemTask = System.Threading.Tasks.Task;
 using StackExchange.Redis;
 
 namespace GovUK.Dfe.FlexForms.Web.Pages.Applications
 {
-    [ExcludeFromCodeCoverage]
     [Authorize]
     public class DashboardModel(
         ILogger<DashboardModel> logger,

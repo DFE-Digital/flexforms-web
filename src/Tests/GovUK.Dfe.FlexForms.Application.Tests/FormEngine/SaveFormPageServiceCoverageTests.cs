@@ -652,6 +652,37 @@ public class SaveFormPageServiceCoverageTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ShouldFinishTheCollectionItem_WhenEveryRemainingFlowPageIsHiddenOrSkipped()
+    {
+        var fp1 = CreatePage("fp1", returnToSummaryPage: false, fields:
+        [
+            new Field { FieldId = "name", Type = "text", Label = new Label { Value = "Name" }, Order = 1 }
+        ]);
+        var fp2 = CreatePage("fp2", returnToSummaryPage: false);
+        var fp3 = CreatePage("fp3", returnToSummaryPage: false);
+        var task = CreateCollectionFlowTask("f1", "members", fp1, fp2, fp3);
+        Register(task, fp1);
+        _conditionalLogic.ApplyConditionalLogicAsync(default!, default!, default)
+            .ReturnsForAnyArgs(new FormConditionalState { PageVisibility = { ["fp2"] = false }, SkippedPages = { "fp3" } });
+        _flowProgress.Load("f1", "i1").Returns(new Dictionary<string, object> { ["name"] = "Ada" });
+
+        Dictionary<string, object>? accumulated = null;
+        _responses.When(x => x.AccumulateFormData(Arg.Any<Dictionary<string, object>>()))
+            .Do(call => accumulated = call.Arg<Dictionary<string, object>>());
+
+        var result = await _service.ExecuteAsync(
+            EditablePageState("flow/f1/i1/fp1", task.TaskId),
+            Posted("Data[name]", "Ada"),
+            null);
+
+        Assert.Equal(FormEngineOutcomeKind.Redirect, result.Kind);
+        Assert.Equal($"/applications/REF-1/{task.TaskId}/summary", result.RedirectUrl);
+        Assert.NotNull(accumulated);
+        Assert.Contains("i1", accumulated!["members"].ToString()!);
+        Assert.Contains("Ada", accumulated["members"].ToString()!);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShouldCreateNewCollectionItem_WhenInstanceIsNotInSession()
     {
         var fp1 = CreatePage("fp1", returnToSummaryPage: false, fields:
