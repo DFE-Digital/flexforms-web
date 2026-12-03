@@ -2289,8 +2289,7 @@
                     function (value) { field.previewContent = value || null; edited(path); }
                 ))
             }),
-            idInput(path, 'fieldId', 'Block id', 'Used by rules. Answers are not stored for this block.'),
-            ruleList(path)
+            idInput(path, 'fieldId', 'Block id', 'Answers are not stored for this block.')
         ];
     }
 
