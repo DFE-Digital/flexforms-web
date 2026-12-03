@@ -12,6 +12,8 @@ Under `Domain/Models/`: `FormTemplate`, `Task`, `Page`, `Field`, conditional-log
 
 `ComplexField.Label` (**Verified**) is an optional sentence name for one search question, stored as `complexField.label`. Blank keeps the tenant `FormEngine:ComplexFields` Label. Summary item labels use it as written. `ComplexField.ConfirmationTitle` (**Verified**) is an optional confirmation heading, stored as `confirmationTitle`. `{name}` is replaced with that sentence name. Blank keeps "Is this the right {name}?".
 
+`Option.Tooltip` (**Verified**) is an optional per-option hint, stored as `options[].tooltip` (Markdown, same handling as the question `tooltip`). It is rendered only for `radios` (`Views/Shared/Fields/_RadiosField.cshtml`, `govuk-radios-item-hint`, via `MarkdownSafe.RenderHintWithClass`); checkboxes, dropdowns and search ignore it. Template Studio edits it only for radios. flexforms-prism reads only `options[].value` and `label` (`TemplateCatalogueBuilder`, `FieldCatalogWriter`), so it needs no change for this property.
+
 `Domain/FormEngine/`: `FormRouteParser`, `FormStepPolicy`, `CheckboxValueNormalizer`.
 
 Session keys: `Domain/Caching/FormSessionKeys.cs` — includes `CurrentAccumulatedApplicationId`. Accumulated answers historically used a **single session key** for the browser session, not per application.
