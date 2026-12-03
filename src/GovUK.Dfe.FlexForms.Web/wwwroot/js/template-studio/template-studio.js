@@ -2520,7 +2520,7 @@
         ];
 
         if (isEditing('option') && options[editing.index]) {
-            parts.push(optionForm(path, options[editing.index], editing.index));
+            parts.push(optionForm(path, field, options[editing.index], editing.index));
         } else {
             parts.push(button('Add an option', function () {
                 var number = options.length + 1;
@@ -2534,7 +2534,7 @@
         return section('Options', parts);
     }
 
-    function optionForm(path, option, index) {
+    function optionForm(path, field, option, index) {
         return h('fieldset', { class: 'govuk-fieldset' }, [
             h('legend', { class: 'govuk-fieldset__legend govuk-fieldset__legend--m', text: 'Option ' + (index + 1) }),
             textInput({
@@ -2554,6 +2554,15 @@
                 hint: autoIds.has(option) ? null : 'Saved answers and rules use this value. Only change it if nothing uses it yet.',
                 onInput: function (value) { option.value = value; autoIds.delete(option); edited(path); }
             }),
+            // Per-option hints are only rendered for radios (see _RadiosField.cshtml).
+            field.type === 'radios' ? textArea({
+                id: 'tpl-option-hint', label: 'Hint (optional)', value: option.tooltip, rows: 2,
+                hint: 'Help text shown under this option. You can use Markdown.',
+                onInput: function (value) {
+                    if (value) option.tooltip = value; else delete option.tooltip;
+                    edited(path);
+                }
+            }) : null,
             button('Done', function () { stopEditing('tpl-add-option'); }, 'secondary', 'tpl-option-done')
         ]);
     }
