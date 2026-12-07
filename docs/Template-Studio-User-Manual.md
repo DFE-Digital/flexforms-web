@@ -473,7 +473,29 @@ A length limit or format check can apply only when another answer matches.
 
 The summary shows "Only when … is …" under the check.
 
-### 8.11 More checks and rules
+### 8.11 Compare checks
+
+A compare check makes a text answer different from, or the same as, the answer to another question. The other question can be on any page, task or repeatable list. For example, it can stop the same person signing both the joining and leaving declarations.
+
+Compare checks are available on text, email, text area and character count questions.
+
+1. Select the question, then under **Compare checks** select **Add compare check**.
+2. Under **This answer**, choose **must be different from** or **must match**.
+3. Pick **The other question**. The list is grouped by task and page, and only shows questions that can be compared.
+4. Change the **Error message if the check fails** if you need to.
+5. Optionally tick **Only check this when another answer matches** (see 8.10).
+6. Leave **Also add this check to the other question** ticked (it is ticked by default) so the error appears whichever question is answered second. Template Studio adds a matching check on the other question and keeps it in step when you change this one. Untick it to check from this question only.
+7. Select **Done**. A check with no other question chosen is discarded.
+
+Notes:
+
+- Answers are compared ignoring capital letters and extra spaces.
+- The check is skipped until both questions have an answer. Add a required check if answers are compulsory.
+- Two questions in the same repeatable list can't be compared with each other.
+- If you rename the other question's answer id, the compare check follows it.
+- Preview doesn't run compare checks because no answers have been saved yet.
+
+### 8.12 More checks and rules
 
 - If a question has checks Template Studio can't show (for example a "required" check with a condition), a note tells you how many are set in the JSON tab.
 - **Rules** lists the rules that use the question. **Add a rule that shows this question** starts a rule with this question already chosen.

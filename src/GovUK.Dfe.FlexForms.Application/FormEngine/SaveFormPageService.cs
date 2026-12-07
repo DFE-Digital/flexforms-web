@@ -75,7 +75,7 @@ public sealed class SaveFormPageService(
         {
             FormValidationResult validation;
             using (RequestTimings.Measure("validate page"))
-                validation = formValidationOrchestrator.ValidatePage(state.CurrentPage, state.Data, state.Template);
+                validation = formValidationOrchestrator.ValidatePage(state.CurrentPage, state.Data, state.Template, BuildNavigationData(state));
             if (!validation.IsValid)
                 return await InvalidPageOutcomeAsync(state, validation);
         }
@@ -501,7 +501,7 @@ public sealed class SaveFormPageService(
         var currentDerivedPage = FormStepPolicy.ResolvePage(derivedConfig.Pages, derivedRoute.PageId);
         if (currentDerivedPage != null)
         {
-            var validation = formValidationOrchestrator.ValidatePage(currentDerivedPage, state.Data, state.Template);
+            var validation = formValidationOrchestrator.ValidatePage(currentDerivedPage, state.Data, state.Template, BuildNavigationData(state));
             if (!validation.IsValid)
             {
                 var selfUrl = $"/applications/{state.ReferenceNumber}/{state.TaskId}/{state.CurrentPageId}";

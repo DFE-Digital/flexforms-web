@@ -475,6 +475,149 @@ public class TemplateValidationServiceTests
         Assert.True(isValid, string.Join("; ", errors));
     }
 
+    private static ValidationRule RawCompareRule(object rule) =>
+        new() { Type = "compareToField", Rule = rule, Message = "Must be different" };
+
+    private static ValidationRule CompareRule(string fieldId, string operatorName = "notEquals") =>
+        RawCompareRule(new Dictionary<string, string> { ["fieldId"] = fieldId, ["operator"] = operatorName });
+
+    private static FormTemplate CreateTemplateWithDeclarationLists(ValidationRule joiningRule, ValidationRule leavingRule)
+    {
+        var template = CreateMinimalValidTemplate();
+        var joining = CreateField("chairName-joining");
+        joining.Validations = [joiningRule];
+        var leaving = CreateField("chairName-leaving");
+        leaving.Validations = [leavingRule];
+        template.TaskGroups[0].Tasks[0].Pages = null;
+        template.TaskGroups[0].Tasks[0].Summary = new TaskSummaryConfiguration
+        {
+            Mode = "derivedCollectionFlow",
+            DerivedFlows =
+            [
+                new DerivedCollectionFlowConfiguration { FlowId = "joining", FieldId = "trustDeclarations", Pages = [CreatePage("declaration-joining", joining)] },
+                new DerivedCollectionFlowConfiguration { FlowId = "leaving", FieldId = "trustDeclarations-leaving", Pages = [CreatePage("declaration-leaving", leaving)] }
+            ]
+        };
+        return template;
+    }
+
+    [Theory]
+    [InlineData("notEquals")]
+    [InlineData("equals")]
+    public void ValidateTemplateJson_ShouldAllow_compareToField_between_two_derived_lists(string operatorName)
+    {
+        var template = CreateTemplateWithDeclarationLists(
+            CompareRule("chairName-leaving", operatorName),
+            CompareRule("chairName-joining", operatorName));
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.True(isValid, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldAllow_compareToField_from_a_list_to_a_task_page()
+    {
+        var template = CreateMinimalValidTemplate();
+        var leadName = CreateField("leadName");
+        var memberName = CreateField("memberName");
+        memberName.Validations = [CompareRule("leadName")];
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("lead", leadName)];
+        template.TaskGroups[0].Tasks[0].Summary = new TaskSummaryConfiguration
+        {
+            Mode = "multiCollectionFlow",
+            Flows = [new MultiCollectionFlowConfiguration { FlowId = "members", FieldId = "members", Pages = [CreatePage("member", memberName)] }]
+        };
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.True(isValid, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenCompareToFieldConfigurationIsInvalid()
+    {
+        var template = CreateTemplateWithDeclarationLists(RawCompareRule("not an object"), CompareRule("chairName-joining", "contains"));
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Equal(2, errors.Count(e => e.Contains("compareToField rule needs a 'rule' object", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenCompareToFieldTargetIsMissing()
+    {
+        var template = CreateTemplateWithDeclarationLists(CompareRule("nobody"), CompareRule("chairName-joining"));
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("Field 'chairName-joining'", StringComparison.Ordinal) && e.Contains("'nobody' is not a field in this template", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenCompareToFieldComparesWithItself()
+    {
+        var template = CreateTemplateWithDeclarationLists(CompareRule("chairName-joining"), CompareRule("chairName-joining"));
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("Field 'chairName-joining'", StringComparison.Ordinal) && e.Contains("can't compare a question with itself", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenCompareToFieldTargetIsUsedMoreThanOnce()
+    {
+        var template = CreateTemplateWithDeclarationLists(CompareRule("shared"), CompareRule("chairName-joining"));
+        var flows = template.TaskGroups[0].Tasks[0].Summary!.DerivedFlows!;
+        flows[0].Pages.Add(CreatePage("extra-1", CreateField("shared")));
+        flows[1].Pages.Add(CreatePage("extra-2", CreateField("shared")));
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("'shared' is used more than once in this template, so it can't be compared with", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenCompareToFieldTargetIsNotATextQuestion()
+    {
+        var template = CreateMinimalValidTemplate();
+        var choice = CreateField("choice");
+        choice.Type = "radios";
+        choice.Options = [new Option { Value = "a", Label = "A" }];
+        var name = CreateField("name");
+        name.Validations = [CompareRule("choice")];
+        template.TaskGroups[0].Tasks[0].Pages = [CreatePage("p1", choice, name)];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("'choice' must be a text, email, text-area or character-count question", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateTemplateJson_ShouldFail_WhenCompareToFieldTargetIsInTheSameList()
+    {
+        var template = CreateMinimalValidTemplate();
+        var first = CreateField("first");
+        var second = CreateField("second");
+        second.Validations = [CompareRule("first")];
+        template.TaskGroups[0].Tasks[0].Pages = null;
+        template.TaskGroups[0].Tasks[0].Summary = new TaskSummaryConfiguration
+        {
+            Mode = "multiCollectionFlow",
+            Flows = [new MultiCollectionFlowConfiguration { FlowId = "people", FieldId = "people", Pages = [CreatePage("p1", first), CreatePage("p2", second)] }]
+        };
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("'first' is in the same list as this question", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("number", "type 'number' isn't supported")]
     [InlineData("autocomplete", "type 'autocomplete' can't be shown to users")]

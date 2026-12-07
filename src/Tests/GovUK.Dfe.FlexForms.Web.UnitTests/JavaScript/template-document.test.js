@@ -113,6 +113,46 @@ test('renames rule references when an id changes', () => {
     assert.equal(doc.rulesReferencing('isThereATrust').length, 2);
 });
 
+function withCompareCheck() {
+    const root = template();
+    const trustName = root.taskGroups[0].tasks[0].pages[1].fields[0];
+    const academyName = root.taskGroups[0].tasks[1].summary.flows[0].pages[0].fields[0];
+    trustName.validations = [{ type: 'compareToField', rule: { fieldId: 'academyName', operator: 'notEquals' }, message: 'Different please' }];
+    academyName.validations = [{ type: 'compareToField', rule: { fieldId: 'trustName', operator: 'equals' }, message: 'Match please' }];
+    return load(root);
+}
+
+test('findField returns the path of a question, including questions in lists, and null otherwise', () => {
+    const doc = load();
+    assert.deepEqual(doc.findField('trustName'), TRUST_PAGES.concat([1, 'fields', 0]));
+    assert.deepEqual(doc.findField('academyName'), ['taskGroups', 0, 'tasks', 1, 'summary', 'flows', 0, 'pages', 0, 'fields', 0]);
+    assert.equal(doc.findField('academies-flow'), null);
+    assert.equal(doc.findField('missing'), null);
+    assert.equal(doc.findField(''), null);
+});
+
+test('compareChecksReferencing lists the questions that compare with a question', () => {
+    const doc = withCompareCheck();
+    assert.deepEqual(doc.compareChecksReferencing('academyName').map(hit => hit.field.fieldId), ['trustName']);
+    assert.deepEqual(doc.compareChecksReferencing('trustName').map(hit => hit.field.fieldId), ['academyName']);
+    assert.equal(doc.compareChecksReferencing('hasTrust').length, 0);
+});
+
+test('renameReferences updates compare checks and counts them', () => {
+    const doc = withCompareCheck();
+    assert.equal(doc.renameReferences('academyName', 'schoolName'), 1);
+    const trustName = doc.get(doc.findField('trustName'));
+    assert.equal(trustName.validations[0].rule.fieldId, 'schoolName');
+    assert.equal(trustName.validations[0].rule.operator, 'notEquals');
+    assert.equal(doc.compareChecksReferencing('academyName').length, 0);
+});
+
+test('renameReferences ignores compare checks that do not point at the renamed question', () => {
+    const doc = withCompareCheck();
+    assert.equal(doc.renameReferences('hasTrust', 'isThereATrust'), 0);
+    assert.equal(doc.get(doc.findField('trustName')).validations[0].rule.fieldId, 'academyName');
+});
+
 test('rejects renaming onto a retired answer id and restores the field id', () => {
     const doc = load();
     const path = TRUST_PAGES.concat([1, 'fields', 0]);

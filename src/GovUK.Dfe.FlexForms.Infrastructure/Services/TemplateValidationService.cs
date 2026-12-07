@@ -189,6 +189,8 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
 
         AddDuplicateErrors(topLevelFieldIds, "fieldId", "task pages and collections", errors);
 
+        ValidateCompareRules(tasks, errors);
+
         foreach (var rule in template.ConditionalLogic ?? [])
         {
             var ruleContext = $"Conditional logic rule '{(string.IsNullOrWhiteSpace(rule.Id) ? rule.Name : rule.Id)}'";
@@ -210,6 +212,61 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
 
                 if (known is not null && !string.IsNullOrWhiteSpace(element.ElementId) && !known.Contains(element.ElementId))
                     errors.Add($"{ruleContext}: {element.ElementType} '{element.ElementId}' is not in this template");
+            }
+        }
+    }
+
+    private static readonly HashSet<string> CompareFieldTypes = new(StringComparer.Ordinal) { "text", "email", "text-area", "character-count" };
+
+    /// <summary>
+    /// Checks 'compareToField' rules point at one other text question. Questions in the same list or repeated pages
+    /// aren't supported, because the answers of other items can't be read reliably while one item is being saved.
+    /// </summary>
+    private static void ValidateCompareRules(List<Domain.Models.Task> tasks, List<string> errors)
+    {
+        var fields = new List<(Field Field, string? Owner)>();
+
+        void Collect(IEnumerable<Page>? pages, string? owner)
+        {
+            foreach (var field in (pages ?? []).SelectMany(page => page.Fields ?? []))
+                fields.Add((field, owner));
+        }
+
+        foreach (var task in tasks)
+        {
+            Collect(task.Pages, null);
+
+            foreach (var flow in task.Summary?.Flows ?? [])
+                Collect(flow.Pages, $"collection:{flow.FlowId}");
+
+            foreach (var flow in task.Summary?.DerivedFlows ?? [])
+                Collect(flow.Pages, $"derived:{flow.FlowId}");
+        }
+
+        foreach (var (field, owner) in fields)
+        {
+            foreach (var rule in (field.Validations ?? []).Where(rule => rule.Type == "compareToField"))
+            {
+                var ruleContext = $"Field '{field.FieldId}': compareToField rule";
+
+                if (!FormValidationOrchestrator.TryReadCompareRule(rule, out var targetId, out _))
+                {
+                    errors.Add($"{ruleContext} needs a 'rule' object with the 'fieldId' of the other question and an optional 'operator' of 'equals' or 'notEquals'");
+                    continue;
+                }
+
+                var targets = fields.Where(item => item.Field.FieldId == targetId).ToList();
+
+                if (targetId == field.FieldId)
+                    errors.Add($"{ruleContext} can't compare a question with itself");
+                else if (targets.Count == 0)
+                    errors.Add($"{ruleContext}: '{targetId}' is not a field in this template");
+                else if (targets.Count > 1)
+                    errors.Add($"{ruleContext}: '{targetId}' is used more than once in this template, so it can't be compared with. Give each question its own id");
+                else if (!CompareFieldTypes.Contains(targets[0].Field.Type ?? string.Empty))
+                    errors.Add($"{ruleContext}: '{targetId}' must be a text, email, text-area or character-count question");
+                else if (owner != null && owner == targets[0].Owner)
+                    errors.Add($"{ruleContext}: '{targetId}' is in the same list as this question. Compare with a question on a task page or in a different list");
             }
         }
     }

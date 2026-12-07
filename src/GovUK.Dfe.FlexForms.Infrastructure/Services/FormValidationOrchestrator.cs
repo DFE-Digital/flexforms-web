@@ -35,10 +35,10 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
             _complexFieldConfigurationService = complexFieldConfigurationService;
         }
 
-        public FormValidationResult ValidatePage(Page page, Dictionary<string, object> data, FormTemplate? template = null)
+        public FormValidationResult ValidatePage(Page page, Dictionary<string, object> data, FormTemplate? template = null, Dictionary<string, object>? savedData = null)
         {
             var errors = new List<FormValidationError>();
-            CollectPageErrors(page, data, errors, template);
+            CollectPageErrors(page, data, errors, template, savedData);
             return new FormValidationResult(errors);
         }
 
@@ -81,7 +81,7 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
             return new FormValidationResult(errors);
         }
 
-        private void CollectPageErrors(Page page, Dictionary<string, object> data, List<FormValidationError> errors, FormTemplate? template = null)
+        private void CollectPageErrors(Page page, Dictionary<string, object> data, List<FormValidationError> errors, FormTemplate? template = null, Dictionary<string, object>? savedData = null)
         {
             if (page?.Fields == null)
                 return;
@@ -95,9 +95,9 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
                 data.TryGetValue(key, out var rawValue);
 
                 if (field.Type == "checkboxes")
-                    ValidateFieldCore(field, rawValue ?? string.Empty, data, errors, key, template);
+                    ValidateFieldCore(field, rawValue ?? string.Empty, data, errors, key, template, savedData);
                 else
-                    ValidateFieldCore(field, rawValue?.ToString() ?? string.Empty, data, errors, key, template);
+                    ValidateFieldCore(field, rawValue?.ToString() ?? string.Empty, data, errors, key, template, savedData);
             }
         }
 
@@ -110,7 +110,7 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
                 CollectPageErrors(page, data, errors, template);
         }
 
-        private bool ValidateFieldCore(Field field, object value, Dictionary<string, object>? formData, List<FormValidationError> errors, string fieldKey, FormTemplate? template)
+        private bool ValidateFieldCore(Field field, object value, Dictionary<string, object>? formData, List<FormValidationError> errors, string fieldKey, FormTemplate? template, Dictionary<string, object>? savedData = null)
         {
             var normalizedCheckboxValues = field.Type == "checkboxes"
                 ? CheckboxValueNormalizer.Normalize(value)
@@ -293,6 +293,13 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
                             break;
                         case "maxWords":
                             if (!ValidateWordCount(stringValue, rule))
+                            {
+                                errors.Add(new FormValidationError(fieldKey, rule.Message));
+                                isValid = false;
+                            }
+                            break;
+                        case "compareToField":
+                            if (FailsCompareToField(rule, stringValue, savedData ?? formData, template))
                             {
                                 errors.Add(new FormValidationError(fieldKey, rule.Message));
                                 isValid = false;
@@ -487,6 +494,204 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
 
             return isValid;
         }
+
+        #region Compare To Field Validation
+
+        private enum FieldHomeKind { TaskPage, Collection, Derived }
+
+        /// <summary>
+        /// Where a question's answers are stored: at the top level for task pages, inside a JSON array under the
+        /// flow's field id for collections, or in one "{flowFieldId}_data_{itemId}" JSON object per item for derived lists.
+        /// </summary>
+        private sealed record FieldHome(FieldHomeKind Kind, string FlowFieldId);
+
+        /// <summary>
+        /// Compares the value with the saved answer(s) to another question. Rule shape:
+        /// { "fieldId": "&lt;other question id&gt;", "operator": "notEquals" | "equals" } (operator defaults to notEquals).
+        /// Returns true when the comparison fails. Nothing is compared when the value is empty, there is no template or
+        /// saved data, the other question can't be found (or is ambiguous), or it has no saved answer yet.
+        /// </summary>
+        private bool FailsCompareToField(ValidationRule rule, string value, Dictionary<string, object>? data, FormTemplate? template)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            if (data == null || template == null)
+            {
+                _logger.LogWarning("compareToField rule skipped: no template or saved data was supplied");
+                return false;
+            }
+
+            if (!TryReadCompareRule(rule, out var targetFieldId, out var mustMatch))
+            {
+                _logger.LogWarning("Invalid compareToField rule configuration");
+                return false;
+            }
+
+            var homes = FindFieldHomes(template, targetFieldId);
+            if (homes.Count != 1)
+            {
+                _logger.LogWarning(
+                    "compareToField rule skipped: question '{TargetFieldId}' {Problem}",
+                    targetFieldId,
+                    homes.Count == 0 ? "is not in the template" : "is used more than once in the template");
+                return false;
+            }
+
+            var savedValues = ReadSavedValues(homes[0], targetFieldId, data);
+            if (savedValues.Count == 0)
+                return false;
+
+            var normalizedValue = NormalizeForComparison(value);
+            var matchesAny = savedValues.Any(saved => NormalizeForComparison(saved) == normalizedValue);
+            return mustMatch ? !matchesAny : matchesAny;
+        }
+
+        internal static bool TryReadCompareRule(ValidationRule rule, out string targetFieldId, out bool mustMatch)
+        {
+            targetFieldId = string.Empty;
+            mustMatch = false;
+
+            try
+            {
+                var config = JsonSerializer.SerializeToElement(rule.Rule);
+                if (config.ValueKind != JsonValueKind.Object
+                    || !config.TryGetProperty("fieldId", out var fieldIdElement)
+                    || fieldIdElement.ValueKind != JsonValueKind.String
+                    || string.IsNullOrWhiteSpace(fieldIdElement.GetString()))
+                {
+                    return false;
+                }
+
+                targetFieldId = fieldIdElement.GetString()!;
+
+                var comparison = config.TryGetProperty("operator", out var operatorElement) && operatorElement.ValueKind == JsonValueKind.String
+                    ? operatorElement.GetString()
+                    : "notEquals";
+
+                if (string.Equals(comparison, "equals", StringComparison.OrdinalIgnoreCase))
+                    mustMatch = true;
+                else if (!string.Equals(comparison, "notEquals", StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                return true;
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        private static List<FieldHome> FindFieldHomes(FormTemplate template, string fieldId)
+        {
+            var homes = new List<FieldHome>();
+
+            static bool Contains(IEnumerable<Page>? pages, string id) =>
+                pages?.Any(page => page.Fields?.Any(field => string.Equals(field.FieldId, id, StringComparison.Ordinal)) == true) == true;
+
+            foreach (var task in template.TaskGroups?.SelectMany(group => group.Tasks ?? []) ?? [])
+            {
+                foreach (var page in task.Pages ?? [])
+                {
+                    homes.AddRange(page.Fields?
+                        .Where(field => string.Equals(field.FieldId, fieldId, StringComparison.Ordinal))
+                        .Select(_ => new FieldHome(FieldHomeKind.TaskPage, string.Empty)) ?? []);
+                }
+
+                foreach (var flow in task.Summary?.Flows ?? [])
+                {
+                    if (Contains(flow.Pages, fieldId))
+                        homes.Add(new FieldHome(FieldHomeKind.Collection, flow.FieldId));
+                }
+
+                foreach (var flow in task.Summary?.DerivedFlows ?? [])
+                {
+                    if (Contains(flow.Pages, fieldId))
+                        homes.Add(new FieldHome(FieldHomeKind.Derived, flow.FieldId));
+                }
+            }
+
+            return homes;
+        }
+
+        private List<string> ReadSavedValues(FieldHome home, string fieldId, Dictionary<string, object> data)
+        {
+            var values = new List<string>();
+
+            void AddIfText(string? text)
+            {
+                if (!string.IsNullOrWhiteSpace(text))
+                    values.Add(text);
+            }
+
+            void ReadFromObject(JsonElement element)
+            {
+                if (element.ValueKind == JsonValueKind.Object
+                    && element.TryGetProperty(fieldId, out var property)
+                    && property.ValueKind == JsonValueKind.String)
+                {
+                    AddIfText(property.GetString());
+                }
+            }
+
+            switch (home.Kind)
+            {
+                case FieldHomeKind.TaskPage:
+                    if (data.TryGetValue(fieldId, out var pageValue))
+                        AddIfText(pageValue?.ToString());
+                    break;
+
+                case FieldHomeKind.Collection:
+                    if (data.TryGetValue(home.FlowFieldId, out var collectionValue))
+                    {
+                        foreach (var element in ParseJson(collectionValue?.ToString(), home.FlowFieldId))
+                        {
+                            if (element.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (var item in element.EnumerateArray())
+                                    ReadFromObject(item);
+                            }
+                        }
+                    }
+                    break;
+
+                case FieldHomeKind.Derived:
+                    var prefix = $"{home.FlowFieldId}_data_";
+                    foreach (var kvp in data.Where(kvp => kvp.Key.StartsWith(prefix, StringComparison.Ordinal)))
+                    {
+                        foreach (var element in ParseJson(kvp.Value?.ToString(), kvp.Key))
+                            ReadFromObject(element);
+                    }
+                    break;
+            }
+
+            return values;
+        }
+
+        private List<JsonElement> ParseJson(string? json, string key)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return [];
+
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                return [document.RootElement.Clone()];
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "Failed to parse saved data for key '{Key}'", key);
+                return [];
+            }
+        }
+
+        private static string NormalizeForComparison(string? value)
+        {
+            var decoded = HttpUtility.HtmlDecode(value ?? string.Empty);
+            return Regex.Replace(decoded, @"\s+", " ").Trim().ToLowerInvariant();
+        }
+
+        #endregion
 
         private static bool ValidateWordCount(string stringValue, ValidationRule rule)
         {

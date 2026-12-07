@@ -8,9 +8,10 @@ namespace GovUK.Dfe.FlexForms.Application.Interfaces
     public interface IFormValidationOrchestrator
     {
         /// <summary>
-        /// Validates a single page
+        /// Validates a single page. <paramref name="savedData"/> is the saved answers elsewhere in the application,
+        /// used only by rules that compare with other questions (compareToField). When null the page data is used.
         /// </summary>
-        FormValidationResult ValidatePage(Domain.Models.Page page, Dictionary<string, object> data, Domain.Models.FormTemplate? template = null);
+        FormValidationResult ValidatePage(Domain.Models.Page page, Dictionary<string, object> data, Domain.Models.FormTemplate? template = null, Dictionary<string, object>? savedData = null);
 
         /// <summary>
         /// Validates a single task

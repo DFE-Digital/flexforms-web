@@ -594,6 +594,181 @@ public class FormValidationOrchestratorTests
         Assert.True(orchestrator.ValidatePage(null!, []).IsValid);
     }
 
+    [Theory]
+    [InlineData("Jane Smith", false)]
+    [InlineData("  jane   SMITH ", false)]
+    [InlineData("John Brown", true)]
+    public void ValidatePage_compareToField_notEquals_against_task_page_answer(string value, bool expectedValid)
+    {
+        var saved = new Dictionary<string, object> { ["leadName"] = "Jane Smith" };
+
+        Assert.Equal(expectedValid, IsValidAgainst(value, CompareRule("leadName"), saved));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_returns_the_rule_message_against_the_field()
+    {
+        var (template, mine) = CompareTemplate(CompareRule("leadName"));
+
+        var result = CreateExplicitOrchestrator().ValidatePage(
+            mine,
+            new Dictionary<string, object> { ["mine"] = "Jane" },
+            template,
+            new Dictionary<string, object> { ["leadName"] = "Jane" });
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("mine", error.FieldKey);
+        Assert.Equal("Must be different", error.Message);
+    }
+
+    [Theory]
+    [InlineData("""[{"id":"1","memberName":"Ada"},{"id":"2","memberName":"Jane Smith"}]""", "Jane Smith", false)]
+    [InlineData("""[{"id":"1","memberName":"Ada"}]""", "Jane Smith", true)]
+    public void ValidatePage_compareToField_notEquals_against_any_collection_item(string members, string value, bool expectedValid)
+    {
+        var saved = new Dictionary<string, object> { ["members"] = members };
+
+        Assert.Equal(expectedValid, IsValidAgainst(value, CompareRule("memberName"), saved));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_notEquals_against_any_derived_list_item()
+    {
+        var saved = new Dictionary<string, object>
+        {
+            ["decl_data_trust-a"] = """{"chairName":"Someone Else"}""",
+            ["decl_data_trust-b"] = """{"chairName":"Jane Smith"}""",
+            ["other_data_trust-c"] = """{"chairName":"John Brown"}"""
+        };
+
+        Assert.False(IsValidAgainst("Jane Smith", CompareRule("chairName"), saved));
+        Assert.True(IsValidAgainst("John Brown", CompareRule("chairName"), saved));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_when_stored_answer_is_html_encoded_then_still_matches()
+    {
+        var saved = new Dictionary<string, object> { ["decl_data_a"] = """{"chairName":"Pat O&#x27;Brien"}""" };
+
+        Assert.False(IsValidAgainst("Pat O'Brien", CompareRule("chairName"), saved));
+    }
+
+    [Theory]
+    [InlineData("jane smith", true)]
+    [InlineData("John Brown", false)]
+    public void ValidatePage_compareToField_equals_requires_a_match(string value, bool expectedValid)
+    {
+        var saved = new Dictionary<string, object> { ["leadName"] = "Jane Smith" };
+
+        Assert.Equal(expectedValid, IsValidAgainst(value, CompareRule("leadName", "equals"), saved));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_equals_matches_any_one_of_several_saved_answers()
+    {
+        var saved = new Dictionary<string, object>
+        {
+            ["decl_data_a"] = """{"chairName":"Ada"}""",
+            ["decl_data_b"] = """{"chairName":"Jane Smith"}"""
+        };
+
+        Assert.True(IsValidAgainst("Jane Smith", CompareRule("chairName", "equals"), saved));
+        Assert.False(IsValidAgainst("John Brown", CompareRule("chairName", "equals"), saved));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_defaults_to_notEquals_when_operator_is_missing()
+    {
+        var rule = new ValidationRule
+        {
+            Type = "compareToField",
+            Rule = new Dictionary<string, string> { ["fieldId"] = "leadName" },
+            Message = "Must be different"
+        };
+
+        Assert.False(IsValidAgainst("Jane", rule, new Dictionary<string, object> { ["leadName"] = "Jane" }));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_skips_the_check_when_there_is_nothing_to_compare()
+    {
+        var saved = new Dictionary<string, object> { ["leadName"] = "Jane" };
+
+        Assert.True(IsValidAgainst(string.Empty, CompareRule("leadName"), saved));
+        Assert.True(IsValidAgainst("Jane", CompareRule("leadName"), new Dictionary<string, object>()));
+        Assert.True(IsValidAgainst("Jane", CompareRule("leadName", "equals"), new Dictionary<string, object>()));
+        Assert.True(IsValidAgainst("Jane", CompareRule("leadName"), saved, withTemplate: false));
+        Assert.True(IsValidAgainst("Jane", CompareRule("leadName"), savedData: null));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_skips_the_check_when_the_target_is_unknown_or_the_rule_is_invalid()
+    {
+        var saved = new Dictionary<string, object> { ["leadName"] = "Jane", ["nobody"] = "Jane" };
+
+        Assert.True(IsValidAgainst("Jane", CompareRule("nobody"), saved));
+        Assert.True(IsValidAgainst("Jane", CompareRule("leadName", "contains"), saved));
+        Assert.True(IsValidAgainst("Jane", new ValidationRule { Type = "compareToField", Rule = "oops", Message = "Must be different" }, saved));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_skips_the_check_when_the_target_id_is_ambiguous()
+    {
+        var (template, mine) = CompareTemplate(CompareRule("leadName"));
+        template.TaskGroups[0].Tasks[0].Summary!.Flows![0].Pages.Add(PageWithField("leadName"));
+
+        var result = CreateExplicitOrchestrator().ValidatePage(
+            mine,
+            new Dictionary<string, object> { ["mine"] = "Jane" },
+            template,
+            new Dictionary<string, object> { ["leadName"] = "Jane" });
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_ignores_a_malformed_saved_blob()
+    {
+        var saved = new Dictionary<string, object> { ["decl_data_a"] = "not json", ["members"] = "also not json" };
+
+        Assert.True(IsValidAgainst("Jane", CompareRule("chairName"), saved));
+        Assert.True(IsValidAgainst("Jane", CompareRule("memberName"), saved));
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_falls_back_to_the_posted_page_when_no_saved_data_is_given()
+    {
+        var (template, mine) = CompareTemplate(CompareRule("leadName"));
+        var pageData = new Dictionary<string, object> { ["mine"] = "Jane", ["leadName"] = "Jane" };
+
+        var result = CreateExplicitOrchestrator().ValidatePage(mine, pageData, template);
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_still_applies_when_its_condition_is_met_and_is_skipped_when_it_is_not()
+    {
+        var conditional = CompareRule("leadName");
+        conditional.Condition = new Condition
+        {
+            TriggerField = "gate",
+            Operator = ConditionalLogicConstants.Operators.Equals,
+            Value = "yes",
+            DataType = ConditionalLogicConstants.DataTypes.String
+        };
+        var (template, mine) = CompareTemplate(conditional);
+        var saved = new Dictionary<string, object> { ["leadName"] = "Jane" };
+
+        var skipped = CreateExplicitOrchestrator().ValidatePage(
+            mine, new Dictionary<string, object> { ["mine"] = "Jane", ["gate"] = "no" }, template, saved);
+        var applied = CreateExplicitOrchestrator().ValidatePage(
+            mine, new Dictionary<string, object> { ["mine"] = "Jane", ["gate"] = "yes" }, template, saved);
+
+        Assert.True(skipped.IsValid);
+        Assert.False(applied.IsValid);
+    }
+
     [Fact]
     public void ValidatePage_when_page_has_no_fields_then_returns_success()
     {
@@ -1346,6 +1521,68 @@ public class FormValidationOrchestratorTests
             Rule = string.Empty,
             Message = message
         };
+
+    private static ValidationRule CompareRule(string fieldId, string operatorName = "notEquals") =>
+        new()
+        {
+            Type = "compareToField",
+            Rule = new Dictionary<string, string> { ["fieldId"] = fieldId, ["operator"] = operatorName },
+            Message = "Must be different"
+        };
+
+    private static Page PageWithField(string fieldId, params ValidationRule[] validations) =>
+        CreatePage((fieldId, "text", validations));
+
+    /// <summary>
+    /// A task page question (leadName), a collection question (memberName in "members") and a derived list
+    /// question (chairName in "decl"), plus a task page "mine" that the tests validate.
+    /// </summary>
+    private static (FormTemplate Template, Page Mine) CompareTemplate(params ValidationRule[] rules)
+    {
+        var mine = PageWithField("mine", rules);
+        var template = new FormTemplate
+        {
+            TemplateId = "t1",
+            TemplateName = "Template",
+            Description = "Template",
+            TaskGroups =
+            [
+                new TaskGroup
+                {
+                    GroupId = "g1",
+                    GroupName = "Group",
+                    GroupOrder = 1,
+                    GroupStatus = "NotStarted",
+                    Tasks =
+                    [
+                        new Domain.Models.Task
+                        {
+                            TaskId = "task-1",
+                            TaskName = "Task",
+                            TaskOrder = 1,
+                            TaskStatusString = "NotStarted",
+                            Pages = [PageWithField("leadName"), mine],
+                            Summary = new TaskSummaryConfiguration
+                            {
+                                Flows = [new MultiCollectionFlowConfiguration { FlowId = "members", FieldId = "members", Pages = [PageWithField("memberName")] }],
+                                DerivedFlows = [new DerivedCollectionFlowConfiguration { FlowId = "decl", FieldId = "decl", Pages = [PageWithField("chairName")] }]
+                            }
+                        }
+                    ]
+                }
+            ]
+        };
+
+        return (template, mine);
+    }
+
+    private static bool IsValidAgainst(string value, ValidationRule rule, Dictionary<string, object>? savedData, bool withTemplate = true)
+    {
+        var (template, mine) = CompareTemplate(rule);
+        return CreateExplicitOrchestrator()
+            .ValidatePage(mine, new Dictionary<string, object> { ["mine"] = value }, withTemplate ? template : null, savedData)
+            .IsValid;
+    }
 
     private static ValidationRule RegexRule(string pattern, string message) =>
         new()

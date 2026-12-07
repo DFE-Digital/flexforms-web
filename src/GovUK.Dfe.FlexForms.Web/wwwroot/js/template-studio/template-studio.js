@@ -609,7 +609,7 @@
 
         if (TEXT_TYPES.indexOf(field.type) === -1 && Array.isArray(field.validations)) {
             field.validations = field.validations.filter(function (rule) {
-                return rule.type !== 'maxLength' && rule.type !== 'maxWords';
+                return rule.type !== 'maxLength' && rule.type !== 'maxWords' && rule.type !== 'compareToField';
             });
         }
 
@@ -1497,12 +1497,14 @@
     // Questions that can be picked as an answer. With a scope, the questions inside lists and repeated pages are
     // limited to the one list (or repeated pages) the caller sits in: they are stored inside that list, so nothing
     // outside it can read them. Without a scope every question is offered.
-    function answerChoices(scope) {
+    // An optional `include(field, flow)` can drop questions; `flow` is the list the question is in, or null on a task page.
+    function answerChoices(scope, include) {
         var choices = [];
-        function addQuestions(pages, group) {
+        function addQuestions(pages, group, flow) {
             (pages || []).forEach(function (page) {
                 (page.fields || []).forEach(function (field) {
                     if (!field.fieldId || lib.isDisplayOnlyType(field.type)) return;
+                    if (include && !include(field, flow || null)) return;
                     choices.push({ value: field.fieldId, label: ((field.label && field.label.value) || field.fieldId) + ' (' + field.fieldId + ')', group: group });
                 });
             });
@@ -1513,11 +1515,11 @@
             addQuestions(task.pages, taskName);
             (summary.flows || []).forEach(function (flow) {
                 if (scope && flow !== scope.flow) return;
-                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)');
+                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)', flow);
             });
             (summary.derivedFlows || []).forEach(function (flow) {
                 if (scope && flow !== scope.flow) return;
-                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeated pages)');
+                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeated pages)', flow);
             });
         });
         return choices;
@@ -2476,11 +2478,12 @@
         if (field.type === 'complexField') items.push(complexFieldEditor(path, field, type));
         if (TEXT_TYPES.indexOf(field.type) !== -1) items.push(lengthEditor(path, field));
         if (TEXT_TYPES.indexOf(field.type) !== -1 || type === 'search') items.push(patternEditor(path, field));
+        if (TEXT_TYPES.indexOf(field.type) !== -1) items.push(compareEditor(path, field));
 
         var other = (field.validations || []).filter(function (rule) {
             return (rule.type === 'required' && rule.condition)
-                || ['required', 'regex', 'maxLength', 'maxWords'].indexOf(rule.type) === -1
-                || (TEXT_TYPES.indexOf(field.type) === -1 && (rule.type === 'maxLength' || rule.type === 'maxWords'));
+                || ['required', 'regex', 'maxLength', 'maxWords', 'compareToField'].indexOf(rule.type) === -1
+                || (TEXT_TYPES.indexOf(field.type) === -1 && (rule.type === 'maxLength' || rule.type === 'maxWords' || rule.type === 'compareToField'));
         });
         if (other.length) items.push(inset(other.length + (other.length === 1 ? ' more check on this question is' : ' more checks on this question are') + ' set in the JSON tab.'));
 
@@ -2787,6 +2790,189 @@
         }
 
         return section('Format checks', parts);
+    }
+
+    // ---- Compare checks ----------------------------------------------------------------------------------------
+    // { type: 'compareToField', rule: { fieldId: <other question>, operator: 'notEquals' | 'equals' }, message }.
+    // The server finds where the other question's answers are saved, so only its answer id is stored.
+
+    // Whether the check being edited should also be on the other question. Set when a check is added or opened.
+    var mirrorCompareCheck = true;
+
+    function compareRulesOf(field) {
+        return (field.validations || []).filter(function (rule) { return rule.type === 'compareToField'; });
+    }
+
+    function compareTargetId(rule) {
+        return rule.rule && typeof rule.rule === 'object' && rule.rule.fieldId ? String(rule.rule.fieldId) : '';
+    }
+
+    function compareOperator(rule) {
+        return rule.rule && typeof rule.rule === 'object' && rule.rule.operator === 'equals' ? 'equals' : 'notEquals';
+    }
+
+    function compareQuestionName(fieldId) {
+        var path = fieldId ? doc.findField(fieldId) : null;
+        var node = path ? doc.get(path) : null;
+        return node && node.label && node.label.value ? node.label.value : fieldId;
+    }
+
+    function defaultCompareMessage(operator, targetId) {
+        var name = compareQuestionName(targetId) || 'the other question';
+        return operator === 'equals'
+            ? 'This answer must match "' + name + '"'
+            : 'This answer must be different to "' + name + '"';
+    }
+
+    // Text questions on task pages and in other lists. Questions in the same list can't be compared with.
+    function compareChoices(path, field) {
+        var ownFlowPath = doc.ancestorPath(path, 'flow') || doc.ancestorPath(path, 'derivedFlow');
+        var ownFlow = ownFlowPath ? doc.get(ownFlowPath) : null;
+        return answerChoices(null, function (candidate, flow) {
+            return candidate.fieldId !== field.fieldId
+                && TEXT_TYPES.indexOf(candidate.type) !== -1
+                && !(ownFlow && flow === ownFlow);
+        });
+    }
+
+    function mirrorOf(field, targetId) {
+        var targetPath = targetId ? doc.findField(targetId) : null;
+        var target = targetPath ? doc.get(targetPath) : null;
+        var rule = target ? compareRulesOf(target).find(function (item) { return compareTargetId(item) === field.fieldId; }) : null;
+        return { target: target, rule: rule || null };
+    }
+
+    function removeMirror(field, targetId) {
+        var mirror = mirrorOf(field, targetId);
+        if (!mirror.rule) return;
+        mirror.target.validations = mirror.target.validations.filter(function (item) { return item !== mirror.rule; });
+    }
+
+    // Keeps the matching check on the other question in step with this one.
+    function upsertMirror(field, rule) {
+        var targetId = compareTargetId(rule);
+        var mirror = mirrorOf(field, targetId);
+        if (!mirror.target) return;
+        var operator = compareOperator(rule);
+        if (mirror.rule) {
+            mirror.rule.rule.operator = operator;
+        } else {
+            rulesOf(mirror.target).push({
+                type: 'compareToField',
+                rule: { fieldId: field.fieldId, operator: operator },
+                message: defaultCompareMessage(operator, field.fieldId)
+            });
+        }
+    }
+
+    function changeCompare(field, rule, change) {
+        var operatorBefore = compareOperator(rule);
+        var targetBefore = compareTargetId(rule);
+        var followsDefault = !rule.message || rule.message === defaultCompareMessage(operatorBefore, targetBefore);
+
+        if (mirrorCompareCheck) removeMirror(field, targetBefore);
+        if (!rule.rule || typeof rule.rule !== 'object') rule.rule = {};
+        rule.rule.fieldId = change.fieldId !== undefined ? change.fieldId : targetBefore;
+        rule.rule.operator = change.operator || operatorBefore;
+        if (followsDefault && rule.rule.fieldId) rule.message = defaultCompareMessage(rule.rule.operator, rule.rule.fieldId);
+        if (mirrorCompareCheck) upsertMirror(field, rule);
+
+        markDirty();
+        renderInspector();
+    }
+
+    function compareEditor(path, field) {
+        var rules = compareRulesOf(field);
+        var parts = [];
+
+        if (rules.length) {
+            parts.push(summaryList(rules.map(function (rule, index) {
+                var name = 'compare check ' + (index + 1);
+                var targetId = compareTargetId(rule);
+                return {
+                    key: compareOperator(rule) === 'equals' ? 'Must match' : 'Must be different from',
+                    value: [
+                        targetId ? compareQuestionName(targetId) + ' (' + targetId + ')' : 'No question chosen', h('br'),
+                        rule.message || 'No error message',
+                        rule.condition ? [h('br'), h('span', { class: 'govuk-hint', text: conditionText(rule.condition) })] : null
+                    ],
+                    actions: [
+                        {
+                            text: 'Change', hidden: name, onClick: function () {
+                                mirrorCompareCheck = !!mirrorOf(field, targetId).rule;
+                                startEditing('compare', index, 'tpl-compare-target');
+                            }
+                        },
+                        {
+                            text: 'Remove', hidden: name, onClick: function () {
+                                field.validations = rulesOf(field).filter(function (item) { return item !== rule; });
+                                editing = null;
+                                restructured();
+                            }
+                        }
+                    ]
+                };
+            })));
+        }
+
+        var comparedBy = doc.compareChecksReferencing(field.fieldId);
+        if (comparedBy.length) {
+            parts.push(h('p', {
+                class: 'govuk-hint',
+                text: 'Compared with this question by: ' + comparedBy.map(function (item) { return compareQuestionName(item.field.fieldId); }).join(', ') + '.'
+            }));
+        }
+
+        if (isEditing('compare') && rules[editing.index]) {
+            var rule = rules[editing.index];
+            parts.push(h('fieldset', { class: 'govuk-fieldset' }, [
+                h('legend', { class: 'govuk-fieldset__legend govuk-fieldset__legend--m', text: 'Compare check ' + (editing.index + 1) }),
+                radios({
+                    name: 'tpl-compare-operator', legend: 'This answer', value: compareOperator(rule),
+                    items: [{ value: 'notEquals', label: 'must be different from' }, { value: 'equals', label: 'must match' }],
+                    onChange: function (value) { changeCompare(field, rule, { operator: value }); }
+                }),
+                groupedSelect({
+                    id: 'tpl-compare-target', label: 'The other question',
+                    hint: 'Text questions on task pages and in other lists. The check only runs once the other question has an answer.',
+                    value: compareTargetId(rule),
+                    items: [{ value: '', label: 'Choose a question' }].concat(compareChoices(path, field)),
+                    onChange: function (value) { changeCompare(field, rule, { fieldId: value }); }
+                }),
+                textInput({
+                    id: 'tpl-compare-message', label: 'Error message if the check fails', value: rule.message,
+                    onInput: function (value) { rule.message = value; edited(path); }
+                }),
+                checkbox({
+                    id: 'tpl-compare-mirror', label: 'Also add this check to the other question',
+                    hint: 'So the check works whichever question is answered second.',
+                    checked: mirrorCompareCheck,
+                    onChange: function (checked) {
+                        mirrorCompareCheck = checked;
+                        if (checked) upsertMirror(field, rule);
+                        else removeMirror(field, compareTargetId(rule));
+                        markDirty();
+                    }
+                }),
+                conditionSetting(path, rule, 'tpl-compare'),
+                button('Done', function () {
+                    // A check with no other question can't be saved, so it is dropped.
+                    if (!compareTargetId(rule)) field.validations = rulesOf(field).filter(function (item) { return item !== rule; });
+                    markDirty();
+                    stopEditing('tpl-add-compare');
+                }, 'secondary', 'tpl-compare-done')
+            ]));
+        } else {
+            parts.push(button('Add compare check', function () {
+                var rule = { type: 'compareToField', rule: { fieldId: '', operator: 'notEquals' }, message: '' };
+                rulesOf(field).push(rule);
+                mirrorCompareCheck = true;
+                markDirty();
+                startEditing('compare', rules.length, 'tpl-compare-target');
+            }, 'secondary', 'tpl-add-compare'));
+        }
+
+        return section('Compare checks', parts);
     }
 
     function numberOrNull(value) {

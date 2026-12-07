@@ -804,6 +804,68 @@ public class SaveFormPageServiceCoverageTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ShouldValidateDerivedFlowPageWithSavedAnswersFromOtherParts_AndRedirectWithErrors()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: false);
+        var task = CreateDerivedFlowTask("df1", "sources", page);
+        Register(task, page);
+
+        Dictionary<string, object>? savedData = null;
+        _validation.ValidatePage(
+                Arg.Any<PageModel>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<FormTemplate?>(),
+                Arg.Do<Dictionary<string, object>?>(d => savedData = d))
+            .Returns(new FormValidationResult([new FormValidationError("chair", "Must be different")]));
+
+        var state = EditablePageState("df1/derived/item1/p1", task.TaskId, task);
+        state.FormData["other_data_item9"] = """{"chairName-leaving":"Jane"}""";
+        state.FormData["leadName"] = "Ada";
+
+        var result = await _service.ExecuteAsync(state, Posted("Data[chair]", "Jane"), null);
+
+        Assert.NotNull(savedData);
+        Assert.Equal("""{"chairName-leaving":"Jane"}""", savedData!["other_data_item9"]);
+        Assert.Equal("Ada", savedData["leadName"]);
+        Assert.Equal("Jane", savedData["chair"]);
+        Assert.Equal(FormEngineOutcomeKind.Redirect, result.Kind);
+        Assert.True(result.PersistErrors);
+        Assert.Contains(result.Errors, e => e.Message == "Must be different");
+        _derivedFlows.DidNotReceive().SaveItemDeclaration(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<string>(),
+            Arg.Any<Dictionary<string, object>>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldValidateStandardPageWithSavedAnswersAndPreferThePostedValue()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        var task = CreateStandardTask(page);
+        Register(task, page);
+
+        Dictionary<string, object>? savedData = null;
+        _validation.ValidatePage(
+                Arg.Any<PageModel>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<FormTemplate?>(),
+                Arg.Do<Dictionary<string, object>?>(d => savedData = d))
+            .Returns(FormValidationResult.Success);
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        state.FormData["leadName"] = "Ada";
+        state.FormData["name"] = "Old value";
+
+        await _service.ExecuteAsync(state, Posted("Data[name]", "New value"), null);
+
+        Assert.NotNull(savedData);
+        Assert.Equal("Ada", savedData!["leadName"]);
+        Assert.Equal("New value", savedData["name"]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShouldStay_WhenDerivedSummaryHasNoItemsAndCompletionRequested()
     {
         var task = CreateDerivedFlowTask("df1", "sources");

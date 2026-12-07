@@ -3500,6 +3500,15 @@
                             "rule": true,
                             "message": "Enter the name of the chair of trustees",
                             "condition": null
+                          },
+                          {
+                            "type": "compareToField",
+                            "rule": {
+                              "fieldId": "chairName-leaving",
+                              "operator": "notEquals"
+                            },
+                            "message": "The chair of trustees signing for the joining trust must be a different person to the chair signing for the leaving trusts",
+                            "condition": null
                           }
                         ],
                         "options": null,
@@ -3611,6 +3620,15 @@
                             "type": "required",
                             "rule": true,
                             "message": "Enter the name of the chair of trustees",
+                            "condition": null
+                          },
+                          {
+                            "type": "compareToField",
+                            "rule": {
+                              "fieldId": "chairName-joining",
+                              "operator": "notEquals"
+                            },
+                            "message": "The chair of trustees signing for the leaving trusts must be a different person to the chair signing for the joining trust",
                             "condition": null
                           }
                         ],

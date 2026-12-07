@@ -400,10 +400,57 @@
         });
     };
 
-    // Keeps conditional logic pointing at a field or page after its id changes. Returns how many rules changed.
+    // The target question of a compare check ({ type: 'compareToField', rule: { fieldId, operator } }), or ''.
+    function compareTargetOf(rule) {
+        return rule && rule.type === 'compareToField' && rule.rule && typeof rule.rule === 'object' && rule.rule.fieldId
+            ? String(rule.rule.fieldId)
+            : '';
+    }
+
+    // The path of the question with this answer id, or null.
+    TemplateDocument.prototype.findField = function (fieldId) {
+        var found = null;
+        if (!fieldId) return found;
+        this.eachPageSet(function (pages, pagesPath) {
+            pages.forEach(function (page, p) {
+                (page.fields || []).forEach(function (field, f) {
+                    if (!found && field.fieldId === fieldId) found = pagesPath.concat([p, 'fields', f]);
+                });
+            });
+        });
+        return found;
+    };
+
+    // Questions that have a compare check pointing at this question: [{ field, rule }].
+    TemplateDocument.prototype.compareChecksReferencing = function (fieldId) {
+        var hits = [];
+        if (!fieldId) return hits;
+        this.eachPageSet(function (pages) {
+            pages.forEach(function (page) {
+                (page.fields || []).forEach(function (field) {
+                    (field.validations || []).forEach(function (rule) {
+                        if (compareTargetOf(rule) === fieldId) hits.push({ field: field, rule: rule });
+                    });
+                });
+            });
+        });
+        return hits;
+    };
+
+    // Keeps conditional logic and compare checks pointing at a field or page after its id changes.
+    // Returns how many rules changed.
     TemplateDocument.prototype.renameReferences = function (oldId, newId) {
         if (!oldId || !newId || oldId === newId) return 0;
         var changed = 0;
+        this.eachPageSet(function (pages) {
+            pages.forEach(function (page) {
+                (page.fields || []).forEach(function (field) {
+                    (field.validations || []).forEach(function (rule) {
+                        if (compareTargetOf(rule) === oldId) { rule.rule.fieldId = newId; changed++; }
+                    });
+                });
+            });
+        });
         (this.root.conditionalLogic || []).forEach(function (rule) {
             var touched = false;
             (rule.affectedElements || []).forEach(function (element) {
