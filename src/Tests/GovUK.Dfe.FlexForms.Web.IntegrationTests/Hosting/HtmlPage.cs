@@ -66,13 +66,14 @@ public sealed class HtmlPage
 
     /// <summary>
     /// Posts <paramref name="form"/>. <paramref name="values"/> replace the form's own values; a null value
-    /// leaves the field out, as an unticked checkbox would be. <paramref name="button"/> is the text of the
-    /// submit button pressed, when the form has more than one.
+    /// leaves the field out, as an unticked checkbox would be, and a name given more than once is sent once
+    /// per value, as ticked checkboxes are. <paramref name="button"/> is the text of the submit button pressed,
+    /// when the form has more than one.
     /// </summary>
     public async Task<HttpResponseMessage> SubmitAsync(
         HttpClient client,
         IHtmlFormElement form,
-        IReadOnlyDictionary<string, string?>? values = null,
+        IEnumerable<KeyValuePair<string, string?>>? values = null,
         string? button = null)
     {
         var fields = new List<KeyValuePair<string, string>>();
@@ -102,11 +103,10 @@ public sealed class HtmlPage
             }
         }
 
-        foreach (var (name, value) in values ?? new Dictionary<string, string?>())
+        foreach (var field in (values ?? []).GroupBy(v => v.Key))
         {
-            fields.RemoveAll(f => f.Key == name);
-            if (value is not null)
-                fields.Add(new(name, value));
+            fields.RemoveAll(f => f.Key == field.Key);
+            fields.AddRange(field.Where(v => v.Value is not null).Select(v => KeyValuePair.Create(field.Key, v.Value!)));
         }
 
         var action = form.GetAttribute("action");

@@ -4,7 +4,7 @@ name: Backport
 # or "backport main" (hotfix made on a release branch) and a cherry-pick PR is opened once it merges.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [ closed, labeled ]
 
 permissions:

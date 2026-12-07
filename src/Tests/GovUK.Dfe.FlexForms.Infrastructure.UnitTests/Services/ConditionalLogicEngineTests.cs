@@ -303,6 +303,61 @@ public class ConditionalLogicEngineTests
     }
 
     [Fact]
+    public void EvaluateCondition_DateGreaterThan_MatchesOnlyLaterDates()
+    {
+        // Template Studio's "is after" for a date question.
+        var isAfter = SimpleCondition("opened", ConditionalLogicConstants.Operators.GreaterThan, "2024-09-01", ConditionalLogicConstants.DataTypes.Date);
+
+        Assert.True(_engine.EvaluateCondition(isAfter, new Dictionary<string, object> { ["opened"] = "2024-09-02" }));
+        Assert.False(_engine.EvaluateCondition(isAfter, new Dictionary<string, object> { ["opened"] = "2024-09-01" }));
+        Assert.False(_engine.EvaluateCondition(isAfter, new Dictionary<string, object> { ["opened"] = "2023-01-31" }));
+    }
+
+    // Template Studio saves "is before" and "is less than" with an opposite rule that uses greaterThanOrEqual (and
+    // "is after" and "is more than" with lessThanOrEqual), so an answer equal to the value decides which page shows.
+    [Theory]
+    [InlineData(ConditionalLogicConstants.DataTypes.Number, "9", "10", "11")]
+    [InlineData(ConditionalLogicConstants.DataTypes.Date, "2024-08-31", "2024-09-01", "2024-09-02")]
+    public void EvaluateCondition_OrEqualComparisons_MatchAnAnswerEqualToTheValue(string dataType, string below, string value, string above)
+    {
+        bool Matches(string op, string answer) =>
+            _engine.EvaluateCondition(SimpleCondition("answer", op, value, dataType), new Dictionary<string, object> { ["answer"] = answer });
+
+        Assert.Equal([false, true, true], new[] { below, value, above }.Select(answer => Matches(ConditionalLogicConstants.Operators.GreaterThanOrEqual, answer)));
+        Assert.Equal([true, true, false], new[] { below, value, above }.Select(answer => Matches(ConditionalLogicConstants.Operators.LessThanOrEqual, answer)));
+    }
+
+    [Fact]
+    public void EvaluateCondition_IsEmpty_TreatsAWhitespaceOnlyAnswerAsNoAnswer()
+    {
+        var blank = new Dictionary<string, object> { ["field"] = "   " };
+
+        Assert.True(_engine.EvaluateCondition(SimpleCondition("field", ConditionalLogicConstants.Operators.IsEmpty, string.Empty), blank));
+        Assert.False(_engine.EvaluateCondition(SimpleCondition("field", ConditionalLogicConstants.Operators.IsNotEmpty, string.Empty), blank));
+    }
+
+    // Template Studio's "includes" for a checkbox question is equals: it matches the option wherever it comes among
+    // those ticked, whether the answer is a list or the JSON the API stores.
+    [Theory]
+    [MemberData(nameof(TickedOptions))]
+    public void EvaluateCondition_EqualsOnCheckboxes_MatchesAnyTickedOption(object finance, object financeAndGovernance)
+    {
+        var includes = SimpleCondition("topics", ConditionalLogicConstants.Operators.Equals, "governance");
+        var doesNotInclude = SimpleCondition("topics", ConditionalLogicConstants.Operators.NotEquals, "governance");
+
+        Assert.True(_engine.EvaluateCondition(includes, new Dictionary<string, object> { ["topics"] = financeAndGovernance }));
+        Assert.False(_engine.EvaluateCondition(doesNotInclude, new Dictionary<string, object> { ["topics"] = financeAndGovernance }));
+        Assert.False(_engine.EvaluateCondition(includes, new Dictionary<string, object> { ["topics"] = finance }));
+        Assert.True(_engine.EvaluateCondition(doesNotInclude, new Dictionary<string, object> { ["topics"] = finance }));
+    }
+
+    public static TheoryData<object, object> TickedOptions() => new()
+    {
+        { new[] { "finance", "education" }, new[] { "finance", "governance" } },
+        { """["finance","education"]""", """["finance","governance"]""" },
+    };
+
+    [Fact]
     public void EvaluateCondition_NumberEquals_UsesNumericComparison()
     {
         var equals = SimpleCondition("amount", ConditionalLogicConstants.Operators.Equals, "42", ConditionalLogicConstants.DataTypes.Number);

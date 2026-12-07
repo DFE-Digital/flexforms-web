@@ -11,4 +11,8 @@ public class Option
 
     [JsonPropertyName("label")]
     public required string Label { get; set; }
+
+    /// <summary>Optional hint shown under this option's label (Markdown). Currently rendered for radios only.</summary>
+    [JsonPropertyName("tooltip")]
+    public string? Tooltip { get; set; }
 }

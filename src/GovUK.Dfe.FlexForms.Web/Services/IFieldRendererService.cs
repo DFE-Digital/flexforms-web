@@ -6,6 +6,14 @@ namespace GovUK.Dfe.FlexForms.Web.Services
 {
     public interface IFieldRendererService
     {
-        Task<IHtmlContent> RenderFieldAsync(Field field, string prefix, string currentValue, IReadOnlyCollection<string> selectedValues, string errorMessage, TaskModel currentTask, Page currentPage);
+        Task<IHtmlContent> RenderFieldAsync(
+            Field field,
+            string prefix,
+            string currentValue,
+            IReadOnlyCollection<string> selectedValues,
+            string errorMessage,
+            TaskModel currentTask,
+            Page currentPage,
+            IReadOnlyDictionary<string, object>? formData = null);
     }
 }

@@ -146,7 +146,7 @@ This is shown only when **Let applicants invite contributors** is ticked.
 
 **Role for invited contributors** is the tenant membership role given to someone who is invited and is not already in the tenant. It is not what decides whether they can edit that application.
 
-When the lead applicant invites someone, they choose what that person can do on **that application** (view, change, and — if the form has file uploads — view, upload or delete files). **View this …** is always included; the noun follows **What you call this form** (or Organisation settings). Those choices are set only at invite time. The **Role for invited contributors** options in Template Studio use the same singular term (for example “User (can edit this visit)”).
+When the lead applicant invites someone, they choose what that person can do on **that application** (view, change, and — if the form has file uploads — view, upload or delete files). **View this …** is always included; the noun follows **What you call this form** (or Organisation settings). The lead applicant can change those choices later with **Edit permissions** on that person's card in the contributors list. The **Role for invited contributors** options in Template Studio use the same singular term (for example “User (can edit this visit)”).
 
 The invite page pre-selects checkboxes from this setting: **User** (or none) starts with full access selected; any other role starts with view-only selected. The lead can change the ticks before sending.
 
@@ -411,6 +411,7 @@ Each option has:
 
 - **Text**: what applicants see.
 - **Saved value**: what is stored with the answer and used by rules.
+- **Hint (optional)**: help text under that option. You can use Markdown. This is shown for radios only.
 
 Use **Change**, **Move up**, **Move down** and **Remove**, or **Add an option**. Select **Done** when you have finished changing an option.
 
@@ -857,7 +858,7 @@ New applications use the latest saved version. Applications already started keep
 | The preview says "There's nothing to preview" | The preview ended. Select **Preview task** in Template Studio again. |
 | A search question in the preview has a text box | The preview doesn't search other services. Type the result you'd pick. |
 | A page I didn't expect is hidden | Look for **Shown by a rule** on it, and check the rule on the Rules tab. |
-| Invited contributors can still edit | The lead applicant chose **Change this …** (or file upload/delete) when they invited them — the noun matches **What you call this form**. Access is set per invite, not by this template role alone. People invited before keep the access they already have. |
+| Invited contributors can still edit | The lead applicant chose **Change this …** (or file upload/delete) when they invited them — the noun matches **What you call this form**. Access is set per person on that application (at invite, or later with **Edit permissions** on the contributors list), not by this template role alone. People invited before keep the access they already have. |
 | A saved contributor role says it is no longer available | The role was deleted or is not allowed. Choose another role. New invitations are rejected until you do. |
 | Version number rejected | Use three numbers, for example 1.2.1, that haven't been used before. |
 | I made a mistake | Use **Undo**, or leave without saving to discard all your changes. |

@@ -11,14 +11,11 @@ public sealed class ConditionalNavigationTask(IPage page) : TaskPage(page)
 {
     public const string ContactPreferencesQuestionPage = "contact-preferences-question-page";
     public const string NotesQuestionPage = "notes-question-page";
-    public const string NotesPage = "notes-page";
     public const string ClosingQuestionPage = "closing-question-page";
-    public const string ClosingDetailsPage = "closing-details-page";
 
     public const string ContactPreferencesQuestion = "giveContactPreferences";
     public const string ContactPreferences = "contactPreferences";
     public const string NotesQuestion = "addNotes";
-    public const string Notes = "notes";
     public const string ClosingQuestion = "addClosingDetails";
 
     protected override string TaskItem => "group-conditional-navigation-task-conditional-navigation-fields";
@@ -43,11 +40,7 @@ public sealed class ConditionalNavigationTask(IPage page) : TaskPage(page)
 
     public async Task AnswerNotesQuestionAsync(string answer) => await AnswerAsync(answer);
 
-    public async Task AddNotesAsync(string notes) => await FillAndSaveAsync(Notes, notes);
-
     public async Task AnswerClosingQuestionAsync(string answer) => await AnswerAsync(answer);
-
-    public async Task AddClosingDetailsAsync(string details) => await FillAndSaveAsync("closingDetails", details);
 
     public async Task TryMarkCompleteAsync() => await SubmitTaskCompletionAsync();
 
