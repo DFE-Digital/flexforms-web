@@ -31,6 +31,8 @@ public sealed class FormEngineWorkState
 
     public TaskModel? CurrentTask { get; set; }
 
+    public bool IsAutoCompleteEnabled => TaskModel.IsAutoCompleteEnabled(CurrentTask, Template);
+
     public Page? CurrentPage { get; set; }
 
     public string? FlowId { get; set; }

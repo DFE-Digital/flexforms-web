@@ -130,6 +130,7 @@ Select the template name at the top of the structure.
 | **Use the page heading as the question when a page has one question** | Hides the question label on single-question pages so it isn't repeated under the heading. |
 | **Let applicants invite contributors** | Turns contributor invitations on or off. |
 | **Role for invited contributors** | Shown when invitations are on. Sets the **tenant membership role** for people who are not already in the tenant. What they can do on that application is chosen by the lead applicant when they invite them. |
+| **Mark a task complete automatically when all its required questions are answered** | The default for every task. Tasks can override it in their own settings (see [section 6.2](#62-task-settings)). |
 
 Below these, the rest of Template settings is split into four groups, in this order. Each group has its own heading and opens and closes in sections:
 
@@ -311,6 +312,13 @@ Tasks are the rows applicants select on the task list.
 | **Show this task on the task list** | Untick to hide the task. |
 | **Task type** | You can change the type while the task has no pages. Once it has pages, the type is shown with a reminder to delete its pages first. |
 | **Open the first page when the task hasn't been started** | Otherwise applicants see the task summary first. Only for tasks with pages. |
+| **Mark this task complete automatically when all required questions are answered** | **Use the template setting** (default), **Yes** or **No**. |
+
+When a task completes automatically:
+
+- It becomes **Completed** as soon as every required question is answered, including the minimum number of items in a list and required questions inside each item. It goes back to **In progress** (or **Not started** if nothing is answered) when a required answer is removed.
+- The task summary does not show **Mark this section as complete**. It shows "This section is marked as complete automatically once all required questions are answered." instead. Preview shows the same.
+- Saving the summary never changes the status by hand; only the automatic check does.
 
 While a task has no pages, you can change its type:
 

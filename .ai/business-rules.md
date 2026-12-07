@@ -12,6 +12,12 @@ API enforces persistence rules. Web enforces **navigation and UX** rules.
 - `branch` goes to a page this page's answers reveal; if none, to the summary. `linear` goes to the next visible page in the task.
 - The last visible page in a task always returns to the summary, whatever these settings say.
 
+## Task auto-completion
+
+**Verified.** Effective setting: task `autocompleteTaskWhenAllRequiredFieldsAnswered` ?? template setting ?? false (`Task.IsAutoCompleteEnabled`, static null-safe overload for callers that may lack task/template). Criteria are shared with manual completion (`TaskCompletionCriteria`: visible required fields, collection minimums, required item fields; derived items must be signed). Transition rule is `TaskAutoCompletionPolicy.DecideStatus`: criteria met → Completed; Completed that no longer meets criteria → InProgress (or NotStarted when no data); otherwise no change.
+
+Evaluated by `TaskAutoCompletionRunner` via decorators on save page, remove collection item (confirmed), delete file and editable GET (`AutoCompletingDecorators.cs`); linked tasks are re-evaluated too. Runner failures are logged and never break the use case. For auto-complete tasks the manual completion paths (`CompleteFormTaskService`, derived summary completion in `SaveFormPageService`) **do not change status**: the summary checkbox is hidden, so a posted-without-checkbox summary must not revert a completed task.
+
 ## Live templates
 
 Saving a template version in admin does not change in-flight applications. Users only see live templates they can access. Admins can preview non-live. Template managers see every template but can only choose the ones they have been given; the rest are greyed out (see `.ai/features/admin-and-studio.md`).

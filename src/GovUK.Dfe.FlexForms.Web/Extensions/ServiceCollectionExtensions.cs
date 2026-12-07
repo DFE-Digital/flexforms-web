@@ -4,6 +4,7 @@ using GovUK.Dfe.FlexForms.Application.Applications;
 using GovUK.Dfe.FlexForms.Application.Dashboard;
 using GovUK.Dfe.FlexForms.Application.FormEngine;
 using GovUK.Dfe.FlexForms.Application.Interfaces;
+using GovUK.Dfe.FlexForms.Application.Services;
 using GovUK.Dfe.FlexForms.Infrastructure;
 using GovUK.Dfe.FlexForms.Web.Configuration;
 using GovUK.Dfe.FlexForms.Web.Interfaces;
@@ -72,12 +73,22 @@ namespace GovUK.Dfe.FlexForms.Web.Extensions
             services.AddSingleton<IPostedFormDataBinder, PostedFormDataBinder>();
             services.AddScoped<ICompleteFormTask, CompleteFormTaskService>();
             services.AddScoped<ISubmitFormApplication, SubmitFormApplicationService>();
-            services.AddScoped<IPrepareFormEngineGet, PrepareFormEngineGetService>();
-            services.AddScoped<ISaveFormPage, SaveFormPageService>();
+            services.AddScoped<PrepareFormEngineGetService>();
+            services.AddScoped<IPrepareFormEngineGet>(sp => new AutoCompletingPrepareFormEngineGet(
+                sp.GetRequiredService<PrepareFormEngineGetService>(), sp.GetRequiredService<TaskAutoCompletionRunner>()));
+            services.AddScoped<SaveFormPageService>();
+            services.AddScoped<ISaveFormPage>(sp => new AutoCompletingSaveFormPage(
+                sp.GetRequiredService<SaveFormPageService>(), sp.GetRequiredService<TaskAutoCompletionRunner>()));
+            services.AddScoped<ITaskAutoCompletionService, TaskAutoCompletionService>();
+            services.AddScoped<TaskAutoCompletionRunner>();
             services.AddScoped<IDraftFormPreview, DraftFormPreviewService>();
-            services.AddScoped<IRemoveCollectionItem, RemoveCollectionItemService>();
+            services.AddScoped<RemoveCollectionItemService>();
+            services.AddScoped<IRemoveCollectionItem>(sp => new AutoCompletingRemoveCollectionItem(
+                sp.GetRequiredService<RemoveCollectionItemService>(), sp.GetRequiredService<TaskAutoCompletionRunner>()));
             services.AddScoped<IUploadFormFile, UploadFormFileService>();
-            services.AddScoped<IDeleteFormFile, DeleteFormFileService>();
+            services.AddScoped<DeleteFormFileService>();
+            services.AddScoped<IDeleteFormFile>(sp => new AutoCompletingDeleteFormFile(
+                sp.GetRequiredService<DeleteFormFileService>(), sp.GetRequiredService<TaskAutoCompletionRunner>()));
             services.AddScoped<IDownloadFormFile, DownloadFormFileService>();
             services.AddScoped<ITenantSettingsAdmin, TenantSettingsAdminService>();
             services.AddScoped<IReportingExportAdmin, ReportingExportAdminService>();

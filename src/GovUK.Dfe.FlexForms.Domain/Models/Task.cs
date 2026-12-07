@@ -41,7 +41,24 @@ public class Task
 
     // Control visibility in main task list
     [JsonPropertyName("visibleInTaskList")] public bool? VisibleInTaskList { get; set; }
-}
+
+    // Overrides the template setting when set. Null inherits from the template.
+    public bool? AutocompleteTaskWhenAllRequiredFieldsAnswered { get; set; }
+
+        /// <summary>
+        /// Task setting wins, then the template setting, then false.
+        /// </summary>
+        public bool IsAutoCompleteEnabled(FormTemplate template) =>
+            AutocompleteTaskWhenAllRequiredFieldsAnswered
+            ?? template.AutocompleteTaskWhenAllRequiredFieldsAnswered
+            ?? false;
+
+        /// <summary>
+        /// True when both task and template are known and the task auto-completes.
+        /// </summary>
+        public static bool IsAutoCompleteEnabled(Task? task, FormTemplate? template) =>
+            task != null && template != null && task.IsAutoCompleteEnabled(template);
+    }
 
 public class TaskSummaryConfiguration
 {

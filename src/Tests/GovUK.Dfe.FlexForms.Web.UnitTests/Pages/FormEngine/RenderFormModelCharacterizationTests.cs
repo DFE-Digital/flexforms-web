@@ -679,4 +679,37 @@ public class RenderFormModelCharacterizationTests
             Description = "tpl",
             TaskGroups = []
         };
+
+    [Theory]
+    [InlineData(true, null, true)]
+    [InlineData(null, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(null, null, false)]
+    public void IsAutoCompleteEnabled_follows_task_then_template_setting(bool? taskSetting, bool? templateSetting, bool expected)
+    {
+        var template = EmptyTemplate();
+        template.AutocompleteTaskWhenAllRequiredFieldsAnswered = templateSetting;
+        _model.Template = template;
+        _model.CurrentTask = new TaskModel
+        {
+            TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted",
+            AutocompleteTaskWhenAllRequiredFieldsAnswered = taskSetting
+        };
+
+        Assert.Equal(expected, _model.IsAutoCompleteEnabled);
+    }
+
+    [Fact]
+    public void IsAutoCompleteEnabled_false_when_task_or_template_missing()
+    {
+        var template = EmptyTemplate();
+        template.AutocompleteTaskWhenAllRequiredFieldsAnswered = true;
+        _model.Template = template;
+        _model.CurrentTask = null!;
+        Assert.False(_model.IsAutoCompleteEnabled);
+
+        _model.Template = null!;
+        _model.CurrentTask = new TaskModel { TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted", AutocompleteTaskWhenAllRequiredFieldsAnswered = true };
+        Assert.False(_model.IsAutoCompleteEnabled);
+    }
 }

@@ -845,6 +845,40 @@ public class SaveFormPageServiceCoverageTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ShouldNotChangeStatus_WhenDerivedSummaryFromPageAndTaskAutoCompletes()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: false);
+        var task = CreateDerivedFlowTask("df1", "sources", page);
+        task.AutocompleteTaskWhenAllRequiredFieldsAnswered = true;
+        Register(task, page);
+        _formState.ShouldShowDerivedCollectionFlowSummary(task).Returns(true);
+
+        var result = await _service.ExecuteAsync(EditablePageState("p1", task.TaskId), EmptyPostedFields(), null);
+
+        Assert.Equal(FormEngineOutcomeKind.RedirectToPage, result.Kind);
+        await _applicationState.DidNotReceiveWithAnyArgs().SaveTaskStatusAsync(default, default!, default);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldNotChangeStatus_WhenDerivedSummaryFallbackAndTaskAutoCompletes()
+    {
+        var task = CreateDerivedFlowTask("df1", "sources");
+        task.AutocompleteTaskWhenAllRequiredFieldsAnswered = true;
+        Register(task);
+        _formState.ShouldShowDerivedCollectionFlowSummary(task).Returns(true);
+        _applicationState.CalculateTaskStatus(default!, default!, default!, default, default!)
+            .ReturnsForAnyArgs(Domain.Models.TaskStatus.Completed);
+
+        var state = EditablePageState("", task.TaskId);
+        state.CurrentPageId = string.Empty;
+        var result = await _service.ExecuteAsync(state, EmptyPostedFields(), null);
+
+        Assert.Equal(FormEngineOutcomeKind.Redirect, result.Kind);
+        Assert.Equal("/applications/REF-1", result.RedirectUrl);
+        await _applicationState.DidNotReceiveWithAnyArgs().SaveTaskStatusAsync(default, default!, default);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShouldMarkDerivedPageIncomplete_WhenCompletionNotRequested()
     {
         var page = CreatePage("p1", returnToSummaryPage: false);
