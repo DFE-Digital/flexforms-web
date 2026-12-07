@@ -1583,6 +1583,11 @@
 
     function dashboardEditor() {
         var root = doc.root;
+        var organisationNames = root.organisationNames;
+        var builtInColumns = organisationNames && organisationNames.collectionFieldId && organisationNames.typeFieldId
+            && organisationNames.namePathsByType && Object.keys(organisationNames.namePathsByType).length
+            ? BUILT_IN_COLUMNS.concat([{ value: 'organisationNames', label: 'Organisation names' }])
+            : BUILT_IN_COLUMNS;
         var columns = root.dashboard && Array.isArray(root.dashboard.columns) ? root.dashboard.columns : null;
         if (!columns || !columns.length) {
             return startCustomising(
@@ -1610,10 +1615,10 @@
                 emptyText: 'There are no columns.',
                 renumber: function () { columns.forEach(function (column, index) { column.order = (index + 1) * 10; }); },
                 key: function (column) {
-                    return column.header || (isFieldColumn(column) ? column.fieldId || 'Answer not chosen' : choiceLabel(BUILT_IN_COLUMNS, column.id));
+                    return column.header || (isFieldColumn(column) ? column.fieldId || 'Answer not chosen' : choiceLabel(builtInColumns, column.id));
                 },
                 value: function (column) {
-                    if (!isFieldColumn(column)) return 'Built in: ' + choiceLabel(BUILT_IN_COLUMNS, column.id);
+                    if (!isFieldColumn(column)) return 'Built in: ' + choiceLabel(builtInColumns, column.id);
                     if (listTitleFor(column.fieldId)) return 'The whole list "' + listTitleFor(column.fieldId) + '": choose a question in it';
                     return 'Answer: ' + (column.fieldId ? choiceLabel(choices, column.fieldId) : 'not chosen');
                 },
@@ -1646,7 +1651,7 @@
                                 onChange: function (value) { column.fieldId = value; markDirty(); renderInspector(); }
                             })
                             : selectInput({
-                                id: 'tpl-column-system', label: 'Built-in column', value: column.id, items: BUILT_IN_COLUMNS,
+                                id: 'tpl-column-system', label: 'Built-in column', value: column.id, items: builtInColumns,
                                 onChange: function (value) { column.id = value; markDirty(); }
                             }),
                         textInput({

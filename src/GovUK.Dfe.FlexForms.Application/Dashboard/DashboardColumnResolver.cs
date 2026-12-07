@@ -10,7 +10,10 @@ public sealed record DashboardColumn(
     string Header,
     DashboardColumnKind Kind,
     string? FieldId,
-    int Order);
+    int Order)
+{
+    public OrganisationNamesBinding? OrganisationNames { get; init; }
+}
 
 public enum DashboardColumnKind
 {
@@ -30,6 +33,7 @@ public static class DashboardColumnResolver
     public const string SystemAction = "action";
     public const string SystemLeadApplicantName = "leadApplicantName";
     public const string SystemLeadApplicantEmail = "leadApplicantEmail";
+    public const string SystemOrganisationNames = "organisationNames";
 
     private static readonly IReadOnlyDictionary<string, string> DefaultSystemHeaders =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -40,7 +44,8 @@ public static class DashboardColumnResolver
             [SystemStatus] = "Status",
             [SystemAction] = "Action",
             [SystemLeadApplicantName] = "Lead applicant",
-            [SystemLeadApplicantEmail] = "Lead applicant email"
+            [SystemLeadApplicantEmail] = "Lead applicant email",
+            [SystemOrganisationNames] = "Organisation names"
         };
 
     /// <summary>
@@ -112,12 +117,23 @@ public static class DashboardColumnResolver
                 ? defaultHeader
                 : definition.Header.Trim();
 
+            var showsOrganisationNames = systemId.Equals(SystemOrganisationNames, StringComparison.OrdinalIgnoreCase);
+            var organisationNames = showsOrganisationNames ? template?.OrganisationNames : null;
+            if (showsOrganisationNames
+                && (string.IsNullOrWhiteSpace(organisationNames?.CollectionFieldId)
+                    || string.IsNullOrWhiteSpace(organisationNames.TypeFieldId)
+                    || organisationNames.NamePathsByType is not { Count: > 0 }))
+                continue;
+
             resolved.Add(new DashboardColumn(
                 Key: systemId,
                 Header: systemHeader,
                 Kind: DashboardColumnKind.System,
                 FieldId: null,
-                Order: order));
+                Order: order)
+            {
+                OrganisationNames = organisationNames
+            });
         }
 
         if (resolved.Count == 0)

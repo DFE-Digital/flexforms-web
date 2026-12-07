@@ -201,7 +201,7 @@ The applications dashboard shows default columns until you choose your own.
 2. Use **Change**, **Move up**, **Move down** and **Remove** on each column.
 3. Select **Add a column** to add one, then choose:
    - **An answer**: pick the answer and give the column a heading; or
-   - **Something built in**: reference, date started, date submitted, status or action. **Lead applicant name** and **Lead applicant email** are also available. They are not added when you select **Choose the columns**.
+   - **Something built in**: reference, date started, date submitted, status or action. **Lead applicant name** and **Lead applicant email** are also available. **Organisation names** is available when the template's `organisationNames` binding is configured; see [the designer manual](Form-Template-Designer-Manual.md#organisation-name-column-binding). These optional columns are not added when you select **Choose the columns**.
 4. Select **Done**.
 
 Answers are grouped by task, in the order applicants see them. Each repeatable list has its own group with the questions inside it. You can't choose a whole list, because it would show as raw data. If a column already shows a whole list, Template Studio warns you; choose one of the list's questions instead.

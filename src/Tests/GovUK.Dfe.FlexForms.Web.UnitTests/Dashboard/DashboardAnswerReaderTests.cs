@@ -1,11 +1,42 @@
 using System.Text;
 using System.Text.Json;
 using GovUK.Dfe.FlexForms.Application.Dashboard;
+using GovUK.Dfe.FlexForms.Domain.Models;
 
 namespace GovUK.Dfe.FlexForms.Web.UnitTests.Dashboard;
 
 public class DashboardAnswerReaderTests
 {
+    [Fact]
+    public void GetOrganisationNames_ReadsEachItemsSelectedTypeInEntryOrder()
+    {
+        var formData = DashboardAnswerReader.ParseFormData("""
+            {
+              "organisations": [
+                { "type": "school", "school": { "name": "Oak School" } },
+                { "type": "trust", "school": { "name": "Old School" }, "trust": { "name": "Anne Trust" } },
+                { "type": "school", "school": { "name": "Elm School" } },
+                { "type": "trust", "trust": { "name": "Elm Trust" } },
+                { "type": "trust" },
+                { "type": "unmapped" }
+              ]
+            }
+            """);
+        var binding = new OrganisationNamesBinding
+        {
+            CollectionFieldId = "organisations",
+            TypeFieldId = "type",
+            NamePathsByType = new Dictionary<string, string>
+            {
+                ["school"] = "school.name",
+                ["trust"] = "trust.name"
+            }
+        };
+
+        Assert.Equal("Oak School, Anne Trust, Elm School, Elm Trust",
+            DashboardAnswerReader.GetOrganisationNames(binding, formData));
+    }
+
     [Fact]
     public void GetDisplayValue_ReadsSimpleField()
     {

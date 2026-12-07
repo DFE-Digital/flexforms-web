@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using GovUK.Dfe.FlexForms.Domain.Models;
 
 namespace GovUK.Dfe.FlexForms.Application.Dashboard;
 
@@ -96,6 +97,36 @@ public static class DashboardAnswerReader
         // Field lives inside a collection item (e.g. incomingTrustsSearch-field-flow.name).
         var propertyPathRemainder = remainder.Select(s => s.Name).ToList();
         return JoinFromAllCollections(formData, first.Name, propertyPathRemainder, first.Index);
+    }
+
+    public static string GetOrganisationNames(
+        OrganisationNamesBinding binding,
+        IReadOnlyDictionary<string, object> formData)
+    {
+        if (string.IsNullOrWhiteSpace(binding.CollectionFieldId)
+            || string.IsNullOrWhiteSpace(binding.TypeFieldId)
+            || binding.NamePathsByType is not { Count: > 0 } paths
+            || !formData.TryGetValue(binding.CollectionFieldId, out var collection)
+            || !TryGetCollectionItems(collection, out var items))
+        {
+            return string.Empty;
+        }
+
+        var names = new List<string>();
+        foreach (var item in items)
+        {
+            if (!TryGetItemValue(item, binding.TypeFieldId, out var type) || type is null
+                || !paths.TryGetValue(FormatValue(type), out var namePath))
+            {
+                continue;
+            }
+
+            var name = GetDisplayValue(namePath, item);
+            if (!string.IsNullOrWhiteSpace(name))
+                names.Add(name);
+        }
+
+        return string.Join(", ", names);
     }
 
     private static string JoinFromAllCollections(

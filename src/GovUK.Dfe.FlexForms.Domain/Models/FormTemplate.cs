@@ -72,6 +72,9 @@ namespace GovUK.Dfe.FlexForms.Domain.Models
         [JsonPropertyName("dashboard")]
         public DashboardConfiguration? Dashboard { get; set; }
 
+        [JsonPropertyName("organisationNames")]
+        public OrganisationNamesBinding? OrganisationNames { get; set; }
+
         /// <summary>
         /// Optional rows on the application task list (reference, version, lead applicant, etc.).
         /// When omitted, the default system rows are shown.

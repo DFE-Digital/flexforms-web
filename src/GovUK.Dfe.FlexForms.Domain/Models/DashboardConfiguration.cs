@@ -3,6 +3,19 @@ using System.Text.Json.Serialization;
 
 namespace GovUK.Dfe.FlexForms.Domain.Models;
 
+/// <summary>Maps each saved organisation type to its name within a collection item.</summary>
+public sealed class OrganisationNamesBinding
+{
+    [JsonPropertyName("collectionFieldId")]
+    public string CollectionFieldId { get; set; } = string.Empty;
+
+    [JsonPropertyName("typeFieldId")]
+    public string TypeFieldId { get; set; } = string.Empty;
+
+    [JsonPropertyName("namePathsByType")]
+    public Dictionary<string, string> NamePathsByType { get; set; } = new();
+}
+
 /// <summary>
 /// Optional dashboard layout for the applications list, stored on the template JSON.
 /// Headings always come from the latest published template (Policy 1); cell values
@@ -24,7 +37,8 @@ public class DashboardConfiguration
 /// <summary>
 /// A single dashboard column. Use <c>type: "system"</c> for built-in columns
 /// (<c>reference</c>, <c>dateStarted</c>, <c>dateSubmitted</c>, <c>status</c>, <c>action</c>,
-/// <c>leadApplicantName</c>, <c>leadApplicantEmail</c>)
+/// <c>leadApplicantName</c>, <c>leadApplicantEmail</c>, and <c>organisationNames</c> when
+/// <see cref="FormTemplate.OrganisationNames"/> is configured)
 /// or <c>type: "field"</c> with a stable form <see cref="FieldId"/>.
 /// </summary>
 [ExcludeFromCodeCoverage]

@@ -177,6 +177,7 @@ In Transfer: “Trust details” uses a collection; “Reason and benefits” us
 | `contributorPattern` | When `true` (default), invite-contributor features are available. Set `false` to hide them. |
 | `contributorRoleId` | Optional GUID of a custom tenant role used as **tenant membership** for new invitees who are not already in the tenant. What they can do on the application is chosen by the lead applicant on the invite page. Admin, SuperAdmin and Administrator are rejected. See §3.3. |
 | `dashboard` | Optional. Configures applications-dashboard columns (see §3.1). |
+| `organisationNames` | Optional binding for the `organisationNames` dashboard system column. Configure this before selecting the column (see §3.1). |
 | `applicationMetaData` | Optional. Configures the metadata block on the application task list (see §3.2). |
 | `displayCopy` | Optional. Per-template headings and buttons. A blank field uses the wording from Organisation settings. If that is also blank, the FlexForms default wording is used. See §3.4. |
 | `emailTemplates` | Optional. GOV.UK Notify template IDs for this form. Keys match tenant `EmailTemplates` (for example `ApplicationSubmitted`). A blank or missing key keeps the tenant setting. See §3.5. |
@@ -203,7 +204,7 @@ The applications dashboard always uses column **headings** from the **latest pub
 |----------|---------|
 | `columns` | Ordered list of columns. When omitted, the default system columns are used. |
 | `type` | `"system"` or `"field"`. If omitted and `fieldId` is set, treated as `"field"`. |
-| `id` | System column id: `reference`, `dateStarted`, `dateSubmitted`, `status`, `action`. Optional, and not in the default set: `leadApplicantName`, `leadApplicantEmail`. |
+| `id` | System column id: `reference`, `dateStarted`, `dateSubmitted`, `status`, `action`. Optional, and not in the default set: `leadApplicantName`, `leadApplicantEmail`, and `organisationNames` (requires the root-level `organisationNames` binding below). |
 | `fieldId` | Stable answer key for a field column. **Do not rename casually** — it is the contract across versions. |
 | `header` | Column heading. Required for field columns (falls back to `fieldId` if blank). Optional override for system columns. |
 | `order` | Lower first. If omitted, array order is used (`10`, `20`, …). |
@@ -214,7 +215,25 @@ The applications dashboard always uses column **headings** from the **latest pub
 - If you only list field columns, default system columns are merged in automatically.
 - An `action` column is always kept so users can open an application.
 - `leadApplicantName` and `leadApplicantEmail` show the current lead applicant. They are allowed only when you list them. They are not part of the default columns. After the lead applicant is changed, the cell shows the new person.
+- `organisationNames` shows the mapped names for items in a collection, joined with commas in collection order. It is available only when the root-level binding below is configured; Template Studio does not edit that binding, so add it through the template JSON editor first.
 - Prefer scalar fields (text, date, radios, select). Uploads are a poor fit for a table cell.
+
+#### Organisation-name column binding
+
+Set the optional root-level `organisationNames` object alongside `dashboard`. `collectionFieldId` is the collection answer id, `typeFieldId` is the type answer id in each item, and `namePathsByType` maps each saved type answer value to the name path inside that item. Paths use the same dotted-property lookup as other dashboard collection answers. The dashboard omits an item when its type is unmapped or its mapped name is blank.
+
+```json
+"organisationNames": {
+  "collectionFieldId": "organisations",
+  "typeFieldId": "type",
+  "namePathsByType": {
+    "school": "school.name",
+    "trust": "trust.name"
+  }
+}
+```
+
+The `organisationNames` built-in option appears in Template Studio only when this binding has both ids and at least one type-to-name path. Select it in `dashboard.columns` like any other system column.
 
 **Collection-flow fields**
 

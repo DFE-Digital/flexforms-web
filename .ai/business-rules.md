@@ -36,7 +36,7 @@ Web calls API submit. File-validation banners update via SignalR; preview/submit
 
 ## Custom statuses
 
-Labels from API; Web dashboard columns are template-driven (`DashboardColumnResolver`).
+Labels from API; Web dashboard columns are template-driven (`DashboardColumnResolver`). **Verified**: the optional `organisationNames` system column uses the template's root-level `OrganisationNamesBinding` to map each collection item's saved type to its name path; names with non-empty values are joined in collection order (`DashboardColumnResolver`, `DashboardAnswerReader`, `DashboardApplicationsService`).
 
 ## Complex field name
 
