@@ -1908,6 +1908,13 @@
                 onChange: function (value) { root.defaultFieldRequirementPolicy = value; restructured(); }
             }),
             checkbox({
+                id: 'tpl-autocomplete-tasks',
+                label: 'Mark a task complete automatically when all its required questions are answered',
+                hint: 'Applicants no longer have to confirm each task. Individual tasks can override this.',
+                checked: root.autocompleteTaskWhenAllRequiredFieldsAnswered === true,
+                onChange: function (checked) { root.autocompleteTaskWhenAllRequiredFieldsAnswered = checked || null; edited(path); }
+            }),
+            checkbox({
                 id: 'tpl-hide-single-label',
                 label: 'Use the page heading as the question when a page has one question',
                 hint: 'The question label is hidden so it isn\'t repeated under the heading.',
@@ -2054,6 +2061,21 @@
             checkbox({
                 id: 'tpl-task-visible', label: 'Show this task on the task list', checked: task.visibleInTaskList !== false,
                 onChange: function (checked) { task.visibleInTaskList = checked; edited(path); }
+            }),
+            radios({
+                name: 'tpl-task-autocomplete',
+                legend: 'Mark this task complete automatically when all required questions are answered',
+                value: task.autocompleteTaskWhenAllRequiredFieldsAnswered === true ? 'yes'
+                    : task.autocompleteTaskWhenAllRequiredFieldsAnswered === false ? 'no' : 'inherit',
+                items: [
+                    { value: 'inherit', label: 'Use the template setting' },
+                    { value: 'yes', label: 'Yes' },
+                    { value: 'no', label: 'No' }
+                ],
+                onChange: function (value) {
+                    task.autocompleteTaskWhenAllRequiredFieldsAnswered = value === 'yes' ? true : value === 'no' ? false : null;
+                    edited(path);
+                }
             }),
             taskTypeSetting(path, task)
         ];

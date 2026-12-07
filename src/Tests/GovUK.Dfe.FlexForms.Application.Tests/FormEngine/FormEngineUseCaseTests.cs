@@ -146,6 +146,26 @@ public class CompleteFormTaskServiceTests
             Domain.Models.TaskStatus.InProgress);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_ShouldNotChangeStatus_WhenTaskAutoCompletes(bool isTaskCompleted)
+    {
+        var task = CreateTask("t1");
+        task.AutocompleteTaskWhenAllRequiredFieldsAnswered = true;
+        var state = State(task, isTaskCompleted);
+        _applicationState.CalculateTaskStatus(default!, default!, default!, default, default)
+            .ReturnsForAnyArgs(Domain.Models.TaskStatus.Completed);
+        _fieldRequirements.GetMissingRequiredFieldsWithMessages(default!, default!, default!, default)
+            .ReturnsForAnyArgs(new Dictionary<string, string> { ["name"] = "Enter a name" });
+
+        var result = await _service.ExecuteAsync(state);
+
+        Assert.Equal(FormEngineOutcomeKind.Redirect, result.Kind);
+        Assert.Equal("/applications/REF-1", result.RedirectUrl);
+        await _applicationState.DidNotReceiveWithAnyArgs().SaveTaskStatusAsync(default, default!, default);
+    }
+
     [Fact]
     public async Task ExecuteAsync_ShouldRedirectToTaskList_WhenTaskCanBeCompleted()
     {

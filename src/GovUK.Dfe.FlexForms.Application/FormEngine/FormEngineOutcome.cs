@@ -18,7 +18,7 @@ public enum FormEngineOutcomeKind
 /// <summary>
 /// HTTP-agnostic result of a form-engine use case. The PageModel maps this to <c>Page()</c> / <c>Redirect()</c>.
 /// </summary>
-public sealed class FormEngineOutcome
+public sealed record FormEngineOutcome
 {
     public FormEngineOutcomeKind Kind { get; init; }
 

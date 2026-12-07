@@ -102,6 +102,8 @@ public partial class TemplateStudioPreviewModel(
 
     public bool IsCompleted(string taskId) => _state?.Completed.Contains(taskId) == true;
 
+    public bool IsAutoCompleteEnabled => TaskModel.IsAutoCompleteEnabled(Task, Template);
+
     public IActionResult OnPost()
     {
         Schema = TemplateStudioSchemaTransport.Decode(Schema);

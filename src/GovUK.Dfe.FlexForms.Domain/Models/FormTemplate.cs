@@ -78,5 +78,12 @@ namespace GovUK.Dfe.FlexForms.Domain.Models
         /// </summary>
         [JsonPropertyName("applicationMetaData")]
         public ApplicationMetadataConfiguration? ApplicationMetaData { get; set; }
+
+        /// <summary>
+        /// When true, tasks are automatically marked as completed once all required fields are answered.
+        /// Tasks can override this with their own setting.
+        /// </summary>
+        [JsonPropertyName("autocompleteTaskWhenAllRequiredFieldsAnswered")]
+        public bool? AutocompleteTaskWhenAllRequiredFieldsAnswered { get; set; }
     }
 }
