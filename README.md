@@ -13,7 +13,8 @@ Template authoring guide: [`docs/Form-Template-Designer-Manual.md`](docs/Form-Te
 ## Features
 
 - **Platform bootstrap** — Host config from API at startup; per-request tenant config for Target `Web`
-- **Template-driven form engine** — Tasks, pages, fields, conditional logic, collection & derived flows
+- **Template-driven form engine** — Tasks, pages, fields, conditional logic, collection & derived flows, display-only **text blocks** (`dynamic-text-display`) with `{field.*}` / `{user.*}` placeholders
+- **Template Studio text blocks** — Author markdown text blocks separately from questions; insert placeholders; optional check-your-answers preview rows
 - **Auth** — DfE Sign-In (OIDC) and optional Entra SSO, with cookie sessions and API token exchange
 - **Shared Data Protection** — Azure Blob + Key Vault key ring so session cookies work across replicas
 - **Admin area** — Template Manager, User Manager, Role Manager, Event mappings (Admin), Tenant Settings (including email placeholder mappings)

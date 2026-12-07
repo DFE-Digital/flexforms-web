@@ -633,6 +633,12 @@ Multi-line without the character-count widget. Use `character-count` when you ne
 }
 ```
 
+Each option may also have an optional `tooltip`, shown as a hint under that option's label. It is Markdown, like the question-level `tooltip`, and is rendered for `radios` only:
+
+```json
+{ "value": "Multi-academy trust", "label": "Multi-academy trust", "tooltip": "An academy trust with more than one academy." }
+```
+
 **Critical:** Conditional logic compares against **`options[].value`**, not `label`.  
 Yes/No in Transfer is usually `"yes"` / `"no"` (lowercase). Elsewhere you may see `"Yes"` / `"No"` — be consistent and match rules exactly.
 

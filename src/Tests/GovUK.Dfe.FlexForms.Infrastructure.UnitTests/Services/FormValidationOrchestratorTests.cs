@@ -405,6 +405,27 @@ public class FormValidationOrchestratorTests
     }
 
     [Fact]
+    public void ValidatePage_skips_validation_for_dynamic_text_display()
+    {
+        var fieldRequirementService = Substitute.For<IFieldRequirementService>();
+        fieldRequirementService.IsFieldRequired(Arg.Any<Field>(), Arg.Any<FormTemplate>()).Returns(true);
+        var orchestrator = CreateExplicitOrchestrator(fieldRequirementService);
+        var template = new FormTemplate
+        {
+            TemplateId = "t1",
+            TemplateName = "Template",
+            Description = "Template",
+            TaskGroups = [],
+            DefaultFieldRequirementPolicy = "required"
+        };
+        var page = CreatePage(("signature", FormFieldTypes.DynamicTextDisplay, []));
+
+        var result = orchestrator.ValidatePage(page, [], template);
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
     public void ValidatePage_when_regex_rule_fails_then_returns_error()
     {
         var orchestrator = CreateExplicitOrchestrator();
