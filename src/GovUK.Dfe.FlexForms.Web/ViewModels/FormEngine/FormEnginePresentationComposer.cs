@@ -6,6 +6,7 @@ using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
 using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
 using GovUK.Dfe.FlexForms.Web.Utilities;
+using Microsoft.AspNetCore.Http;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
 namespace GovUK.Dfe.FlexForms.Web.ViewModels.FormEngine;
@@ -17,7 +18,9 @@ public sealed class FormEnginePresentationComposer(
     IFieldFormattingService fieldFormattingService,
     IComplexFieldConfigurationService complexFieldConfigurationService,
     IInfectedUploadFilter infectedUploadFilter,
-    IDerivedCollectionFlowService derivedCollectionFlowService) : IFormEnginePresentationComposer
+    IDerivedCollectionFlowService derivedCollectionFlowService,
+    DynamicTextDisplayRenderer dynamicTextDisplayRenderer,
+    IHttpContextAccessor httpContextAccessor) : IFormEnginePresentationComposer
 {
     public ApplicationPreviewViewModel BuildPreview(FormEnginePresentationContext context)
     {
@@ -130,10 +133,28 @@ public sealed class FormEnginePresentationComposer(
                     Value = SummaryValueViewModel.FromStatusTag(status)
                 });
 
+                // One dictionary per item: the visibility evaluator caches its result per dictionary instance.
+                var placeholderData = MergePlaceholderData(context.FormData, declarationData);
+                foreach (var (key, value) in item.PrefilledData)
+                    placeholderData.TryAdd(key, value);
+
                 foreach (var page in (derivedFlow.Pages ?? []).OrderBy(p => p.PageOrder))
                 {
                     foreach (var field in page.Fields.OrderBy(f => f.Order))
                     {
+                        if (FormFieldTypes.IsDisplayOnly(field.Type)
+                            && context.IsFieldHiddenForItem(field.FieldId, placeholderData))
+                            continue;
+
+                        if (TryBuildTextBlockPreviewRow(field, placeholderData) is { } textBlockRow)
+                        {
+                            rows.Add(textBlockRow);
+                            continue;
+                        }
+
+                        if (FormFieldTypes.IsDisplayOnly(field.Type))
+                            continue;
+
                         var fieldValue = declarationData.TryGetValue(field.FieldId, out var v)
                             ? v?.ToString() ?? string.Empty
                             : string.Empty;
@@ -196,6 +217,46 @@ public sealed class FormEnginePresentationComposer(
         return SummaryValueViewModel.FromHtml(ToHtmlBreaks(fieldValue));
     }
 
+    private SummaryRowViewModel? TryBuildTextBlockPreviewRow(
+        Field field,
+        IReadOnlyDictionary<string, object> placeholderData)
+    {
+        if (!FormFieldTypes.IsDisplayOnly(field.Type) || field.ShowInPreview != true)
+            return null;
+
+        var labelTemplate = string.IsNullOrWhiteSpace(field.PreviewLabel)
+            ? field.Label.Value
+            : field.PreviewLabel;
+        var contentTemplate = string.IsNullOrWhiteSpace(field.PreviewContent)
+            ? field.Content
+            : field.PreviewContent;
+        var user = httpContextAccessor.HttpContext?.User;
+        var key = dynamicTextDisplayRenderer.RenderPlainLabel(labelTemplate, placeholderData, user);
+        var html = dynamicTextDisplayRenderer.Render(contentTemplate, placeholderData, user);
+        if (string.IsNullOrWhiteSpace(html))
+            return null;
+
+        return new SummaryRowViewModel
+        {
+            Key = string.IsNullOrWhiteSpace(key) ? field.Label.Value : key,
+            Value = SummaryValueViewModel.FromHtml(html)
+        };
+    }
+
+    private static Dictionary<string, object> MergePlaceholderData(
+        IReadOnlyDictionary<string, object> applicationData,
+        IReadOnlyDictionary<string, object>? itemData)
+    {
+        var merged = new Dictionary<string, object>(applicationData);
+        if (itemData is null)
+            return merged;
+
+        foreach (var (key, value) in itemData)
+            merged[key] = value;
+
+        return merged;
+    }
+
     private List<SummaryRowViewModel> BuildCollectionPreviewRows(
         FormEnginePresentationContext context,
         TaskModel task)
@@ -241,6 +302,18 @@ public sealed class FormEnginePresentationComposer(
                             ? SummaryValueViewModel.NotAnswered
                             : BuildPreviewCollectionFieldValue(context, task, col.Field, value)
                     });
+                }
+
+                var placeholderData = MergePlaceholderData(context.FormData, expandedItem);
+                foreach (var page in (flow.Pages ?? []).OrderBy(p => p.PageOrder))
+                {
+                    foreach (var field in page.Fields.OrderBy(f => f.Order))
+                    {
+                        if (context.IsFieldHiddenForItem(field.FieldId, item))
+                            continue;
+                        if (TryBuildTextBlockPreviewRow(field, placeholderData) is { } textBlockRow)
+                            rows.Add(textBlockRow);
+                    }
                 }
             }
         }
@@ -300,6 +373,15 @@ public sealed class FormEnginePresentationComposer(
         {
             foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !context.IsFieldHidden(f.FieldId)))
             {
+                if (TryBuildTextBlockPreviewRow(field, context.FormData) is { } textBlockRow)
+                {
+                    rows.Add(textBlockRow);
+                    continue;
+                }
+
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                    continue;
+
                 var fieldValue = fieldFormattingService.GetFieldValue(field.FieldId, context.FormData);
                 var hasValue = fieldFormattingService.HasFieldValue(field.FieldId, context.FormData);
 
@@ -588,6 +670,10 @@ public sealed class FormEnginePresentationComposer(
             }
 
             var changeUrl = $"/applications/{context.ReferenceNumber}/{context.TaskId}/flow/{flow.FlowId}/{(item.TryGetValue("id", out var changeItemId) ? changeItemId?.ToString() : string.Empty)}/{pageId}";
+            // Fragment per column so adjacent Change links on the same page do not share an href (WAVE "Redundant link").
+            // Targets the question wrapper rendered for every field type (see QuestionAnchor / FieldRendererService),
+            // not Data_{FieldId}, which is a hidden input for autocomplete and absent for uploads.
+            var fieldChangeUrl = changeUrl + Services.QuestionAnchor.Fragment(col.Field);
             var changeHiddenText = $"{col.Label} for {memberTitle}";
 
             SummaryValueViewModel valueVm;
@@ -622,7 +708,7 @@ public sealed class FormEnginePresentationComposer(
             {
                 Key = col.Label,
                 Value = valueVm,
-                ChangeUrl = changeUrl,
+                ChangeUrl = fieldChangeUrl,
                 ChangeHiddenText = changeHiddenText
             });
         }

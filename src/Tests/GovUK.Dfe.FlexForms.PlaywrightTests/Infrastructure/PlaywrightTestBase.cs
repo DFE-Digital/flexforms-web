@@ -113,7 +113,8 @@ public abstract class PlaywrightTestBase : PageTest
     {
         if (!EnableSignalR)
         {
-            // The application's Cypress flag skips SignalR to avoid WebSocket proxy issues.
+            // notifications.js skips SignalR when window.Cypress is set, to avoid WebSocket proxy issues. The name
+            // is left over from the old Cypress suite; renaming it means changing notifications.js too.
             // Set on the context, not the page, so tabs the test opens (the Template Studio preview) get it too.
             // Without it those tabs fetch /internal/hub-ticket and /notifications/unread on every load; each of
             // those requests rewrites the shared session and can overwrite the preview's answers.
@@ -235,7 +236,8 @@ public abstract class PlaywrightTestBase : PageTest
         return headed is "1" or "true" or "TRUE";
     }
 
-    private static string CurrentTestArtifactsDirectory()
+    /// <summary>The current test's folder under <c>PW_ARTIFACTS_DIR</c>, which CI uploads when a run fails.</summary>
+    protected static string CurrentTestArtifactsDirectory()
     {
         var test = TestContext.CurrentContext.Test;
         var invalid = Path.GetInvalidFileNameChars();

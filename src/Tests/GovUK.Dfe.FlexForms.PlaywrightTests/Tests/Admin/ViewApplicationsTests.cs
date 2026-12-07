@@ -1,0 +1,54 @@
+using GovUK.Dfe.FlexForms.PlaywrightTests.Api;
+using GovUK.Dfe.FlexForms.PlaywrightTests.Api.Builders;
+using GovUK.Dfe.FlexForms.PlaywrightTests.Infrastructure;
+using GovUK.Dfe.FlexForms.PlaywrightTests.Pages;
+using GovUK.Dfe.FlexForms.PlaywrightTests.Pages.Admin;
+using GovUK.Dfe.FlexForms.PlaywrightTests.Pages.Components;
+using GovUK.Dfe.FlexForms.PlaywrightTests.Support;
+
+namespace GovUK.Dfe.FlexForms.PlaywrightTests.Tests.Admin;
+
+[TestFixture(Description = "Admin application management")]
+public sealed class ViewApplicationsTests : PlaywrightTestBase
+{
+    [SetUp]
+    public async Task AdminLoginAndNavigateToViewApplicationsAsync()
+    {
+        await LoginAsync("admin");
+        var adminPage = new AdminPage(Page);
+        await adminPage.GoToAsync();
+        await adminPage.OpenViewApplicationsAsync();
+    }
+
+    [TestCase(TestName = "Admin can delete an application and it is removed from the user's dashboard")]
+    [CiRetry]
+    public async Task AdminCanDeleteApplicationAndItIsRemovedFromUsersDashboardAsync()
+    {
+        var viewApplications = new ViewApplications(Page);
+        var dashboardPage = new DashboardPage(Page);
+
+        var applicationToDelete = await ApplicationApi.CreateApplicationAsync(
+            ApiClient, ApplicationBuilder.CreateApplicationRequest(ApiConfig.TemplateId));
+
+        await viewApplications.SelectATemplateAsync(TestData.DefaultTemplateName);
+        await viewApplications.DeleteApplicationAsync(applicationToDelete.ApplicationReference);
+        await viewApplications.SummaryCards
+            .WithReference(applicationToDelete.ApplicationReference)
+            .HasText("Deleted")
+            .VerifyAsync();
+
+        await dashboardPage.GoToAllApplicationsAsync();
+        await dashboardPage.ApplicationsTable
+            .WithReference(applicationToDelete.ApplicationReference)
+            .ColumnHasValue("Status", "Deleted")
+            .VerifyAsync();
+
+        // users should not be able to access deleted applications
+        await LoginAsync("default");
+        await dashboardPage.ExpectApplicationNotPresentAsync(applicationToDelete.ApplicationReference);
+
+        var taskList = new TaskListPage(Page);
+        await taskList.GoToAsync(applicationToDelete.ApplicationReference);
+        await new ErrorPage(Page).ExpectPageNotFoundAsync();
+    }
+}

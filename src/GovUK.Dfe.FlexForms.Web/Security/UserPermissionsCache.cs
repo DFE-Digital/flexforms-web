@@ -3,7 +3,6 @@ using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
 using GovUK.Dfe.FlexForms.Api.Client.Contracts;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 
 namespace GovUK.Dfe.FlexForms.Web.Security;
@@ -11,7 +10,6 @@ namespace GovUK.Dfe.FlexForms.Web.Security;
 /// <summary>
 /// Helpers for the in-memory user permissions cache used by <see cref="PermissionsCacheMiddleware"/>.
 /// </summary>
-[ExcludeFromCodeCoverage]
 public static class UserPermissionsCache
 {
     /// <summary>
@@ -108,7 +106,9 @@ public static class UserPermissionsCache
         }
         catch (ExternalApplicationsException ex) when (ex.StatusCode is 401 or 403)
         {
-            // Auth/authorisation failures must reach PermissionsCacheMiddleware (logout vs Forbidden).
+            // Auth/authorisation failures must reach PermissionsCacheMiddleware (Forbidden vs logout).
+            // Tenant-less paths such as /Error/* must be in AuthenticationPathExclusions so this
+            // rethrow cannot fire after a 404/400 redirect (no tenant → synthetic Exchange-401).
             throw;
         }
         catch (Exception ex)

@@ -2,6 +2,7 @@
 @inject Application.Interfaces.IComplexFieldConfigurationService ComplexFieldConfigurationService
 @using System.Text.Json
 @using GovUK.Dfe.FlexForms.Web.Extensions
+@using GovUK.Dfe.FlexForms.Domain.Models
 @using GovUK.Dfe.FlexForms.Web.Utilities
 
 @if (!ViewData.ModelState.IsValid)
@@ -57,10 +58,17 @@
     {
         @foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !Model.IsFieldHidden(f.FieldId)))
         {
+            if (FormFieldTypes.IsDisplayOnly(field.Type))
+            {
+                continue;
+            }
+
             var fieldValue = Model.GetFieldValue(field.FieldId);
             var hasValue = Model.HasFieldValue(field.FieldId);
             var formattedFieldValue = Model.GetFormattedFieldValue(field.FieldId);
             var changeUrl = $"/applications/{Model.ReferenceNumber}/{Model.TaskId}/{page.PageId}";
+            // Per-field fragment so adjacent Change links do not share an href (WAVE "Redundant link").
+            var fieldChangeUrl = changeUrl + GovUK.Dfe.FlexForms.Web.Services.QuestionAnchor.Fragment(field.FieldId);
 
             var fieldIdHyphenated = field.FieldId.Replace(" ", "-").ToLower();
 
@@ -148,7 +156,7 @@
                     <dd class="govuk-summary-list__actions">
                         @if (Model.IsApplicationEditable())
                         {
-                            <a class="govuk-link" href="@changeUrl" id="field-@fieldIdHyphenated-change-link" data-testid="field-@fieldIdHyphenated-change-link">
+                            <a class="govuk-link" href="@fieldChangeUrl" id="field-@fieldIdHyphenated-change-link" data-testid="field-@fieldIdHyphenated-change-link">
                                 Change<span class="govuk-visually-hidden"> @field.Label.Value</span>
                             </a>
                         }
@@ -426,7 +434,7 @@
                     <dd class="govuk-summary-list__actions">
                         @if (Model.IsApplicationEditable())
                         {
-                            <a class="govuk-link" href="@changeUrl" id="field-@fieldIdHyphenated-change-link" data-testid="field-@fieldIdHyphenated-change-link">
+                            <a class="govuk-link" href="@fieldChangeUrl" id="field-@fieldIdHyphenated-change-link" data-testid="field-@fieldIdHyphenated-change-link">
                                 Change<span class="govuk-visually-hidden"> @field.Label.Value</span>
                             </a>
                         }

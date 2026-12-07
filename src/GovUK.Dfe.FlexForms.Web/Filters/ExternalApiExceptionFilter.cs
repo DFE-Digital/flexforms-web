@@ -629,10 +629,24 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
             || HttpMethods.IsPatch(request.Method)
             || HttpMethods.IsDelete(request.Method);
 
-        private static bool IsAuthenticationFailureMessage(string? message) =>
-            message?.Contains("token", StringComparison.OrdinalIgnoreCase) == true
-            || message?.Contains("expired", StringComparison.OrdinalIgnoreCase) == true
-            || message?.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) == true;
+        /// <summary>
+        /// NSwag <c>ExternalApplicationsException.Message</c> appends status and the response body.
+        /// Only the leading line is the real API/client message — scanning the whole string
+        /// false-positives on JSON (and used to send ordinary 403s to Logout).
+        /// </summary>
+        private static bool IsAuthenticationFailureMessage(string? message)
+        {
+            if (string.IsNullOrEmpty(message))
+                return false;
+
+            var endOfFirstLine = message.IndexOf('\n');
+            if (endOfFirstLine >= 0)
+                message = message[..endOfFirstLine];
+
+            return message.Contains("token", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("expired", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase);
+        }
 
         private static bool IsApplicationRequest(PathString path)
         {

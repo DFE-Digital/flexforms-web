@@ -17,6 +17,13 @@ public interface IContributorService
     Task<IReadOnlyList<UserDto>> GetApplicationContributorsAsync(Guid applicationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Same as <see cref="GetApplicationContributorsAsync"/>, but returns <c>null</c> when the lookup fails
+    /// (API error, timeout) instead of an empty list. Use it when an empty result must not be mistaken for
+    /// "nobody is on this application", for example before changing or revoking someone's access.
+    /// </summary>
+    Task<IReadOnlyList<UserDto>?> TryGetApplicationContributorsAsync(Guid applicationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Invites a new contributor to an application
     /// </summary>
     /// <param name="applicationId">The application ID to invite contributor to</param>

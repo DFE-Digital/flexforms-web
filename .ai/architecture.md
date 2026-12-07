@@ -31,11 +31,11 @@ Health: `/health`, `/healthz`, `/liveness` with `.ShortCircuit()` so probes neve
 
 | Where | What happens | Why |
 |-------|--------------|-----|
-| `Security/UserPermissionsCache.RefreshAsync` | Logs and returns `null` for every exception except the no-membership denial (`TenantMembershipDenial`), which it rethrows | A permissions blip must not break page loads |
+| `Security/UserPermissionsCache.RefreshAsync` | Logs and returns `null` for transient failures; rethrows no-membership denial and ordinary 401/403 so `PermissionsCacheMiddleware` can route them | `/Error/*` must stay in `AuthenticationPathExclusions` — those pages skip tenant resolution, and a tenant-less refresh becomes synthetic `Exchange-401` |
 | Api.Client `TokenExchangeHandler` | Every exchange failure becomes a synthetic 401 `Exchange-401` and the forced-logout flag is set, except no EA user / no membership → 403 `Exchange-403-NoTenantMembership` | Callers only see "authenticated or not" |
 | Api.Client `TokenManagementMiddleware`, `Middleware/ActivityBasedTokenRefreshMiddleware` | Their own exceptions are logged and the request continues | Token housekeeping must not break the request |
-| Generated client (`Client.g.cs`) | A status the endpoint doesn't declare (for example 403 on most endpoints) throws an **untyped** `ExternalApplicationsException`; the body is only in `Response`, not `Result` | NSwag only types the declared responses |
-| `Filters/ExternalApiExceptionFilter` `IsAuthenticationFailureMessage`, `PermissionsCacheMiddleware.IsAuthenticationFailure` | A 403 whose message contains "token", "expired" or "unauthorized" (and some other phrases in the middleware) is treated as a logout | Word matching on API messages; avoid those words in user-facing 403 text |
+| Generated client (`Client.g.cs`) | A status the endpoint doesn't declare (for example 403 on most endpoints) throws an **untyped** `ExternalApplicationsException`; the body is only in `Response`, not `Result`. `Message` appends `Status:` and the response body | NSwag only types the declared responses; auth-failure word checks must use the first line of `Message` only |
+| `Filters/ExternalApiExceptionFilter` `IsAuthenticationFailureMessage`, `PermissionsCacheMiddleware.IsAuthenticationFailure` | A 403 whose **first-line** message contains "token", "expired" or "unauthorized" (and some other phrases in the middleware) is treated as a logout. `HttpRequestException` matches on `StatusCode`, not `Message.Contains("401")` | Word matching on API messages; avoid those words in user-facing 403 text |
 | CoreLibs `DistributedCacheAdapter` | A read error is treated as a cache miss | General caches; the session adapter must **not** do this (constraint 7) |
 | `UseStatusCodePages` (`Program.cs`) | A bare 401/403/404/5xx response becomes a redirect to the matching `/Error/*` page | Friendly pages for responses that have no body |
 

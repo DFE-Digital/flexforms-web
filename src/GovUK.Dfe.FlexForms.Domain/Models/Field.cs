@@ -38,5 +38,17 @@ public class Field
     [JsonPropertyName("complexField")]
     public ComplexField? ComplexField { get; set; }
 
+    [JsonPropertyName("content")]
+    public string? Content { get; set; }
+
+    [JsonPropertyName("showInPreview")]
+    public bool? ShowInPreview { get; set; }
+
+    [JsonPropertyName("previewLabel")]
+    public string? PreviewLabel { get; set; }
+
+    [JsonPropertyName("previewContent")]
+    public string? PreviewContent { get; set; }
+
     public string? Value { get; set; }
 }

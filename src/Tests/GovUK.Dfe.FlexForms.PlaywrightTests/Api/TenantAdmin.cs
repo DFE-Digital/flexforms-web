@@ -7,9 +7,6 @@ public static class TenantAdmin
 {
     private const string WebTarget = "Web";
     private const string ApplicationTerminologyCategory = "ApplicationTerminology";
-    private const string NotificationBannerCategory = "NotificationBanner";
-    private const string DashboardCategory = "Dashboard";
-    private const string ApplicationPreviewCategory = "ApplicationPreview";
 
     private static Task UpsertSafeSettingAsync(
         IAPIRequestContext request,
@@ -44,64 +41,4 @@ public static class TenantAdmin
             tenantId,
             ApplicationTerminologyCategory,
             JsonSerializer.Serialize(new { Singular = singular, Plural = plural }));
-
-    public static Task ClearNotificationBannerAsync(IAPIRequestContext request, string tenantId) =>
-        UpsertSafeSettingAsync(
-            request,
-            tenantId,
-            NotificationBannerCategory,
-            JsonSerializer.Serialize(new { Enabled = false, Heading = "Important", Message = "" }));
-
-    public static Task RestoreDashboardAsync(IAPIRequestContext request, string tenantId) =>
-        UpsertSafeSettingAsync(
-            request,
-            tenantId,
-            DashboardCategory,
-            JsonSerializer.Serialize(new
-            {
-                PageSize = 50,
-                EnableApplicationFilters = true,
-                MainHeading = "",
-                InProgressHeading = "",
-                StartNewHeading = "",
-                StartNewHint = "",
-                StartNewButtonText = ""
-            }));
-
-    public static Task RestoreApplicationPreviewAsync(IAPIRequestContext request, string tenantId) =>
-        UpsertSafeSettingAsync(
-            request,
-            tenantId,
-            ApplicationPreviewCategory,
-            JsonSerializer.Serialize(new
-            {
-                PageHeading = "",
-                SubmitHeading = "",
-                SubmitHint = "",
-                SubmitButtonText = "",
-                HideSubmitSection = false
-            }));
-
-    public static Task RestoreApplicationSubmittedPageAsync(IAPIRequestContext request, string tenantId) =>
-        UpsertApplicationSubmittedPageAsync(
-            request,
-            tenantId,
-            new
-            {
-                _default = new
-                {
-                    PanelTitle = "",
-                    BodyMarkdown = ""
-                }
-            });
-
-    public static Task UpsertApplicationSubmittedPageAsync(
-        IAPIRequestContext request,
-        string tenantId,
-        object payload) =>
-        UpsertSafeSettingAsync(
-            request,
-            tenantId,
-            "ApplicationSubmittedPage",
-            JsonSerializer.Serialize(payload));
 }

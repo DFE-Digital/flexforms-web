@@ -6,9 +6,13 @@ This Domain layer models **templates**, not EA aggregates (those live in the API
 
 Under `Domain/Models/`: `FormTemplate`, `Task`, `Page`, `Field`, conditional-logic types, collection/derived flow configuration (`MultiCollectionFlowConfiguration`, `DerivedCollectionFlowConfiguration`).
 
+**Display-only text blocks** (**Verified**): field type `dynamic-text-display` (`FormFieldTypes.DynamicTextDisplay`, `FormFieldTypes.IsDisplayOnly()`). JSON: `content` (markdown on the page), optional `showInPreview`, `previewLabel`, `previewContent` (check-your-answers when preview is on). No answer is stored; visibility rules still apply like other fields. flexforms-prism treats the type as display-only in catalogue building.
+
 `ComplexField.ValidationStatusText` (**Verified**) is an optional `validationStatusText` object (`pending`/`passed`/`failed`, type `FileValidationStatusText`) for upload questions; blank or missing keys keep the `FileValidationUi` defaults. flexforms-prism flattening may need to ignore the new property.
 
 `ComplexField.Label` (**Verified**) is an optional sentence name for one search question, stored as `complexField.label`. Blank keeps the tenant `FormEngine:ComplexFields` Label. Summary item labels use it as written. `ComplexField.ConfirmationTitle` (**Verified**) is an optional confirmation heading, stored as `confirmationTitle`. `{name}` is replaced with that sentence name. Blank keeps "Is this the right {name}?".
+
+`Option.Tooltip` (**Verified**) is an optional per-option hint, stored as `options[].tooltip` (Markdown, same handling as the question `tooltip`). It is rendered only for `radios` (`Views/Shared/Fields/_RadiosField.cshtml`, `govuk-radios-item-hint`, via `MarkdownSafe.RenderHintWithClass`); checkboxes, dropdowns and search ignore it. Template Studio edits it only for radios. flexforms-prism reads only `options[].value` and `label` (`TemplateCatalogueBuilder`, `FieldCatalogWriter`), so it needs no change for this property.
 
 `Domain/FormEngine/`: `FormRouteParser`, `FormStepPolicy`, `CheckboxValueNormalizer`.
 
@@ -22,4 +26,4 @@ Transport: saves (`ApplicationResponseService`) send Base64 and the API stores d
 
 ## Template Studio
 
-Client-side editor in `wwwroot/js/template-studio/` mutates the same JSON the engine consumes. Raw JSON tab is advanced mode.
+Client-side editor in `wwwroot/js/template-studio/` mutates the same JSON the engine consumes. Raw JSON tab is advanced mode. Text blocks are normal `fields[]` entries with type `dynamic-text-display`, edited separately from questions (`newTextBlock()`, `isDisplayOnlyType()` in `template-document.js`).

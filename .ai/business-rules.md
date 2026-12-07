@@ -7,8 +7,10 @@ API enforces persistence rules. Web enforces **navigation and UX** rules.
 **Verified** in `SaveFormPageService`:
 
 - Save-and-continue uses `SaveFormPageService`, **not** a simpler helper that ignores conditionals.
-- `returnToSummaryPage: true` still goes to the next **visible** page if a show-page conditional fires.
-- Last question in a task returns to summary even if `returnToSummaryPage` is false.
+- `navigationAfterSave` (`summary`, `linear` or `branch`) decides where a save goes. When it isn't set, `returnToSummaryPage: true` means `summary` and `false` means `linear` (`PageNavigationPolicy`).
+- `summary` goes to the task summary even when a show-page conditional reveals another page. The revealed page is listed on the summary and blocks completion until it is answered. To go straight to the revealed page, use `branch`.
+- `branch` goes to a page this page's answers reveal; if none, to the summary. `linear` goes to the next visible page in the task.
+- The last visible page in a task always returns to the summary, whatever these settings say.
 
 ## Live templates
 
@@ -20,9 +22,15 @@ Shown when template JSON `contributorPattern` is true (`ContributorPatternServic
 
 Invite page (`Contributors-Invite`) lets the lead applicant choose direct Application / ApplicationFiles grants for that invite (**Verified**). **View this {singular}** is always on (singular from template display copy, else Organisation `ApplicationTerminology`). Defaults follow the template `contributorRoleId` (`ContributorInviteDefaultAccess`): User / omitted → Change and all file options selected; any other role → view-only (Change off; View uploaded files on when the form has uploads). Labels use `ITemplateDisplayCopy.Singular` after `ITemplateCopyContext.Use` on the loaded template. The contributors list (`Contributors`) loads those grants with `GetContributorsAsync(..., includePermissionDetails: true)` and shows each invitee as a GOV.UK summary card (`ContributorAccessLabels` maps Application Read/Write and ApplicationFiles Read/Write/Delete to the same labels). File options are shown only when the template has an upload field (`TemplateUploadFieldDetector`, including pages under `Summary.Flows` / `Summary.DerivedFlows`). Upload or delete without “view files” still sends files Read. The API treats these flags as the effective grants for that application (re-invite replaces prior Application / ApplicationFiles grants; inviting the owner’s own email is rejected; role `Any` file read does not fill unticked boxes). GetMyPermissions returns `InviteScopedApplicationKeys` so Web claim reconstruction re-emits `ContributorInvite:{key}:Scope` markers. Template `contributorRoleId` still sets tenant membership only.
 
+Changing a contributor's permissions (**Verified**, web only): each contributor card on `Contributors` has a grey (secondary) **Edit permissions** button, rendered as a link, to `Contributors-Invite?contributorId={userId}`. That page (`ContributorsInviteModel.IsEditing`) shows name and email read-only, prefills the checkboxes from the contributor's current grants (`ContributorPermissionSelection.FromContributor`, same source as `ContributorAccessLabels`), and **Save changes** posts the same `AddContributorRequest` as an invite. No API change: the API treats a re-invite of an existing email as "replace this application's Application / ApplicationFiles grants". Name and email always come from the API contributor list for that `contributorId`, never from the posted form. The lookup uses `IContributorService.TryGetApplicationContributorsAsync` (returns `null` on API failure), so a failed lookup is not mistaken for a missing contributor: on load the form is hidden behind an error with Try again / Back to contributors, and on save the form is shown again with the chosen ticks and an error (nothing is saved or redirected as if it worked; see `.ai/known-pitfalls.md` 30). If the saved ticks equal the contributor's current ones, **Save changes** does not call the API and just returns to the list (no re-invite, so no repeat "access granted" email). The comparison uses `ContributorPermissionSelection.Normalised(ShowFilePermissions)` on both sides: upload or delete implies view uploaded files, and on a form with no upload fields the file options count as off, so existing file grants are left alone rather than cleared. Only a successful lookup that does not contain the contributor (for example removed in another tab) redirects back to the list. Side effect: the API raises `ContributorPermissionsGrantedEvent` on every re-invite, so the contributor gets the "access granted" email again on each save. Suppressing that would need an API change.
+
 ## File summary display
 
 Task summary filenames for complex uploads require tenant FormEngine `ComplexFields` `AllowMultiple: true`. Missing config → blank names though upload succeeded. Refresh tenant settings after changing FormEngine JSON.
+
+## Who can change an application
+
+**Verified** (`BaseFormPageModel.IsApplicationEditable`, `BaseFormPageModelTests`). Admins and SuperAdmins can change an application in any status; an admin save to a deleted application moves it back to In progress. Everyone else needs Write (or to be the lead applicant) and only while it is Created or In progress. A service-authenticated caller with an Admin role is not an admin. The API enforces the same rule (`ApplicationAmendmentPolicy`), so a stale page that posts anyway gets a 403, which `ExternalApiExceptionFilter` shows as the form with "You do not have permission to make changes to this application." (or the upload/delete equivalent), never a logout. On the standalone upload page (`/applications/{ref}/…/upload-file`) the filter instead sends the user back to the page's local return URL with the upload error saved in `IFormErrorStore`, and does so even when the 403 message mentions a token (`ExternalApiExceptionFilterTests`).
 
 ## Submit
 
@@ -35,3 +43,7 @@ Labels from API; Web dashboard columns are template-driven (`DashboardColumnReso
 ## Complex field name
 
 A search question can set `complexField.label`. That replaces the tenant `FormEngine:ComplexFields` Label in summary item labels and in the `{name}` part of the confirmation heading. Blank keeps the tenant Label. Template Studio edits it as **Name in a sentence**. `confirmationTitle` replaces the whole heading. Blank keeps "Is this the right {name}?".
+
+## Display-only text blocks
+
+Type `dynamic-text-display` is never required (`FieldRequirementService` + `FormFieldTypes.IsDisplayOnly`). Page save validation skips it (`FormValidationOrchestrator`). Task summary lists questions only (`_TaskSummary`). Check-your-answers preview shows optional markdown rows only when `showInPreview` is true (`FormEnginePresentationComposer`). New field types must be added to `TemplateValidationService.SupportedFieldTypes` or template save fails in admin.

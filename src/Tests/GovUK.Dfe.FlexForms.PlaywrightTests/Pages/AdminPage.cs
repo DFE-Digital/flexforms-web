@@ -9,14 +9,8 @@ public sealed class AdminPage(IPage page) : BasePage(page)
 
     public async Task GoToAsync() => await Page.GotoAsync("/admin");
 
-    public async Task MakeTemplateLiveAsync(string templateName) =>
-        await ClickTemplateActionAsync(templateName, "Make live");
-
     public async Task MakeTemplateNotLiveAsync(string templateName) =>
         await ClickTemplateActionAsync(templateName, "Make not live");
-
-    public async Task ExpectTemplateLiveAsync(string templateName) =>
-        await ExpectTemplateStatusAsync(templateName, "Live");
 
     public async Task ExpectTemplateNotLiveAsync(string templateName) =>
         await ExpectTemplateStatusAsync(templateName, "Not live");

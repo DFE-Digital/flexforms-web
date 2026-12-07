@@ -66,7 +66,12 @@ builder.Host.UseSerilog((context, _, loggerConfiguration) =>
         .WriteTo.Console(new PiiMaskingTextFormatter());
 });
 
-builder.Configuration.AddJsonFile("appsettings.bootstrap.json", optional: true, reloadOnChange: true);
+// The bootstrap file points at a deployed platform API. The integration test host supplies its own
+// stub address instead, so it can never call a real environment.
+if (!IntegrationTestEnvironment.IsActive(builder.Environment))
+{
+    builder.Configuration.AddJsonFile("appsettings.bootstrap.json", optional: true, reloadOnChange: true);
+}
 
 var platformBootstrap = builder.Configuration
     .GetSection(PlatformBootstrapOptions.SectionName)
@@ -153,7 +158,7 @@ builder.Configuration.AddEnvironmentVariables();
 
 ConfigurationManager configuration = builder.Configuration;
 
-builder.Services.AddPlatformTenantConfiguration(configuration);
+builder.Services.AddPlatformTenantConfiguration(configuration, builder.Environment);
 await builder.BootstrapPlatformHostConfigurationAsync();
 
 // Reverse proxies (Azure Container Apps, Front Door) forward original scheme/host; without this,
@@ -263,39 +268,8 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
     options.Filters.Add<RequestTimingResultFilter>();
 });
 
-builder.Services.AddRazorPages(options =>
-{
-    options.Conventions.AuthorizeFolder("/", "OpenIdConnectPolicy");
-    options.Conventions.AllowAnonymousToPage("/Logout");
-
-    options.Conventions.AuthorizePage("/Diagnostics", AdminAccessHelper.CanManageTenantSettingsPolicy);
-    
-    // Allow anonymous access to feedback pages
-    options.Conventions.AllowAnonymousToPage("/Feedback/Index");
-    options.Conventions.AllowAnonymousToPage("/Feedback/BugReport");
-    options.Conventions.AllowAnonymousToPage("/Feedback/SupportRequest");
-    options.Conventions.AllowAnonymousToPage("/Feedback/General");
-    options.Conventions.AllowAnonymousToPage("/Feedback/ThankYou");
-    
-    options.Conventions.AllowAnonymousToPage("/Shared/Cookies");
-
-    // Allow anonymous access to error pages
-    options.Conventions.AllowAnonymousToPage("/Error/NotFound");
-    options.Conventions.AllowAnonymousToPage("/Error/Forbidden");
-    options.Conventions.AllowAnonymousToPage("/Error/General");
-    options.Conventions.AllowAnonymousToPage("/Error/ServerError");
-    
-    // Allow anonymous access to test pages in non-production environments
-    if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test") || builder.Environment.IsStaging())
-    {
-        options.Conventions.AllowAnonymousToPage("/TestError");
-    }
-    
-    // Always allow anonymous access; pages return 404 unless the current tenant
-    // (or host) selects Test Authentication via TenantAuthSchemeSelector.
-    options.Conventions.AllowAnonymousToPage("/TestLogin");
-    options.Conventions.AllowAnonymousToPage("/TestLogout");
-})
+// Folder and page access rules live in PageAccessConventions; ExpectedPageSecurity.json pins the result.
+builder.Services.AddRazorPages(options => PageAccessConventions.Apply(options.Conventions, builder.Environment))
 .AddSessionStateTempDataProvider();
 
 // Add controllers for API endpoints
@@ -308,7 +282,6 @@ builder.Services.AddControllers(options =>
 
 builder.Services.AddHttpContextAccessor();
 
-// Register Cypress authentication services using CoreLibs pattern
 builder.Services.AddKeyedScoped<ICustomRequestChecker, InternalAuthRequestChecker>("internal");
 // Add confirmation interceptor filter globally for all MVC actions
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
@@ -855,7 +828,7 @@ await app.RunAsync();
 
 
 [ExcludeFromCodeCoverage]
-public static partial class Program
+public partial class Program
 {
     /// <summary>
     /// Clears the local auth cookie and session after IdP sign-out (or recoverable failure).

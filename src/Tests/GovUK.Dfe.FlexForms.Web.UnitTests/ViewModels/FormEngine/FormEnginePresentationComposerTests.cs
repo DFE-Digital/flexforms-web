@@ -4,7 +4,9 @@ using GovUK.Dfe.FlexForms.Application.FormEngine;
 using GovUK.Dfe.FlexForms.Application.Interfaces;
 using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
+using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
 using GovUK.Dfe.FlexForms.Web.ViewModels.FormEngine;
+using Microsoft.AspNetCore.Http;
 using NSubstitute;
 using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
@@ -24,8 +26,14 @@ public class FormEnginePresentationComposerTests
             .Returns(call => (call.Arg<IReadOnlyList<UploadDto>>() ?? []).ToList());
         _complexFields.GetConfiguration(Arg.Any<string>())
             .Returns(call => new ComplexFieldConfiguration { Id = call.Arg<string>() });
+        var httpContext = new DefaultHttpContext();
         _composer = new FormEnginePresentationComposer(
-            _formatting, _complexFields, _infectedFilter, _derivedFlows);
+            _formatting,
+            _complexFields,
+            _infectedFilter,
+            _derivedFlows,
+            new DynamicTextDisplayRenderer(_formatting),
+            new HttpContextAccessor { HttpContext = httpContext });
     }
 
     [Fact]
@@ -1323,6 +1331,113 @@ public class FormEnginePresentationComposerTests
     }
 
     [Fact]
+    public void BuildPreview_derived_flow_shows_text_block_preview_content_when_enabled()
+    {
+        var block = Field("signature", FormFieldTypes.DynamicTextDisplay, "Signature");
+        block.ShowInPreview = true;
+        block.PreviewContent = "Email: ada@example.test";
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [block])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        var blockRow = Assert.Single(rows, row => row.Key == "Signature");
+        Assert.Contains("ada@example.test", blockRow.Value.Html);
+        Assert.NotEqual(SummaryDisplayKind.NotAnswered, blockRow.Value.Kind);
+    }
+
+    [Fact]
+    public void BuildPreview_derived_flow_text_block_resolves_prefilled_source_placeholders()
+    {
+        var block = Field("blurb", FormFieldTypes.DynamicTextDisplay, "About");
+        block.ShowInPreview = true;
+        block.PreviewContent = "Org: {field.trustName}";
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [block])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([
+                new DerivedCollectionItem
+                {
+                    Id = "d1",
+                    DisplayName = "Trust A",
+                    PrefilledData = new Dictionary<string, object> { ["trustName"] = "Academy X" }
+                }
+            ]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+        _formatting.HasFieldValue("trustName", Arg.Any<Dictionary<string, object>>()).Returns(true);
+        _formatting.GetFormattedFieldValue("trustName", Arg.Any<Dictionary<string, object>>()).Returns("Academy X");
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        var blockRow = Assert.Single(rows, row => row.Key == "About");
+        Assert.Contains("Academy X", blockRow.Value.Html);
+    }
+
+    [Fact]
+    public void BuildPreview_derived_flow_omits_text_block_when_show_in_preview_is_off()
+    {
+        var block = Field("signature", FormFieldTypes.DynamicTextDisplay, "Signature");
+        block.ShowInPreview = false;
+        block.PreviewContent = "Should not appear";
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [block])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+
+        var rows = _composer.BuildPreview(Context(new Dictionary<string, object>(), Template(task)))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.DoesNotContain(rows, row => row.Key == "Signature");
+    }
+
+    [Fact]
+    public void BuildPreview_derived_flow_omits_text_block_hidden_for_the_item()
+    {
+        var shown = Field("shown", FormFieldTypes.DynamicTextDisplay, "Shown block");
+        shown.ShowInPreview = true;
+        shown.PreviewContent = "Visible text";
+        var hidden = Field("hidden", FormFieldTypes.DynamicTextDisplay, "Hidden block");
+        hidden.ShowInPreview = true;
+        hidden.PreviewContent = "Hidden by a rule";
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [shown, hidden])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+
+        var rows = _composer.BuildPreview(Context(
+                new Dictionary<string, object>(),
+                Template(task),
+                isFieldHiddenForItem: (fieldId, _) => fieldId == "hidden"))
+            .Groups.Single().Tasks.Single().Rows;
+
+        Assert.Single(rows, row => row.Key == "Shown block");
+        Assert.DoesNotContain(rows, row => row.Key == "Hidden block");
+    }
+
+    [Fact]
     public void BuildPreview_derived_flow_treats_null_declaration_value_as_not_answered()
     {
         var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [Field("chair", "text", "Chair")])]);
@@ -1783,7 +1898,7 @@ public class FormEnginePresentationComposerTests
 
         Assert.Equal(string.Empty, item.ItemId);
         Assert.Equal(string.Empty, item.Remove.ItemId);
-        Assert.Equal("/applications/REF-1/t1/flow/members//p1", item.Rows.Single().ChangeUrl);
+        Assert.Equal("/applications/REF-1/t1/flow/members//p1#question-fullName", item.Rows.Single().ChangeUrl);
     }
 
     [Fact]
@@ -1807,7 +1922,7 @@ public class FormEnginePresentationComposerTests
             .BuildCollectionFlows(Context(formData, Template(task), taskId: "t1"), task)
             .Single().Items.Single().Rows.Single();
 
-        Assert.Equal("/applications/REF-1/t1/flow/members/i1/", row.ChangeUrl);
+        Assert.Equal("/applications/REF-1/t1/flow/members/i1/#question-fullName", row.ChangeUrl);
         Assert.Equal("Full name for Item 1", row.ChangeHiddenText);
     }
 
@@ -1832,7 +1947,112 @@ public class FormEnginePresentationComposerTests
             .BuildCollectionFlows(Context(formData, Template(task), taskId: "t1"), task)
             .Single().Items.Single().Rows.Single();
 
-        Assert.Equal("/applications/REF-1/t1/flow/members/i1/p1", row.ChangeUrl);
+        Assert.Equal("/applications/REF-1/t1/flow/members/i1/p1#question-fullName", row.ChangeUrl);
+    }
+
+    [Theory]
+    [InlineData("text", null, null)]
+    [InlineData("autocomplete", null, null)]
+    [InlineData("complexField", "org-auto", "autocomplete")]
+    [InlineData("complexField", "upload-1", "upload")]
+    public void BuildCollectionFlows_change_link_targets_the_question_anchor_for_every_field_type(
+        string fieldType, string? complexFieldId, string? complexFieldKind)
+    {
+        // Data_{FieldId} is a hidden input for autocomplete and does not exist for uploads, so the
+        // fragment must target the question wrapper (QuestionAnchor) regardless of field type.
+        var field = Field("files", fieldType, "Files", complexFieldId: complexFieldId);
+        if (complexFieldId is not null)
+        {
+            _complexFields.GetConfiguration(complexFieldId)
+                .Returns(new ComplexFieldConfiguration { Id = complexFieldId, FieldType = complexFieldKind! });
+        }
+
+        var flow = CollectionFlow(
+            "docs",
+            "docList",
+            "Documents",
+            summaryColumns: [new FlowSummaryColumn { Field = "files", Label = "Files" }],
+            pages: [Page("p1", [field])]);
+        var task = Task("t1", "Docs", mode: FormStepPolicy.MultiCollectionFlowMode, flows: [flow]);
+        var formData = ItemsFormData(
+            "docList",
+            new Dictionary<string, object> { ["id"] = "i1", ["files"] = "value" });
+
+        _formatting.GetFormattedFieldValues("files", Arg.Any<Dictionary<string, object>>())
+            .Returns(["value"]);
+
+        var row = _composer
+            .BuildCollectionFlows(Context(formData, Template(task), taskId: "t1"), task)
+            .Single().Items.Single().Rows.Single();
+
+        Assert.Equal("/applications/REF-1/t1/flow/docs/i1/p1#question-files", row.ChangeUrl);
+        Assert.DoesNotContain("Data_", row.ChangeUrl);
+    }
+
+    [Fact]
+    public void BuildCollectionFlows_change_links_for_adjacent_columns_have_distinct_hrefs()
+    {
+        var flow = CollectionFlow(
+            "members",
+            "memberList",
+            "Members",
+            summaryColumns:
+            [
+                new FlowSummaryColumn { Field = "firstName", Label = "First name" },
+                new FlowSummaryColumn { Field = "lastName", Label = "Last name" }
+            ],
+            pages: [Page("p1", [Field("firstName", "text", "First name"), Field("lastName", "text", "Last name")])]);
+        var task = Task("t1", "Team", mode: FormStepPolicy.MultiCollectionFlowMode, flows: [flow]);
+        var formData = ItemsFormData(
+            "memberList",
+            new Dictionary<string, object> { ["id"] = "i1", ["firstName"] = "Ada", ["lastName"] = "Lovelace" });
+
+        _formatting.GetFormattedFieldValues("firstName", Arg.Any<Dictionary<string, object>>()).Returns(["Ada"]);
+        _formatting.GetFormattedFieldValues("lastName", Arg.Any<Dictionary<string, object>>()).Returns(["Lovelace"]);
+
+        var rows = _composer
+            .BuildCollectionFlows(Context(formData, Template(task), taskId: "t1"), task)
+            .Single().Items.Single().Rows;
+
+        Assert.Equal(
+            [
+                "/applications/REF-1/t1/flow/members/i1/p1#question-firstName",
+                "/applications/REF-1/t1/flow/members/i1/p1#question-lastName"
+            ],
+            rows.Select(r => r.ChangeUrl!).ToArray());
+    }
+
+    [Fact]
+    public void BuildCollectionFlows_change_links_stay_distinct_for_field_ids_differing_only_by_whitespace_or_hyphen()
+    {
+        var flow = CollectionFlow(
+            "members",
+            "memberList",
+            "Members",
+            summaryColumns:
+            [
+                new FlowSummaryColumn { Field = "Lead attendee", Label = "Lead attendee" },
+                new FlowSummaryColumn { Field = "Lead-attendee", Label = "Lead-attendee" }
+            ],
+            pages: [Page("p1", [Field("Lead attendee", "text", "Lead attendee"), Field("Lead-attendee", "text", "Lead-attendee")])]);
+        var task = Task("t1", "Team", mode: FormStepPolicy.MultiCollectionFlowMode, flows: [flow]);
+        var formData = ItemsFormData(
+            "memberList",
+            new Dictionary<string, object> { ["id"] = "i1", ["Lead attendee"] = "Ada", ["Lead-attendee"] = "Grace" });
+
+        _formatting.GetFormattedFieldValues("Lead attendee", Arg.Any<Dictionary<string, object>>()).Returns(["Ada"]);
+        _formatting.GetFormattedFieldValues("Lead-attendee", Arg.Any<Dictionary<string, object>>()).Returns(["Grace"]);
+
+        var rows = _composer
+            .BuildCollectionFlows(Context(formData, Template(task), taskId: "t1"), task)
+            .Single().Items.Single().Rows;
+
+        Assert.Equal(
+            [
+                "/applications/REF-1/t1/flow/members/i1/p1#question-Lead%20attendee",
+                "/applications/REF-1/t1/flow/members/i1/p1#question-Lead-attendee"
+            ],
+            rows.Select(r => r.ChangeUrl!).ToArray());
     }
 
     [Fact]

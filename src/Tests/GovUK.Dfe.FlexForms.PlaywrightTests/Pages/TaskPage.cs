@@ -18,8 +18,6 @@ public abstract class TaskPage(IPage page) : FormPage(page)
 
     public async Task ExpectSummaryAsync() => await ExpectUrlEndsWithAsync($"/{RequiredTaskId}");
 
-    public async Task ExpectPageAsync(string pageId) => await ExpectUrlEndsWithAsync($"/{RequiredTaskId}/{pageId}");
-
     public async Task ChangeAnswerAsync(string fieldId) => await ChangeLink(fieldId).ClickAsync();
 
     public async Task ExpectListedAsync(string fieldId) => await Assertions.Expect(SummaryRow(fieldId)).ToBeVisibleAsync();
