@@ -112,10 +112,11 @@ Request/response DTOs used by the API, `GovUK.Dfe.FlexForms.Api.Client`, Web and
                flows[] (multi-collection: flowId, fieldId, minItems, maxItems, itemTitleBinding, pages[]),
                derivedFlows[] (sourceFieldId, sourceType, pages[]),
       pages: [ { pageId, slug, title, pageOrder, returnToSummaryPage, navigationAfterSave, saveButtonLabel,
-        fields: [ { fieldId, type, label, placeholder, tooltip, required, order, visibility, validations[], options[], complexField } ] } ] } ] } ] }
+        fields: [ { fieldId, type, label, placeholder, tooltip, required, order, visibility, validations[], options[], complexField,
+                    content, showInPreview, previewLabel, previewContent } ] } ] } ] } ] }
 ```
 
-Field types rendered by Web partials: text input, character count, textarea, radios, checkboxes, select, date input, complex (autocomplete, upload). Templates also carry `retiredFields` / `semanticKey` for reporting (Prism catalogue). Rules: never recycle a `fieldId`; applications pin `TemplateVersionId`; new templates start not live.
+Field types rendered by Web partials: text input, character count, textarea, radios, checkboxes, select, date input, complex (autocomplete, upload), **dynamic-text-display** (markdown + placeholders, no stored answer). Templates also carry `retiredFields` / `semanticKey` for reporting (Prism catalogue). Rules: never recycle a `fieldId`; applications pin `TemplateVersionId`; new templates start not live.
 
 Response body (one immutable `ApplicationResponse` per save, full snapshot): keyed by field id, values shaped `{ question, dataType, value, completed }`, collection values nested JSON, plus form plumbing such as `TaskStatus_*` (Prism skips it). Saves send Base64 (`WafSafeUtf8Base64`), create sends raw JSON, so readers accept both.
 

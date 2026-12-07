@@ -1,0 +1,14 @@
+@using GovUK.Dfe.FlexForms.Web.Pages.FormEngine
+@model GovUK.Dfe.FlexForms.Web.Services.FieldViewModel
+@inject DynamicTextDisplayRenderer DynamicText
+
+@{
+    var html = DynamicText.Render(Model.Field.Content, Model.FormData, Context.User);
+}
+
+@if (!string.IsNullOrWhiteSpace(html))
+{
+    <div class="govuk-form-group" data-field-id="@Model.Field.FieldId">
+        @Html.Raw(html)
+    </div>
+}

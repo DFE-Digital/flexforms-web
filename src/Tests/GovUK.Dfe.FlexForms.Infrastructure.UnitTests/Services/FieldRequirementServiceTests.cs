@@ -153,6 +153,16 @@ public class FieldRequirementServiceTests
     }
 
     [Fact]
+    public void IsFieldRequired_returns_false_for_dynamic_text_display_even_when_template_requires_answers()
+    {
+        var block = Field("signature", required: null);
+        block.Type = FormFieldTypes.DynamicTextDisplay;
+        block.Validations = [Required("Enter signature")];
+
+        Assert.False(_service.IsFieldRequired(block, Template("required")));
+    }
+
+    [Fact]
     public void GetMissingRequiredFieldsWithMessages_returns_empty_when_task_has_no_pages()
     {
         var missing = _service.GetMissingRequiredFieldsWithMessages(

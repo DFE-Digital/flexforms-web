@@ -88,6 +88,9 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
 
             foreach (var field in page.Fields)
             {
+                if (FormFieldTypes.IsDisplayOnly(field.Type))
+                    continue;
+
                 var key = field.FieldId;
                 data.TryGetValue(key, out var rawValue);
 

@@ -2,6 +2,7 @@
 @inject Application.Interfaces.IComplexFieldConfigurationService ComplexFieldConfigurationService
 @using System.Text.Json
 @using GovUK.Dfe.FlexForms.Web.Extensions
+@using GovUK.Dfe.FlexForms.Domain.Models
 @using GovUK.Dfe.FlexForms.Web.Utilities
 
 @if (!ViewData.ModelState.IsValid)
@@ -57,6 +58,11 @@
     {
         @foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !Model.IsFieldHidden(f.FieldId)))
         {
+            if (FormFieldTypes.IsDisplayOnly(field.Type))
+            {
+                continue;
+            }
+
             var fieldValue = Model.GetFieldValue(field.FieldId);
             var hasValue = Model.HasFieldValue(field.FieldId);
             var formattedFieldValue = Model.GetFormattedFieldValue(field.FieldId);
