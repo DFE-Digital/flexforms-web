@@ -16,7 +16,9 @@ API enforces persistence rules. Web enforces **navigation and UX** rules.
 
 **Verified.** Effective setting: task `autocompleteTaskWhenAllRequiredFieldsAnswered` ?? template setting ?? false (`Task.IsAutoCompleteEnabled`, static null-safe overload for callers that may lack task/template). Criteria are shared with manual completion (`TaskCompletionCriteria`: visible required fields, collection minimums, required item fields; derived items must be signed). Transition rule is `TaskAutoCompletionPolicy.DecideStatus`: criteria met → Completed; Completed that no longer meets criteria → InProgress (or NotStarted when no data); otherwise no change.
 
-Evaluated by `TaskAutoCompletionRunner` via decorators on save page, remove collection item (confirmed), delete file and editable GET (`AutoCompletingDecorators.cs`); linked tasks are re-evaluated too. Runner failures are logged and never break the use case. For auto-complete tasks the manual completion paths (`CompleteFormTaskService`, derived summary completion in `SaveFormPageService`) **do not change status**: the summary checkbox is hidden, so a posted-without-checkbox summary must not revert a completed task.
+a posted-without-checkbox summary must not revert a completed task.
+
+File deletion without a current task evaluates every task that owns the field ID (a field can appear in more than one task).
 
 ## Live templates
 

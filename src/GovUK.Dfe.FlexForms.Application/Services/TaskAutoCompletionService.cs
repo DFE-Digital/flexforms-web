@@ -73,10 +73,9 @@ public sealed class TaskAutoCompletionService(
         var summary = task.Summary;
         var isDerived = summary?.Mode?.Equals("derivedCollectionFlow", StringComparison.OrdinalIgnoreCase) == true
                         && summary.DerivedFlows is { Count: > 0 };
-        var isMulti = summary?.Mode?.Equals("multiCollectionFlow", StringComparison.OrdinalIgnoreCase) == true;
-
-        var requiredFields = fieldRequirementService.GetRequiredFieldsForTask(task, template, visibility.IsFieldHidden);
-        if (requiredFields.Count == 0 && !isDerived && !isMulti)
+        // Tasks with no visible required questions are complete once they hold data (Option A);
+        // the status policy keeps untouched tasks Not started via HasAnyTaskData.
+        if (!HasAnyTaskData(task, formData))
             return false;
 
         if (TaskCompletionCriteria.CollectErrors(task, template, formData, visibility, fieldRequirementService, logger).Count > 0)
@@ -102,10 +101,22 @@ public sealed class TaskAutoCompletionService(
         return true;
     }
 
-    private static bool HasAnyTaskData(DomainTask task, Dictionary<string, object> formData)
+    public static bool HasAnyTaskData(DomainTask task, Dictionary<string, object> formData)
     {
-        return task.Pages?
-            .SelectMany(p => p.Fields ?? [])
-            .Any(f => formData.TryGetValue(f.FieldId, out var v) && v != null && !string.IsNullOrWhiteSpace(v.ToString())) == true;
+        var fieldIds = (task.Pages ?? []).SelectMany(p => p.Fields ?? []).Select(f => f.FieldId)
+            .Concat(task.Summary?.Flows?.Select(f => f.FieldId) ?? [])
+            .Concat(task.Summary?.DerivedFlows?.Select(f => f.FieldId) ?? [])
+            .Where(id => !string.IsNullOrEmpty(id))
+            .ToHashSet(StringComparer.Ordinal);
+
+        return formData.Any(kv =>
+            HasValue(kv.Value)
+            && (fieldIds.Contains(kv.Key) || fieldIds.Any(id => kv.Key.StartsWith(id + "_", StringComparison.Ordinal))));
+    }
+
+    private static bool HasValue(object? value)
+    {
+        var text = value?.ToString();
+        return !string.IsNullOrWhiteSpace(text) && text != "[]" && text != "{}";
     }
 }

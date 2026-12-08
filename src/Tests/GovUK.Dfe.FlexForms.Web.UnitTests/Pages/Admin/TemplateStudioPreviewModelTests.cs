@@ -236,7 +236,7 @@ public class TemplateStudioPreviewModelTests
         model.TaskId = "lists";
         model.ListId = "trusts";
         model.ItemId = "item-1";
-        model.OnPostRemove();
+        await model.OnPostRemoveAsync();
 
         Assert.Equal("Removed Elm Trust", model.Message);
         Assert.Equal("[]", StoredState().Answers["trusts"].ToString());
@@ -305,6 +305,82 @@ public class TemplateStudioPreviewModelTests
         Assert.IsType<PageResult>(await model.OnGetAsync());
 
         Assert.Equal(TemplateStudioPreviewModel.PreviewView.TaskSummary, model.View);
+    }
+
+    private void StartAutoCompletingPreview()
+    {
+        var model = NewModel();
+        model.Schema = Schema.Replace("\"templateName\": \"T\",", "\"templateName\": \"T\", \"autocompleteTaskWhenAllRequiredFieldsAnswered\": true,");
+        model.OnPost();
+    }
+
+    private async Task AnswerAsync(string taskId, string pageId, string fieldId, string value, string? listId = null, string? itemId = null)
+    {
+        var model = NewModel(new() { [$"Data[{fieldId}]"] = value });
+        model.TaskId = taskId;
+        model.PageId = pageId;
+        model.ListId = listId;
+        model.ItemId = itemId;
+        model.IsNewItem = itemId is not null;
+        await model.OnPostAnswerAsync();
+    }
+
+    [Fact]
+    public async Task OnPostAnswerAsync_ShouldAutoCompleteTheTask_WhenEveryRequiredAnswerIsGiven()
+    {
+        StartAutoCompletingPreview();
+
+        await AnswerAsync("linear", "p1", "name", "Ann");
+
+        Assert.Contains("linear", StoredState().Completed);
+    }
+
+    [Fact]
+    public async Task OnPostAnswerAsync_ShouldNotAutoComplete_WhileARequiredAnswerIsMissing()
+    {
+        StartAutoCompletingPreview();
+
+        await AnswerAsync("linear", "p2", "trust", "Oak Academy Trust");
+
+        Assert.DoesNotContain("linear", StoredState().Completed);
+    }
+
+    [Fact]
+    public async Task OnPostAnswerAsync_ShouldNotAutoComplete_WhenTheTemplateDoesNotTurnItOn()
+    {
+        StartPreview();
+
+        await AnswerAsync("linear", "p1", "name", "Ann");
+
+        Assert.DoesNotContain("linear", StoredState().Completed);
+    }
+
+    [Fact]
+    public async Task OnPostRemoveAsync_ShouldReopenAnAutoCompletedList_WhenItsLastItemIsRemoved()
+    {
+        StartAutoCompletingPreview();
+        await AnswerAsync("lists", "trust-page", "trustName", "Elm Trust", "trusts", "item-1");
+        Assert.Contains("lists", StoredState().Completed);
+
+        var model = NewModel();
+        model.TaskId = "lists";
+        model.ListId = "trusts";
+        model.ItemId = "item-1";
+        await model.OnPostRemoveAsync();
+
+        Assert.DoesNotContain("lists", StoredState().Completed);
+    }
+
+    [Fact]
+    public async Task OnGetAsync_ShouldNotAutoCompleteAnUntouchedTask()
+    {
+        StartAutoCompletingPreview();
+        var model = NewModel();
+        model.TaskId = "linear";
+
+        await model.OnGetAsync();
+
+        Assert.Empty(StoredState().Completed);
     }
 
     [Fact]

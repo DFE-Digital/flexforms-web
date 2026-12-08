@@ -1,5 +1,6 @@
 using GovUK.Dfe.FlexForms.Application.Interfaces;
 using Microsoft.Extensions.Logging;
+using DomainTask = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
 namespace GovUK.Dfe.FlexForms.Application.FormEngine;
 
@@ -13,12 +14,33 @@ public sealed class TaskAutoCompletionRunner(
     IConditionalLogicOrchestrator conditionalLogicOrchestrator,
     ILogger<TaskAutoCompletionRunner> logger)
 {
+    /// <summary>
+    /// Evaluates the current task (or, when there is none, every task owning a saved field) and any linked derived tasks.
+    /// </summary>
+    /// <param name="savedFieldIds">Fields the operation changed; used to find linked and owning tasks.</param>
+    /// <param name="includeUnsavedData">
+    /// True only after a successful save, when <see cref="FormEngineWorkState.Data"/> has been persisted.
+    /// On load it may hold session-only answers (for example uploads), which must not drive persisted status.
+    /// </param>
+    /// <param name="refreshVisibility">
+    /// True when the operation changed data after <see cref="FormEngineWorkState.ConditionalState"/> was built.
+    /// </param>
+    /// <returns>The new status of the current task, or null when unchanged or there is no current task.</returns>
     public async System.Threading.Tasks.Task<Domain.Models.TaskStatus?> RunAsync(
         FormEngineWorkState state,
         IEnumerable<string> savedFieldIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeUnsavedData = true,
+        bool refreshVisibility = false)
     {
-        if (!state.ApplicationId.HasValue || state.Template == null || state.CurrentTask == null)
+        if (!state.ApplicationId.HasValue || state.Template == null)
+            return null;
+
+        var savedIds = savedFieldIds.ToHashSet(StringComparer.Ordinal);
+        var tasks = state.CurrentTask is { } current
+            ? [current]
+            : FindTasksOwningFields(state.Template, savedIds);
+        if (tasks.Count == 0)
             return null;
 
         try
@@ -26,33 +48,48 @@ public sealed class TaskAutoCompletionRunner(
             var formData = new Dictionary<string, object>(state.FormData);
             foreach (var (key, value) in applicationResponseService.GetAccumulatedFormData())
                 formData[key] = value;
-            foreach (var (key, value) in state.Data)
-                formData[key] = value;
+            if (includeUnsavedData)
+            {
+                foreach (var (key, value) in state.Data)
+                    formData[key] = value;
+            }
 
-            var visibility = new FormEngineVisibilityEvaluator(
-                state.Template,
-                state.ConditionalState,
-                conditionalLogicOrchestrator,
-                state.CurrentPageId,
-                state.TaskId,
-                logger);
+            var conditionalState = state.ConditionalState;
+            if (refreshVisibility || conditionalState == null)
+                conditionalState = await conditionalLogicOrchestrator.ApplyConditionalLogicAsync(state.Template, formData);
 
-            var status = await autoCompletion.EvaluateAsync(
-                state.ApplicationId.Value,
-                state.CurrentTask,
-                state.Template,
-                formData,
-                state.ApplicationStatus,
-                visibility,
-                cancellationToken);
+            Domain.Models.TaskStatus? status = null;
+            FormEngineVisibilityEvaluator? visibility = null;
+            foreach (var task in tasks)
+            {
+                visibility = new FormEngineVisibilityEvaluator(
+                    state.Template,
+                    conditionalState,
+                    conditionalLogicOrchestrator,
+                    state.CurrentPageId,
+                    task.TaskId,
+                    logger);
+
+                var taskStatus = await autoCompletion.EvaluateAsync(
+                    state.ApplicationId.Value,
+                    task,
+                    state.Template,
+                    formData,
+                    state.ApplicationStatus,
+                    visibility,
+                    cancellationToken);
+
+                if (ReferenceEquals(task, state.CurrentTask))
+                    status = taskStatus;
+            }
 
             await autoCompletion.EvaluateLinkedTasksAsync(
                 state.ApplicationId.Value,
                 state.Template,
                 formData,
-                savedFieldIds,
+                savedIds,
                 state.ApplicationStatus,
-                visibility,
+                visibility!,
                 cancellationToken);
 
             return status;
@@ -62,5 +99,19 @@ public sealed class TaskAutoCompletionRunner(
             logger.LogError(ex, "Task auto-completion failed for application {ApplicationId}", state.ApplicationId);
             return null;
         }
+    }
+
+    private static List<DomainTask> FindTasksOwningFields(Domain.Models.FormTemplate template, IReadOnlySet<string> fieldIds)
+    {
+        if (fieldIds.Count == 0)
+            return [];
+
+        return template.TaskGroups.SelectMany(g => g.Tasks).Where(task =>
+            (task.Pages ?? []).SelectMany(p => p.Fields ?? []).Any(f => fieldIds.Contains(f.FieldId))
+            || task.Summary?.Flows?.Any(f => fieldIds.Contains(f.FieldId)
+                                             || f.Pages.SelectMany(p => p.Fields ?? []).Any(pf => fieldIds.Contains(pf.FieldId))) == true
+            || task.Summary?.DerivedFlows?.Any(f => fieldIds.Contains(f.FieldId)
+                                                    || f.Pages.SelectMany(p => p.Fields ?? []).Any(pf => fieldIds.Contains(pf.FieldId))) == true)
+            .ToList();
     }
 }

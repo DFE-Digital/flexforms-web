@@ -195,9 +195,38 @@ public class TaskAutoCompletionServiceTests
         _derived.GetItemStatuses("decl", Arg.Any<Dictionary<string, object>>())
             .Returns(new Dictionary<string, string> { ["a"] = "Signed" });
 
-        await _service.EvaluateAsync(AppId, task, template, new(), "InProgress", Visibility);
+        var data = new Dictionary<string, object> { ["decl_a"] = "Signed" };
+        await _service.EvaluateAsync(AppId, task, template, data, "InProgress", Visibility);
 
         await _state.Received(1).SaveTaskStatusAsync(AppId, "t1", TaskStatusModel.Completed);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_completes_optional_only_task_once_it_has_data()
+    {
+        var task = NewTask(true);
+        var template = NewTemplate(null, task);
+        Arrange(task, template, TaskStatusModel.InProgress, [], []);
+
+        await _service.EvaluateAsync(AppId, task, template, new() { ["f1"] = "x" }, "InProgress", Visibility);
+
+        await _state.Received(1).SaveTaskStatusAsync(AppId, "t1", TaskStatusModel.Completed);
+    }
+
+    [Fact]
+    public void HasAnyTaskData_counts_collection_and_derived_data_but_not_empty_collections()
+    {
+        var task = NewTask(true);
+        task.Summary = new TaskSummaryConfiguration
+        {
+            Flows = [new MultiCollectionFlowConfiguration { FieldId = "people" }],
+            DerivedFlows = [new DerivedCollectionFlowConfiguration { FieldId = "decl" }]
+        };
+
+        Assert.True(TaskAutoCompletionService.HasAnyTaskData(task, new() { ["people"] = "[{\"id\":\"1\"}]" }));
+        Assert.True(TaskAutoCompletionService.HasAnyTaskData(task, new() { ["decl_a"] = "Signed" }));
+        Assert.False(TaskAutoCompletionService.HasAnyTaskData(task, new() { ["people"] = "[]" }));
+        Assert.False(TaskAutoCompletionService.HasAnyTaskData(task, new() { ["other"] = "x" }));
     }
 
     [Fact]

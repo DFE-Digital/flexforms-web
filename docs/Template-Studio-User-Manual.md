@@ -319,6 +319,8 @@ When a task completes automatically:
 - It becomes **Completed** as soon as every required question is answered, including the minimum number of items in a list and required questions inside each item. It goes back to **In progress** (or **Not started** if nothing is answered) when a required answer is removed.
 - The task summary does not show **Mark this section as complete**. It shows "This section is marked as complete automatically once all required questions are answered." instead. Preview shows the same.
 - Saving the summary never changes the status by hand; only the automatic check does.
+- A task with no required questions (or whose required questions are all hidden) stays **Not started** until something is answered, then completes automatically.
+- In preview, the status updates the same way as you answer or remove items. Nothing is saved.
 
 While a task has no pages, you can change its type:
 

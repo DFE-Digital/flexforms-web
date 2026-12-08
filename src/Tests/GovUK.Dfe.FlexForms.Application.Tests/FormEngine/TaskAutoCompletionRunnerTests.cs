@@ -1,4 +1,4 @@
-using GovUK.Dfe.FlexForms.Application.FormEngine;
+﻿using GovUK.Dfe.FlexForms.Application.FormEngine;
 using GovUK.Dfe.FlexForms.Application.Interfaces;
 using GovUK.Dfe.FlexForms.Domain.Models;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,6 +21,16 @@ internal static class AutoCompletionTestData
         Template = new FormTemplate { TemplateId = "tpl", TemplateName = "tpl", Description = "tpl", TaskGroups = [] },
         CurrentTask = new TaskModel { TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted" }
     };
+
+    public static TaskModel TaskWithField(string taskId, string fieldId) => new()
+    {
+        TaskId = taskId, TaskName = taskId, TaskOrder = 1, TaskStatusString = "NotStarted",
+        Pages = [new Page { PageId = taskId + "-p", Title = "P", Slug = "p", Description = "d", PageOrder = 1,
+            Fields = [new Field { FieldId = fieldId, Type = "text", Label = new Label { Value = "F" }, Order = 1 }] }]
+    };
+
+    public static TaskGroup Group(params TaskModel[] tasks) =>
+        new() { GroupId = "g", GroupName = "G", GroupOrder = 1, GroupStatus = "NotStarted", Tasks = [.. tasks] };
 
     public static TaskAutoCompletionRunner Runner(ITaskAutoCompletionService service, IApplicationResponseService? responses = null)
     {
@@ -74,6 +84,22 @@ public class TaskAutoCompletionRunnerTests
     }
 
     [Fact]
+    public async Task Excludes_unsaved_data_when_requested()
+    {
+        var state = AutoCompletionTestData.State();
+        state.FormData = new() { ["a"] = "form" };
+        state.Data = new() { ["upload"] = "session-only" };
+        Dictionary<string, object>? captured = null;
+        _service.EvaluateAsync(default, default!, default!, Arg.Do<Dictionary<string, object>>(d => captured = d), default, default!)
+            .ReturnsForAnyArgs((TaskStatusModel?)null);
+
+        await AutoCompletionTestData.Runner(_service).RunAsync(state, [], default, includeUnsavedData: false);
+
+        Assert.NotNull(captured);
+        Assert.False(captured!.ContainsKey("upload"));
+    }
+
+    [Fact]
     public async Task Evaluates_current_and_linked_tasks_and_returns_status()
     {
         var state = AutoCompletionTestData.State();
@@ -88,6 +114,55 @@ public class TaskAutoCompletionRunnerTests
         await _service.Received(1).EvaluateLinkedTasksAsync(state.ApplicationId.Value, state.Template!,
             Arg.Any<Dictionary<string, object>>(), Arg.Is<IEnumerable<string>>(ids => ids.Single() == "f1"), "InProgress",
             Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Without_current_task_evaluates_every_task_owning_the_field()
+    {
+        var state = AutoCompletionTestData.State();
+        state.CurrentTask = null;
+        var first = AutoCompletionTestData.TaskWithField("a", "shared");
+        var second = AutoCompletionTestData.TaskWithField("b", "shared");
+        var unrelated = AutoCompletionTestData.TaskWithField("c", "other");
+        state.Template!.TaskGroups = [AutoCompletionTestData.Group(first, second, unrelated)];
+
+        var result = await AutoCompletionTestData.Runner(_service).RunAsync(state, ["shared"], default);
+
+        Assert.Null(result);
+        await _service.Received(1).EvaluateAsync(Arg.Any<Guid>(), first, Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<string?>(), Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
+        await _service.Received(1).EvaluateAsync(Arg.Any<Guid>(), second, Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<string?>(), Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
+        await _service.DidNotReceive().EvaluateAsync(Arg.Any<Guid>(), unrelated, Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<string?>(), Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Without_current_task_and_no_owning_task_evaluates_nothing()
+    {
+        var state = AutoCompletionTestData.State();
+        state.CurrentTask = null;
+        state.Template!.TaskGroups = [AutoCompletionTestData.Group(AutoCompletionTestData.TaskWithField("a", "other"))];
+
+        await AutoCompletionTestData.Runner(_service).RunAsync(state, ["missing"], default);
+
+        await _service.DidNotReceiveWithAnyArgs().EvaluateAsync(default, default!, default!, default!, default, default!);
+        await _service.DidNotReceiveWithAnyArgs().EvaluateLinkedTasksAsync(default, default!, default!, default!, default, default!);
+    }
+
+    [Fact]
+    public async Task With_current_task_does_not_look_up_owning_tasks()
+    {
+        var state = AutoCompletionTestData.State();
+        var owner = AutoCompletionTestData.TaskWithField("owner", "f1");
+        state.Template!.TaskGroups = [AutoCompletionTestData.Group(owner)];
+
+        await AutoCompletionTestData.Runner(_service).RunAsync(state, ["f1"], default);
+
+        await _service.Received(1).EvaluateAsync(Arg.Any<Guid>(), state.CurrentTask!, Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<string?>(), Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
+        await _service.DidNotReceive().EvaluateAsync(Arg.Any<Guid>(), owner, Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<string?>(), Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -144,16 +219,59 @@ public class AutoCompletingDecoratorsTests
     }
 
     [Theory]
-    [InlineData(true, 1)]
-    [InlineData(false, 0)]
-    public async Task Delete_runs_only_on_success(bool success, int expected)
+    [InlineData(true, true, 1)]
+    [InlineData(false, true, 0)]
+    [InlineData(true, false, 0)]
+    public async Task Delete_runs_only_when_confirmed_and_successful(bool success, bool confirmed, int expected)
     {
         var inner = Substitute.For<IDeleteFormFile>();
         inner.ExecuteAsync(default!, default!, default).ReturnsForAnyArgs(success ? FormEngineOutcome.Stay() : Failed());
 
-        await new AutoCompletingDeleteFormFile(inner, AutoCompletionTestData.Runner(_service)).ExecuteAsync(_state, null!);
+        await new AutoCompletingDeleteFormFile(inner, AutoCompletionTestData.Runner(_service))
+            .ExecuteAsync(_state, new DeleteFormFileRequest(_state.ApplicationId!.Value, Guid.NewGuid(), "f1", string.Empty, confirmed));
 
         await AssertEvaluated(expected);
+    }
+
+    [Fact]
+    public async Task Delete_resolves_task_from_field_when_current_task_missing()
+    {
+        var owner = new TaskModel
+        {
+            TaskId = "owner", TaskName = "O", TaskOrder = 1, TaskStatusString = "NotStarted",
+            Pages = [new Page { PageId = "p", Title = "P", Slug = "p", Description = "d", PageOrder = 1,
+                Fields = [new Field { FieldId = "upload", Type = "fileUpload", Label = new Label { Value = "U" }, Order = 1 }] }]
+        };
+        _state.CurrentTask = null;
+        _state.Template!.TaskGroups = [new TaskGroup { GroupId = "g", GroupName = "G", GroupOrder = 1, GroupStatus = "NotStarted", Tasks = [owner] }];
+        var inner = Substitute.For<IDeleteFormFile>();
+        inner.ExecuteAsync(default!, default!, default).ReturnsForAnyArgs(FormEngineOutcome.Stay());
+
+        await new AutoCompletingDeleteFormFile(inner, AutoCompletionTestData.Runner(_service))
+            .ExecuteAsync(_state, new DeleteFormFileRequest(_state.ApplicationId!.Value, Guid.NewGuid(), "upload", string.Empty, true));
+
+        await _service.Received(1).EvaluateAsync(Arg.Any<Guid>(), owner, Arg.Any<FormTemplate>(),
+            Arg.Any<Dictionary<string, object>>(), Arg.Any<string?>(), Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Save_on_collection_page_includes_collection_field_id()
+    {
+        _state.CurrentTask!.Summary = new TaskSummaryConfiguration
+        {
+            Mode = "multiCollectionFlow",
+            Flows = [new MultiCollectionFlowConfiguration { FlowId = "people", FieldId = "peopleField" }]
+        };
+        _state.CurrentPageId = "flow/people/item1/page1";
+        _state.Data = new() { ["name"] = "x" };
+        var inner = Substitute.For<ISaveFormPage>();
+        inner.ExecuteAsync(default!, default!, default, default).ReturnsForAnyArgs(FormEngineOutcome.Stay());
+
+        await new AutoCompletingSaveFormPage(inner, AutoCompletionTestData.Runner(_service)).ExecuteAsync(_state, NoFields, null);
+
+        await _service.Received(1).EvaluateLinkedTasksAsync(Arg.Any<Guid>(), Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(),
+            Arg.Is<IEnumerable<string>>(ids => ids.Contains("peopleField") && ids.Contains("name")),
+            Arg.Any<string?>(), Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]

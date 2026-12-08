@@ -197,18 +197,18 @@ public partial class TemplateStudioPreviewModel(
         }
 
         if (List is not null)
-            return SaveListItem(outcome);
+            return await AfterAnswersChangedAsync(SaveListItem(outcome));
         if (Derived is not null)
-            return SaveDerivedItem(outcome);
+            return await AfterAnswersChangedAsync(SaveDerivedItem(outcome));
 
         _state!.Answers = outcome.Data;
         SaveState(_state);
-        return outcome.NextPageId is null
+        return await AfterAnswersChangedAsync(outcome.NextPageId is null
             ? RedirectToPage(new { task = Task.TaskId })
-            : RedirectToPage(new { task = Task.TaskId, pageId = outcome.NextPageId });
+            : RedirectToPage(new { task = Task.TaskId, pageId = outcome.NextPageId }));
     }
 
-    public IActionResult OnPostRemove()
+    public async Task<IActionResult> OnPostRemoveAsync()
     {
         if (!LoadState())
             return Page();
@@ -224,9 +224,35 @@ public partial class TemplateStudioPreviewModel(
             _state.Answers[List.FieldId] = JsonSerializer.Serialize(items);
             SaveState(_state);
             Message = DisplayHelpers.GenerateSuccessMessage(List.DeleteItemMessage, "delete", Displayable(removed), List.Title);
+            await RefreshAutoCompletionAsync();
         }
 
         return RedirectToPage(new { task = Task.TaskId });
+    }
+
+    private async Task<IActionResult> AfterAnswersChangedAsync(IActionResult result)
+    {
+        await RefreshAutoCompletionAsync();
+        return result;
+    }
+
+    // Mirrors live auto-completion in the session-only preview: complete when criteria pass and the task
+    // holds data, reopen when they stop passing. Nothing is persisted outside the preview session.
+    private async System.Threading.Tasks.Task RefreshAutoCompletionAsync()
+    {
+        if (!IsAutoCompleteEnabled || Task is null || _state is null)
+            return;
+
+        var problems = await draftFormPreview.CompletionProblemsAsync(Template!, Task, _state.Answers);
+        var hasData = Application.Services.TaskAutoCompletionService.HasAnyTaskData(Task, _state.Answers);
+        var shouldComplete = problems.Count == 0 && hasData;
+        bool changed;
+        if (shouldComplete)
+            changed = _state.Completed.Add(Task.TaskId);
+        else
+            changed = _state.Completed.Remove(Task.TaskId);
+        if (changed)
+            SaveState(_state);
     }
 
     public async Task<IActionResult> OnPostCompleteAsync()

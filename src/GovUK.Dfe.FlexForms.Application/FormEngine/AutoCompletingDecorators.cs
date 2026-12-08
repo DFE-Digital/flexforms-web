@@ -1,3 +1,5 @@
+using GovUK.Dfe.FlexForms.Domain.FormEngine;
+
 namespace GovUK.Dfe.FlexForms.Application.FormEngine;
 
 /// <summary>
@@ -14,8 +16,21 @@ public sealed class AutoCompletingSaveFormPage(ISaveFormPage inner, TaskAutoComp
     {
         var outcome = await inner.ExecuteAsync(state, postedFields, isTaskCompletedValue, cancellationToken);
         if (outcome.Errors.Count == 0)
-            await runner.RunAsync(state, state.Data.Keys.ToList(), cancellationToken);
+            await runner.RunAsync(state, SavedFieldIds(state), cancellationToken);
         return outcome;
+    }
+
+    // Collection pages save into the collection field, which is what derived flows link to.
+    private static List<string> SavedFieldIds(FormEngineWorkState state)
+    {
+        var savedFieldIds = state.Data.Keys.ToList();
+        if (FormRouteParser.TryParseCollectionFlow(state.CurrentPageId, out var route)
+            && FormStepPolicy.GetCollectionFlowFieldId(state.CurrentTask, route.FlowId) is { Length: > 0 } collectionFieldId)
+        {
+            savedFieldIds.Add(collectionFieldId);
+        }
+
+        return savedFieldIds;
     }
 }
 
@@ -32,7 +47,7 @@ public sealed class AutoCompletingPrepareFormEngineGet(IPrepareFormEngineGet inn
         if (isPreview || !isEditable || outcome.Kind != FormEngineOutcomeKind.StayOnPage || outcome.Errors.Count > 0)
             return outcome;
 
-        var status = await runner.RunAsync(state, [], cancellationToken);
+        var status = await runner.RunAsync(state, [], cancellationToken, includeUnsavedData: false);
         if (status is null)
             return outcome;
 
@@ -53,7 +68,7 @@ public sealed class AutoCompletingRemoveCollectionItem(IRemoveCollectionItem inn
     {
         var outcome = await inner.ExecuteAsync(state, fieldId, itemId, flowId, confirmed, cancellationToken);
         if (confirmed && outcome.Errors.Count == 0)
-            await runner.RunAsync(state, [fieldId], cancellationToken);
+            await runner.RunAsync(state, [fieldId], cancellationToken, includeUnsavedData: false, refreshVisibility: true);
         return outcome;
     }
 }
@@ -66,8 +81,11 @@ public sealed class AutoCompletingDeleteFormFile(IDeleteFormFile inner, TaskAuto
         CancellationToken cancellationToken = default)
     {
         var outcome = await inner.ExecuteAsync(state, request, cancellationToken);
-        if (outcome.Errors.Count == 0)
-            await runner.RunAsync(state, state.Data.Keys.ToList(), cancellationToken);
+        if (request.Confirmed && outcome.Errors.Count == 0)
+        {
+            state.ApplicationId ??= request.ApplicationId;
+            await runner.RunAsync(state, [request.FieldId], cancellationToken, includeUnsavedData: false, refreshVisibility: true);
+        }
         return outcome;
     }
 }
