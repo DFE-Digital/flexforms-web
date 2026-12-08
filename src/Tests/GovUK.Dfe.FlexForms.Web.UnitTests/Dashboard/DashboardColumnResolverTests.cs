@@ -167,6 +167,121 @@ public class DashboardColumnResolverTests
         Assert.All(columns, c => Assert.Equal(DashboardColumnKind.System, c.Kind));
     }
 
+    [Fact]
+    public void Resolve_OrganisationNamesColumn_WithCompleteBinding_KeepsBindingAndDefaultHeader()
+    {
+        var binding = CreateBinding();
+        var template = CreateOrganisationNamesTemplate(binding);
+
+        var columns = DashboardColumnResolver.Resolve(template);
+
+        var column = Assert.Single(columns, c => c.Key == DashboardColumnResolver.SystemOrganisationNames);
+        Assert.Equal(DashboardColumnKind.System, column.Kind);
+        Assert.Equal("Organisation names", column.Header);
+        Assert.Same(binding, column.OrganisationNames);
+    }
+
+    [Fact]
+    public void Resolve_OrganisationNamesColumn_UsesConfiguredHeader()
+    {
+        var template = CreateOrganisationNamesTemplate(CreateBinding(), header: "Schools and trusts");
+
+        var columns = DashboardColumnResolver.Resolve(template);
+
+        Assert.Equal("Schools and trusts", columns.Single(c => c.Key == DashboardColumnResolver.SystemOrganisationNames).Header);
+    }
+
+    [Fact]
+    public void Resolve_OrganisationNamesColumn_WithoutBinding_IsSkipped()
+    {
+        var template = CreateOrganisationNamesTemplate(null);
+
+        var columns = DashboardColumnResolver.Resolve(template);
+
+        Assert.DoesNotContain(columns, c => c.Key == DashboardColumnResolver.SystemOrganisationNames);
+        Assert.Equal(
+            [DashboardColumnResolver.SystemReference, DashboardColumnResolver.SystemAction],
+            columns.Select(c => c.Key));
+    }
+
+    [Theory]
+    [InlineData("", "type", true)]
+    [InlineData("   ", "type", true)]
+    [InlineData("organisations", "", true)]
+    [InlineData("organisations", "   ", true)]
+    [InlineData("organisations", "type", false)]
+    public void Resolve_OrganisationNamesColumn_WithInvalidBinding_IsSkipped(
+        string collectionFieldId,
+        string typeFieldId,
+        bool hasMappings)
+    {
+        var binding = CreateBinding();
+        binding.CollectionFieldId = collectionFieldId;
+        binding.TypeFieldId = typeFieldId;
+        if (!hasMappings)
+            binding.NamePathsByType = new Dictionary<string, string>();
+
+        var columns = DashboardColumnResolver.Resolve(CreateOrganisationNamesTemplate(binding));
+
+        Assert.DoesNotContain(columns, c => c.Key == DashboardColumnResolver.SystemOrganisationNames);
+    }
+
+    [Fact]
+    public void Resolve_OrganisationNamesColumn_WithNullMappings_IsSkipped()
+    {
+        var binding = CreateBinding();
+        binding.NamePathsByType = null!;
+
+        var columns = DashboardColumnResolver.Resolve(CreateOrganisationNamesTemplate(binding));
+
+        Assert.DoesNotContain(columns, c => c.Key == DashboardColumnResolver.SystemOrganisationNames);
+    }
+
+    [Fact]
+    public void Resolve_OtherSystemColumns_DoNotCarryOrganisationNamesBinding()
+    {
+        var template = CreateOrganisationNamesTemplate(CreateBinding());
+
+        var columns = DashboardColumnResolver.Resolve(template);
+
+        Assert.All(
+            columns.Where(c => c.Key != DashboardColumnResolver.SystemOrganisationNames),
+            c => Assert.Null(c.OrganisationNames));
+    }
+
+    private static OrganisationNamesBinding CreateBinding() =>
+        new()
+        {
+            CollectionFieldId = "organisations",
+            TypeFieldId = "type",
+            NamePathsByType = new Dictionary<string, string>
+            {
+                ["school"] = "school.name",
+                ["trust"] = "trust.name"
+            }
+        };
+
+    private static FormTemplate CreateOrganisationNamesTemplate(
+        OrganisationNamesBinding? binding,
+        string? header = null) =>
+        new()
+        {
+            TemplateId = "t1",
+            TemplateName = "Test",
+            Description = "Test",
+            TaskGroups = [],
+            Dashboard = new DashboardConfiguration
+            {
+                Columns =
+                [
+                    new DashboardColumnDefinition { Type = "system", Id = "reference", Order = 10 },
+                    new DashboardColumnDefinition { Type = "system", Id = "organisationNames", Header = header, Order = 20 },
+                    new DashboardColumnDefinition { Type = "system", Id = "action", Order = 30 }
+                ]
+            },
+            OrganisationNames = binding
+        };
+
     private static FormTemplate CreateTemplate(DashboardConfiguration? dashboard) =>
         new()
         {

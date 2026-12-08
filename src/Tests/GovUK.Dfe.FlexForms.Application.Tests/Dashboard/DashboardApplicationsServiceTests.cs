@@ -111,6 +111,92 @@ public class DashboardApplicationsServiceTests
             Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(true, "Oak School, Anne Trust")]
+    [InlineData(false, null)]
+    public async Task ListAsync_ShouldPopulateOrganisationNames_OnlyWhenCustomColumnsAreIncluded(
+        bool includeCustomColumns,
+        string? expected)
+    {
+        var templateId = Guid.NewGuid();
+        var app = new ApplicationDto
+        {
+            ApplicationId = Guid.NewGuid(),
+            ApplicationReference = "REF-2",
+            DateCreated = DateTime.UtcNow,
+            LatestResponse = new ApplicationResponseDetailsDto
+            {
+                ResponseBody = """
+                    {
+                      "organisations": [
+                        { "type": "school", "school": { "name": "Oak School" } },
+                        { "type": "trust", "trust": { "name": "Anne Trust" } }
+                      ]
+                    }
+                    """
+            }
+        };
+        _applications.GetMyApplicationsAsync(
+                Arg.Any<Guid?>(),
+                Arg.Any<bool?>(),
+                Arg.Any<int?>(),
+                Arg.Any<int?>(),
+                Arg.Any<string>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<ApplicationStatus?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PagedResultOfApplicationDto { Items = [app], TotalPages = 1 });
+
+        var column = DashboardColumnResolver.Resolve(CreateOrganisationNamesTemplate())
+            .Single(c => c.Key == DashboardColumnResolver.SystemOrganisationNames);
+
+        var result = await _service.ListAsync(new DashboardApplicationListQuery
+        {
+            TemplateId = templateId,
+            Columns = [column],
+            IncludeCustomColumns = includeCustomColumns
+        });
+
+        var values = Assert.Single(result.Applications).CustomColumnValues;
+        if (expected is null)
+        {
+            Assert.Empty(values);
+        }
+        else
+        {
+            Assert.Equal(expected, values[DashboardColumnResolver.SystemOrganisationNames]);
+        }
+    }
+
+    private static FormTemplate CreateOrganisationNamesTemplate() =>
+        new()
+        {
+            TemplateId = "t1",
+            TemplateName = "Test",
+            Description = "Test",
+            TaskGroups = [],
+            Dashboard = new DashboardConfiguration
+            {
+                Columns =
+                [
+                    new DashboardColumnDefinition { Type = "system", Id = "organisationNames", Order = 10 }
+                ]
+            },
+            OrganisationNames = new OrganisationNamesBinding
+            {
+                CollectionFieldId = "organisations",
+                TypeFieldId = "type",
+                NamePathsByType = new Dictionary<string, string>
+                {
+                    ["school"] = "school.name",
+                    ["trust"] = "trust.name"
+                }
+            }
+        };
+
     [Fact]
     public async Task ListAsync_ShouldQueryByTemplate_WhenScopeIsAllForTemplate()
     {
