@@ -882,7 +882,13 @@ public sealed class SaveFormPageService(
         if (state.Data.Count == 0)
             return;
 
-        var currentPageFields = state.CurrentPage?.Fields;
+        if (state.CurrentPage is null)
+        {
+            state.Data.Clear();
+            return;
+        }
+
+        var currentPageFields = state.CurrentPage.Fields;
         HashSet<string>? allowedPageFieldIds = currentPageFields is { Count: > 0 }
             ? new HashSet<string>(currentPageFields.Select(f => f.FieldId), StringComparer.Ordinal)
             : null;
@@ -952,7 +958,8 @@ public sealed class SaveFormPageService(
 
             if (readOnlyFieldPrefillResolver is not null && !string.IsNullOrWhiteSpace(field.PrefillValue))
             {
-                state.Data[field.FieldId] = readOnlyFieldPrefillResolver.Resolve(field.PrefillValue, trustedLookup);
+                var resolved = readOnlyFieldPrefillResolver.Resolve(field.PrefillValue, trustedLookup);
+                state.Data[field.FieldId] = HtmlInputSanitiser.Sanitise(resolved);
             }
             else
             {

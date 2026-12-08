@@ -524,3 +524,23 @@ test('renameReferences updates field placeholders inside prefillValue', () => {
         'Chair: {field.academyTrustName} ({ field.academyTrustName ?? unknown }) / { field.academyTrustName }'
     );
 });
+
+test('renameReferences with page kind does not rewrite field prefill or compare references', () => {
+    const doc = load();
+    const fields = doc.get(TRUST_PAGES)[0].fields;
+    fields.push({
+        fieldId: 'signedBy',
+        type: 'text',
+        label: { value: 'Signed by', isVisible: true },
+        order: 3,
+        readOnly: true,
+        prefillValue: '{field.trustName}',
+        validations: [{ type: 'compareToField', rule: { fieldId: 'trustName', operator: 'notEquals' }, message: 'Diff' }]
+    });
+
+    doc.renameReferences('trustName', 'newPageId', 'page');
+
+    const added = fields[fields.length - 1];
+    assert.equal(added.prefillValue, '{field.trustName}');
+    assert.equal(added.validations[0].rule.fieldId, 'trustName');
+});

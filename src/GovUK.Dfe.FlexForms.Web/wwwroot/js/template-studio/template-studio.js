@@ -612,10 +612,19 @@
             delete field.prefillValue;
         }
 
-        if (TEXT_TYPES.indexOf(field.type) === -1 && Array.isArray(field.validations)) {
-            field.validations = field.validations.filter(function (rule) {
-                return rule.type !== 'maxLength' && rule.type !== 'maxWords' && rule.type !== 'compareToField';
-            });
+        if (TEXT_TYPES.indexOf(field.type) === -1) {
+            if (Array.isArray(field.validations)) {
+                field.validations = field.validations.filter(function (rule) {
+                    return rule.type !== 'maxLength' && rule.type !== 'maxWords' && rule.type !== 'compareToField';
+                });
+            }
+            if (field.fieldId) {
+                doc.compareChecksReferencing(field.fieldId).forEach(function (item) {
+                    item.field.validations = (item.field.validations || []).filter(function (rule) {
+                        return !(rule.type === 'compareToField' && compareTargetId(rule) === field.fieldId);
+                    });
+                });
+            }
         }
 
         if (hadDefaultMessage) requiredRule.message = defaultRequiredMessage(field);
@@ -1382,8 +1391,9 @@
                         }
                     }
                     if (!rejected) {
-                        if (doc.kindOf(path) === 'field' || doc.kindOf(path) === 'page') {
-                            updated = doc.renameReferences(before, trimmed);
+                        var nodeKind = doc.kindOf(path);
+                        if (nodeKind === 'field' || nodeKind === 'page') {
+                            updated = doc.renameReferences(before, trimmed, nodeKind);
                         }
                         if (updated) notes.push('Updated ' + updated + (updated === 1 ? ' rule' : ' rules') + ' to use the new id.');
                         if (key === 'fieldId') {
@@ -2222,16 +2232,23 @@
         return section(title, body);
     }
 
-    function placeholderInsertChoices(path) {
+    function placeholderInsertChoices(path, options) {
+        var pagePath = options && options.excludeSamePage ? doc.ancestorPath(path, 'page') : null;
+        var currentPage = pagePath ? doc.get(pagePath) : null;
+        var excludedIds = currentPage
+            ? (currentPage.fields || []).map(function (f) { return f.fieldId; })
+            : null;
         return [
             { value: 'user.fullName', label: 'Full name', group: 'Signed in user' },
             { value: 'user.email', label: 'Email', group: 'Signed in user' }
-        ].concat(answerChoices(answerScope(path)).map(function (choice) {
+        ].concat(answerChoices(answerScope(path), excludedIds ? function (candidate) {
+            return excludedIds.indexOf(candidate.fieldId) === -1;
+        } : null).map(function (choice) {
             return { value: 'field.' + choice.value, label: choice.label, group: choice.group };
         }));
     }
 
-    function placeholderInsertKit(path, idPrefix, textareaId, insert) {
+    function placeholderInsertKit(path, idPrefix, textareaId, insert, options) {
         var selectId = idPrefix + '-placeholder';
         return [
             groupedSelect({
@@ -2239,7 +2256,7 @@
                 label: 'Insert placeholder',
                 hint: 'Place the caret in the text above (or select text), choose a field or session value, then insert. Optional fallback: {placeholder ?? text to show instead}.',
                 value: '',
-                items: [{ value: '', label: 'Choose something to show' }].concat(placeholderInsertChoices(path)),
+                items: [{ value: '', label: 'Choose something to show' }].concat(placeholderInsertChoices(path, options)),
                 onChange: function () { }
             }),
             button('Insert', function () {
@@ -2341,7 +2358,7 @@
             button('Give it a new answer id', function () {
                 var newId = doc.idFor('field', (field.label && field.label.value) || field.fieldId);
                 doc.retire(key, [newId]);
-                doc.renameReferences(field.fieldId, newId);
+                doc.renameReferences(field.fieldId, newId, 'field');
                 field.fieldId = newId;
                 delete field.semanticKey;
                 restructured();
@@ -2846,7 +2863,7 @@
         var targetPath = targetId ? doc.findField(targetId) : null;
         var target = targetPath ? doc.get(targetPath) : null;
         var rule = target ? compareRulesOf(target).find(function (item) { return compareTargetId(item) === field.fieldId; }) : null;
-        return { target: target, rule: rule || null };
+        return { path: targetPath, target: target, rule: rule || null };
     }
 
     function removeMirror(field, targetId) {
@@ -2859,13 +2876,21 @@
         return condition ? JSON.parse(JSON.stringify(condition)) : null;
     }
 
+    function conditionInScopeFor(targetPath, condition) {
+        if (!condition || !targetPath) return false;
+        if (!condition.triggerField) return true;
+        return answerChoices(answerScope(targetPath)).some(function (choice) {
+            return choice.value === condition.triggerField;
+        });
+    }
+
     // Keeps the matching check on the other question in step with this one.
     function upsertMirror(field, rule) {
         var targetId = compareTargetId(rule);
         var mirror = mirrorOf(field, targetId);
         if (!mirror.target) return;
         var operator = compareOperator(rule);
-        var mirroredCondition = cloneCondition(rule.condition);
+        var mirroredCondition = conditionInScopeFor(mirror.path, rule.condition) ? cloneCondition(rule.condition) : null;
         if (mirror.rule) {
             var oldOperator = compareOperator(mirror.rule);
             var mirrorFollowsDefault = !mirror.rule.message || mirror.rule.message === defaultCompareMessage(oldOperator, field.fieldId);
@@ -3050,7 +3075,8 @@
                     path,
                     'tpl-field-prefill',
                     'tpl-field-prefill',
-                    function (value) { updatePrefill(value); }
+                    function (value) { updatePrefill(value); },
+                    { excludeSamePage: true }
                 ))
             ]);
 
@@ -4144,12 +4170,25 @@
 
     function prefillProblems() {
         var errors = [];
+        var placeholderRegex = /\{\s*field\.([a-zA-Z0-9_-]+)\s*(?:\?\?[^}]*)?\}/g;
         doc.eachPageSet(function (pages) {
             pages.forEach(function (page) {
-                (page.fields || []).forEach(function (field) {
-                    if (field.readOnly === true && !String(field.prefillValue || '').trim()) {
-                        var name = (field.label && field.label.value) || field.fieldId;
+                var pageFields = page.fields || [];
+                var pageFieldIds = pageFields.map(function (f) { return f.fieldId; });
+                pageFields.forEach(function (field) {
+                    if (field.readOnly !== true) return;
+                    var name = (field.label && field.label.value) || field.fieldId;
+                    var prefill = String(field.prefillValue || '');
+                    if (!prefill.trim()) {
                         errors.push('Question "' + name + '" (' + field.fieldId + '): enter a prefilled value or untick read-only.');
+                        return;
+                    }
+                    placeholderRegex.lastIndex = 0;
+                    var match;
+                    while ((match = placeholderRegex.exec(prefill)) !== null) {
+                        if (pageFieldIds.indexOf(match[1]) !== -1) {
+                            errors.push('Question "' + name + '" (' + field.fieldId + '): prefilled value cannot reference "' + match[1] + '" on the same page.');
+                        }
                     }
                 });
             });

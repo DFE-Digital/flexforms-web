@@ -1166,6 +1166,52 @@ public class SaveFormPageServiceCoverageTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ShouldRejectAnswerData_OnSummaryPostWithoutResolvedPage()
+    {
+        var task = CreateStandardTask();
+        Register(task, page: null);
+
+        var state = EditablePageState("", task.TaskId, task);
+        state.ApplicationId = Guid.NewGuid();
+        state.Data["preBound"] = "Tampered";
+
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered"), null);
+
+        Assert.Empty(state.Data);
+        await _responses.DidNotReceive().SaveApplicationResponseAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldSanitiseNewlyResolvedReadOnlyPrefillValue()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "signedBy",
+                Type = "text",
+                Label = new Label { Value = "Signed by" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{user.fullName}"
+            }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Jane O'Brien & <Co>");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered"), null);
+
+        Assert.Equal(HtmlInputSanitiser.Sanitise("Jane O'Brien & <Co>"), state.Data["signedBy"]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShouldStay_WhenDerivedSummaryHasNoItemsAndCompletionRequested()
     {
         var task = CreateDerivedFlowTask("df1", "sources");
