@@ -244,30 +244,43 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
         }
     }
 
+    private static List<(Field Field, string? Owner)> CollectOwnedFields(List<Domain.Models.Task> tasks)
+    {
+        var fields = new List<(Field Field, string? Owner)>();
+
+        foreach (var task in tasks)
+        {
+            fields.AddRange((task.Pages ?? [])
+                .SelectMany(page => page.Fields ?? [])
+                .Select(field => (field, (string?)null)));
+
+            foreach (var flow in task.Summary?.Flows ?? [])
+            {
+                var owner = $"task:{task.TaskId}:collection:{flow.FlowId}";
+                fields.AddRange((flow.Pages ?? [])
+                    .SelectMany(page => page.Fields ?? [])
+                    .Select(field => (field, (string?)owner)));
+            }
+
+            foreach (var flow in task.Summary?.DerivedFlows ?? [])
+            {
+                var owner = $"task:{task.TaskId}:derived:{flow.FlowId}";
+                fields.AddRange((flow.Pages ?? [])
+                    .SelectMany(page => page.Fields ?? [])
+                    .Select(field => (field, (string?)owner)));
+            }
+        }
+
+        return fields;
+    }
+
     /// <summary>
     /// Checks 'compareToField' rules point at one other text question. Questions in the same list or repeated pages
     /// aren't supported, because the answers of other items can't be read reliably while one item is being saved.
     /// </summary>
     private static void ValidateCompareRules(List<Domain.Models.Task> tasks, List<string> errors)
     {
-        var fields = new List<(Field Field, string? Owner)>();
-
-        void Collect(IEnumerable<Page>? pages, string? owner)
-        {
-            foreach (var field in (pages ?? []).SelectMany(page => page.Fields ?? []))
-                fields.Add((field, owner));
-        }
-
-        foreach (var task in tasks)
-        {
-            Collect(task.Pages, null);
-
-            foreach (var flow in task.Summary?.Flows ?? [])
-                Collect(flow.Pages, $"task:{task.TaskId}:collection:{flow.FlowId}");
-
-            foreach (var flow in task.Summary?.DerivedFlows ?? [])
-                Collect(flow.Pages, $"task:{task.TaskId}:derived:{flow.FlowId}");
-        }
+        var fields = CollectOwnedFields(tasks);
 
         foreach (var (field, owner) in fields)
         {

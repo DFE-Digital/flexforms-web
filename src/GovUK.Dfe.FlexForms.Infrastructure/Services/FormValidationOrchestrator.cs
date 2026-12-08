@@ -716,7 +716,9 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
         private static string NormalizeForComparison(string? value)
         {
             var plain = FormSanitisedTextNormalizer.ToPlainTextForCharacterCountValidation(value ?? string.Empty);
-            return Regex.Replace(plain, @"\s+", " ").Trim().ToLowerInvariant();
+            return Regex.Replace(plain, @"\s+", " ", RegexOptions.None, TimeSpan.FromMilliseconds(200))
+                .Trim()
+                .ToLowerInvariant();
         }
 
         #endregion
