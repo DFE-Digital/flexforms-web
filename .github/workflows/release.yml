@@ -16,6 +16,10 @@ on:
         required: false
         type: boolean
         default: false
+    secrets:
+      TEAMS_RELEASE_WEBHOOK_URL:
+        description: Teams channel webhook for release notes. Optional; no notification is sent when it isn't set.
+        required: false
 
 permissions:
   contents: read
@@ -73,6 +77,7 @@ jobs:
           echo "Tag: $TAG (changes since: ${PREVIOUS:-the beginning})"
 
       - name: Create or update GitHub release
+        id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
@@ -86,6 +91,7 @@ jobs:
             if [ "$PRODUCTION" = "true" ]; then
               gh release edit "$TAG" --prerelease=false --latest
               echo "### Marked $TAG as the latest (live) release" >> "$GITHUB_STEP_SUMMARY"
+              echo "event=redeploy" >> "$GITHUB_OUTPUT"
             else
               echo "### $TAG already exists for this commit" >> "$GITHUB_STEP_SUMMARY"
             fi
@@ -104,3 +110,24 @@ jobs:
 
           gh release create "$TAG" "${ARGS[@]}"
           echo "### Released $TAG" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$PRODUCTION" = "true" ]; then
+            echo "event=production" >> "$GITHUB_OUTPUT"
+          elif [[ "$TAG" == *-rc.1 ]]; then
+            echo "event=cut" >> "$GITHUB_OUTPUT"
+          else
+            echo "event=update" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A Teams outage shouldn't mark a successful deployment as failed.
+      - name: Post release notes to Teams
+        if: steps.publish.outputs.event != ''
+        continue-on-error: true
+        shell: pwsh
+        run: ./.github/scripts/Send-ReleaseNotification.ps1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_RELEASE_WEBHOOK_URL }}
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+          RELEASE_EVENT: ${{ steps.publish.outputs.event }}
+          TARGET_SHA: ${{ inputs.target-sha }}
