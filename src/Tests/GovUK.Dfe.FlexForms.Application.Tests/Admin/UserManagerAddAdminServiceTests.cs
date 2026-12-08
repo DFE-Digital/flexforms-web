@@ -171,6 +171,20 @@ public class UserManagerAddAdminServiceTests
     }
 
     [Fact]
+    public async Task LoadAsync_ShouldFallBackWithoutError_WhenRolesApiReturns403()
+    {
+        _roles.ListAsync(Arg.Any<CancellationToken>())
+            .Throws(new ExternalApplicationsException("Forbidden", 403, string.Empty, new Dictionary<string, IEnumerable<string>>(), null));
+        _state.Role = string.Empty;
+
+        await _service.LoadAsync(_state);
+
+        Assert.Empty(_state.Errors);
+        Assert.Equal(["User"], _state.AssignableRoles);
+        Assert.Equal("User", _state.Role);
+    }
+
+    [Fact]
     public async Task AddAsync_ShouldRedirect_WhenCaseworkerHasNoTemplates()
     {
         _state.Role = "Caseworker";
