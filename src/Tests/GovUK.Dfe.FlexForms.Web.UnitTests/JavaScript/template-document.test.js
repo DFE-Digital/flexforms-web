@@ -503,3 +503,24 @@ test('insertTextAtSelection inserts at the caret', () => {
     assert.equal(textarea.value, 'Hello{field.chair} world');
     assert.ok(inputFired);
 });
+
+test('renameReferences updates field placeholders inside prefillValue', () => {
+    const doc = load();
+    const fields = doc.get(TRUST_PAGES)[0].fields;
+    fields.push({
+        fieldId: 'signedBy',
+        type: 'text',
+        label: { value: 'Signed by', isVisible: true },
+        order: 3,
+        readOnly: true,
+        prefillValue: 'Chair: {field.trustName} ({field.trustName ?? unknown})'
+    });
+
+    const changed = doc.renameReferences('trustName', 'academyTrustName');
+
+    assert.ok(changed >= 1);
+    assert.equal(
+        fields[fields.length - 1].prefillValue,
+        'Chair: {field.academyTrustName} ({field.academyTrustName ?? unknown})'
+    );
+});

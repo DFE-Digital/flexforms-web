@@ -607,6 +607,11 @@
             delete field.options;
         }
 
+        if (field.type !== 'text' && field.type !== 'email') {
+            delete field.readOnly;
+            delete field.prefillValue;
+        }
+
         if (TEXT_TYPES.indexOf(field.type) === -1 && Array.isArray(field.validations)) {
             field.validations = field.validations.filter(function (rule) {
                 return rule.type !== 'maxLength' && rule.type !== 'maxWords' && rule.type !== 'compareToField';
@@ -2475,6 +2480,7 @@
                 onInput: function (value) { label.validationLabelValue = value || null; edited(path); }
             }));
         }
+        if (field.type === 'text' || field.type === 'email') items.push(readOnlyEditor(path, field));
         if (field.type === 'complexField') items.push(complexFieldEditor(path, field, type));
         if (TEXT_TYPES.indexOf(field.type) !== -1) items.push(lengthEditor(path, field));
         if (TEXT_TYPES.indexOf(field.type) !== -1 || type === 'search') items.push(patternEditor(path, field));
@@ -2973,6 +2979,79 @@
         }
 
         return section('Compare checks', parts);
+    }
+
+    function readOnlyEditor(path, field) {
+        var isReadOnly = field.readOnly === true;
+        var parts = [
+            checkbox({
+                id: 'tpl-field-readonly',
+                label: 'Make this answer read-only',
+                hint: 'Prefills the box and stops applicants editing it. The value is still saved when the form is submitted.',
+                checked: isReadOnly,
+                onChange: function (checked) {
+                    if (checked) {
+                        field.readOnly = true;
+                        if (field.prefillValue == null) field.prefillValue = '';
+                    } else {
+                        field.readOnly = null;
+                        field.prefillValue = null;
+                    }
+                    markDirty();
+                    renderInspector();
+                }
+            })
+        ];
+
+        if (isReadOnly) {
+            var current = field.prefillValue == null ? '' : String(field.prefillValue);
+            var missing = !current.trim();
+            var errorEl = h('p', {
+                id: 'tpl-field-prefill-error',
+                class: 'govuk-error-message',
+                hidden: !missing
+            }, [
+                h('span', { class: 'govuk-visually-hidden', text: 'Error: ' }),
+                'Enter a prefilled value or insert a placeholder'
+            ]);
+
+            var inputEl = h('input', {
+                class: 'govuk-input' + (missing ? ' govuk-input--error' : ''),
+                id: 'tpl-field-prefill',
+                type: 'text',
+                value: current,
+                autocomplete: 'off',
+                'aria-describedby': missing ? 'tpl-field-prefill-hint tpl-field-prefill-error' : 'tpl-field-prefill-hint',
+                onInput: function (e) { updatePrefill(e.target.value); }
+            });
+
+            var groupEl = h('div', { class: 'govuk-form-group' + (missing ? ' govuk-form-group--error' : '') }, [
+                h('label', { class: 'govuk-label govuk-label--s', for: 'tpl-field-prefill', text: 'Prefilled value' }),
+                hint('tpl-field-prefill', 'Type custom text or use Insert placeholder below to insert a session or question value.'),
+                errorEl,
+                inputEl,
+                h('div', { class: 'govuk-!-margin-top-3' }, placeholderInsertKit(
+                    path,
+                    'tpl-field-prefill',
+                    'tpl-field-prefill',
+                    function (value) { updatePrefill(value); }
+                ))
+            ]);
+
+            function updatePrefill(value) {
+                field.prefillValue = value;
+                var isEmpty = !String(value || '').trim();
+                errorEl.hidden = !isEmpty;
+                groupEl.classList.toggle('govuk-form-group--error', isEmpty);
+                inputEl.classList.toggle('govuk-input--error', isEmpty);
+                inputEl.setAttribute('aria-describedby', isEmpty ? 'tpl-field-prefill-hint tpl-field-prefill-error' : 'tpl-field-prefill-hint');
+                edited(path);
+            }
+
+            parts.push(h('div', { class: 'govuk-inset-text govuk-!-margin-top-2' }, [groupEl]));
+        }
+
+        return h('div', { class: 'govuk-!-margin-bottom-6' }, parts);
     }
 
     function numberOrNull(value) {
@@ -4024,7 +4103,7 @@
                 if (!response.ok) throw new Error('Status ' + response.status);
                 return response.json();
             })
-            .then(function (result) { showProblems((result.errors || []).concat(reportingProblems()), false); })
+            .then(function (result) { showProblems((result.errors || []).concat(reportingProblems(), prefillProblems()), false); })
             .catch(function () {
                 showProblems(['The check couldn\'t be run. Try again. Saving runs the same check.'], true);
             })
@@ -4047,6 +4126,21 @@
         return doc.reportingIssues(baselineRoot).map(function (issue) { return issue.message; });
     }
 
+    function prefillProblems() {
+        var errors = [];
+        doc.eachPageSet(function (pages) {
+            pages.forEach(function (page) {
+                (page.fields || []).forEach(function (field) {
+                    if (field.readOnly === true && !String(field.prefillValue || '').trim()) {
+                        var name = (field.label && field.label.value) || field.fieldId;
+                        errors.push('Question "' + name + '" (' + field.fieldId + '): enter a prefilled value or untick read-only.');
+                    }
+                });
+            });
+        });
+        return errors;
+    }
+
     saveForm.addEventListener('submit', function (e) {
         var schema = currentSchema();
         if (schema == null) {
@@ -4054,10 +4148,10 @@
             showTab('json');
             return;
         }
-        var reporting = reportingProblems();
-        if (reporting.length) {
+        var clientProblems = reportingProblems().concat(prefillProblems());
+        if (clientProblems.length) {
             e.preventDefault();
-            showProblems(reporting, false);
+            showProblems(clientProblems, false);
             problems.scrollIntoView();
             return;
         }

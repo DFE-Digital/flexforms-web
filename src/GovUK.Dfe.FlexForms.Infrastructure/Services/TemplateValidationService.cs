@@ -189,6 +189,7 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
 
         AddDuplicateErrors(topLevelFieldIds, "fieldId", "task pages and collections", errors);
 
+        ValidateReadOnlyFields(tasks, errors);
         ValidateCompareRules(tasks, errors);
 
         foreach (var rule in template.ConditionalLogic ?? [])
@@ -216,7 +217,32 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
         }
     }
 
+    private static readonly HashSet<string> ReadOnlyFieldTypes = new(StringComparer.Ordinal) { "text", "email" };
     private static readonly HashSet<string> CompareFieldTypes = new(StringComparer.Ordinal) { "text", "email", "text-area", "character-count" };
+
+    private static void ValidateReadOnlyFields(List<Domain.Models.Task> tasks, List<string> errors)
+    {
+        var allFields = tasks.SelectMany(task =>
+            (task.Pages ?? [])
+                .Concat((task.Summary?.Flows ?? []).SelectMany(flow => flow.Pages ?? []))
+                .Concat((task.Summary?.DerivedFlows ?? []).SelectMany(flow => flow.Pages ?? [])))
+            .SelectMany(page => page.Fields ?? []);
+
+        foreach (var field in allFields)
+        {
+            if (field.ReadOnly != true)
+                continue;
+
+            if (!ReadOnlyFieldTypes.Contains(field.Type))
+            {
+                errors.Add($"Field '{field.FieldId}': only text and email questions can be read-only");
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(field.PrefillValue))
+                errors.Add($"Field '{field.FieldId}': a read-only input must have a prefilled value");
+        }
+    }
 
     /// <summary>
     /// Checks 'compareToField' rules point at one other text question. Questions in the same list or repeated pages

@@ -50,5 +50,11 @@ public class Field
     [JsonPropertyName("previewContent")]
     public string? PreviewContent { get; set; }
 
+    [JsonPropertyName("readOnly")]
+    public bool? ReadOnly { get; set; }
+
+    [JsonPropertyName("prefillValue")]
+    public string? PrefillValue { get; set; }
+
     public string? Value { get; set; }
 }

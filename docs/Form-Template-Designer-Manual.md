@@ -907,6 +907,25 @@ Use this to make two text answers different (for example, two declarations signe
 - Both questions must be `text`, `email`, `text-area` or `character-count`, and they can't be in the same list. Saving the template fails with a clear message otherwise.
 - Preview does not run this rule because there are no saved answers to compare with.
 
+### Read-only prefilled inputs (`readOnly` and `prefillValue`)
+
+On `text` and `email` fields, set `"readOnly": true` and `"prefillValue"` to prefill the input, stop applicants editing it, and still submit and store the value:
+
+```json
+{
+  "fieldId": "signedByName",
+  "type": "text",
+  "label": { "value": "Signed by", "isVisible": true },
+  "order": 1,
+  "readOnly": true,
+  "prefillValue": "{user.fullName}"
+}
+```
+
+- `prefillValue` supports plain text and `{user.fullName}`, `{user.email}`, and `{field.<id>}` placeholders (with optional `{key ?? fallback}`), using the same syntax as `dynamic-text-display`.
+- Once a value has been saved for the field, re-opening the page keeps the saved value rather than recomputing it.
+- Saving a template fails if `readOnly` is `true` on a non-`text`/`email` field or if `prefillValue` is blank.
+
 ---
 
 ## 10. Collection flows (`multiCollectionFlow`)

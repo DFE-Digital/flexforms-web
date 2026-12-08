@@ -706,6 +706,55 @@ public class TemplateValidationServiceTests
             Fields = [.. fields]
         };
 
+    [Fact]
+    public void Validate_AllowsReadOnlyTextAndEmailFieldsWithPrefillValue()
+    {
+        var template = CreateMinimalValidTemplate();
+        template.TaskGroups[0].Tasks[0].Pages =
+        [
+            CreatePage("p1",
+                new Field { FieldId = "signedBy", Type = "text", Label = new Label { Value = "Signed by" }, Order = 1, ReadOnly = true, PrefillValue = "{user.fullName}" },
+                new Field { FieldId = "signedEmail", Type = "email", Label = new Label { Value = "Email" }, Order = 2, ReadOnly = true, PrefillValue = "{user.email}" })
+        ];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.True(isValid);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void Validate_RejectsReadOnlyFieldWithoutPrefillValue()
+    {
+        var template = CreateMinimalValidTemplate();
+        template.TaskGroups[0].Tasks[0].Pages =
+        [
+            CreatePage("p1",
+                new Field { FieldId = "signedBy", Type = "text", Label = new Label { Value = "Signed by" }, Order = 1, ReadOnly = true, PrefillValue = "   " })
+        ];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("signedBy") && e.Contains("prefilled value"));
+    }
+
+    [Fact]
+    public void Validate_RejectsReadOnlyOnNonTextOrEmailField()
+    {
+        var template = CreateMinimalValidTemplate();
+        template.TaskGroups[0].Tasks[0].Pages =
+        [
+            CreatePage("p1",
+                new Field { FieldId = "notes", Type = "text-area", Label = new Label { Value = "Notes" }, Order = 1, ReadOnly = true, PrefillValue = "Fixed" })
+        ];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("notes") && e.Contains("only text and email"));
+    }
+
     private static Field CreateField(string fieldId) =>
         new() { FieldId = fieldId, Type = "text", Label = new Label { Value = "Question" }, Order = 1 };
 

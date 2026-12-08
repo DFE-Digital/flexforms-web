@@ -437,17 +437,30 @@
         return hits;
     };
 
-    // Keeps conditional logic and compare checks pointing at a field or page after its id changes.
-    // Returns how many rules changed.
+    function escapeRegExp(value) {
+        return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    // Keeps conditional logic, compare checks and prefill placeholders pointing at a field or page after its id changes.
+    // Returns how many rules or references changed.
     TemplateDocument.prototype.renameReferences = function (oldId, newId) {
         if (!oldId || !newId || oldId === newId) return 0;
         var changed = 0;
+        var placeholderPattern = new RegExp('\\{field\\.' + escapeRegExp(oldId) + '(\\s*\\?\\?[^}]*)?\\}', 'g');
         this.eachPageSet(function (pages) {
             pages.forEach(function (page) {
                 (page.fields || []).forEach(function (field) {
                     (field.validations || []).forEach(function (rule) {
                         if (compareTargetOf(rule) === oldId) { rule.rule.fieldId = newId; changed++; }
                     });
+                    if (typeof field.prefillValue === 'string' && placeholderPattern.test(field.prefillValue)) {
+                        placeholderPattern.lastIndex = 0;
+                        field.prefillValue = field.prefillValue.replace(placeholderPattern, function (_, fallback) {
+                            return '{field.' + newId + (fallback || '') + '}';
+                        });
+                        changed++;
+                    }
+                    placeholderPattern.lastIndex = 0;
                 });
             });
         });

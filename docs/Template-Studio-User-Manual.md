@@ -473,7 +473,21 @@ A length limit or format check can apply only when another answer matches.
 
 The summary shows "Only when … is …" under the check.
 
-### 8.11 Compare checks
+### 8.11 Read-only prefilled answers
+
+Text and email questions can be made **read-only** so the box is prefilled and applicants can't edit it, while the value is still saved when the form is submitted.
+
+1. Select the text or email question and tick **Make this answer read-only**.
+2. In **Prefilled value**, type custom text, or use **Insert placeholder** to insert the signed-in user's name (`{user.fullName}`), email (`{user.email}`) or another question's answer (`{field.<id>}`).
+3. Untick **Make this answer read-only** to return the question to a normal editable input.
+
+Notes:
+
+- You must enter a prefilled value when read-only is ticked; Template Studio won't let you save until one is provided.
+- Once an applicant has saved a value for the question, re-opening the page keeps the saved value rather than overwriting it.
+- If you rename another question's answer id, any `{field.<id>}` placeholder in a prefilled value is updated automatically.
+
+### 8.12 Compare checks
 
 A compare check makes a text answer different from, or the same as, the answer to another question. The other question can be on any page, task or repeatable list. For example, it can stop the same person signing both the joining and leaving declarations.
 
@@ -495,7 +509,7 @@ Notes:
 - If you rename the other question's answer id, the compare check follows it.
 - Preview doesn't run compare checks because no answers have been saved yet.
 
-### 8.12 More checks and rules
+### 8.13 More checks and rules
 
 - If a question has checks Template Studio can't show (for example a "required" check with a condition), a note tells you how many are set in the JSON tab.
 - **Rules** lists the rules that use the question. **Add a rule that shows this question** starts a rule with this question already chosen.
