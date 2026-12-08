@@ -120,10 +120,16 @@ public sealed class UserManagerAddAdminService(
                 roles?.Select(r => (r.Name, r.IsSystem)),
                 state.IncludeTenantAdmin);
 
-            if (string.IsNullOrWhiteSpace(state.Role)
-                || !state.AssignableRoles.Contains(state.Role, StringComparer.OrdinalIgnoreCase))
+            EnsureDefaultRole(state);
+        }
+        catch (ExternalApplicationsException ex) when (ex.StatusCode == 403)
+        {
+            // Delegated user managers (User:Manage) can add users, but role listing is Admin-only.
+            logger.LogInformation("Tenant roles not available to this user when adding a user; falling back to default assignable roles");
+            state.AssignableRoles = UserManagerAssignableRoles.Resolve(null, state.IncludeTenantAdmin);
+            if (string.IsNullOrWhiteSpace(state.Role))
             {
-                state.Role = state.AssignableRoles.FirstOrDefault() ?? "User";
+                EnsureDefaultRole(state);
             }
         }
         catch (Exception ex)
@@ -133,6 +139,15 @@ public sealed class UserManagerAddAdminService(
                 string.Empty,
                 AdminApiErrorMapper.Format(ex, UserManagerAddMessages.LoadRolesFailed)));
             state.AssignableRoles = UserManagerAssignableRoles.Resolve(null, state.IncludeTenantAdmin);
+        }
+    }
+
+    private static void EnsureDefaultRole(UserManagerAddWorkState state)
+    {
+        if (string.IsNullOrWhiteSpace(state.Role)
+            || !state.AssignableRoles.Contains(state.Role, StringComparer.OrdinalIgnoreCase))
+        {
+            state.Role = state.AssignableRoles.FirstOrDefault() ?? "User";
         }
     }
 
