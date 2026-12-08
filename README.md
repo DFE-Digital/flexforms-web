@@ -540,6 +540,8 @@ classDiagram
         +Label Label
         +List~ValidationRule~ Validations
         +ComplexField? ComplexField
+        +bool? ReadOnly
+        +string? PrefillValue
     }
 ```
 

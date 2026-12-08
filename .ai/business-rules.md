@@ -47,3 +47,8 @@ A search question can set `complexField.label`. That replaces the tenant `FormEn
 ## Display-only text blocks
 
 Type `dynamic-text-display` is never required (`FieldRequirementService` + `FormFieldTypes.IsDisplayOnly`). Page save validation skips it (`FormValidationOrchestrator`). Task summary lists questions only (`_TaskSummary`). Check-your-answers preview shows optional markdown rows only when `showInPreview` is true (`FormEnginePresentationComposer`). New field types must be added to `TemplateValidationService.SupportedFieldTypes` or template save fails in admin.
+
+## Template save validation (`TemplateValidationService.ValidateStructure`)
+
+- `compareToField` rules must have a valid `{ fieldId, operator }` (`equals` or `notEquals`), point to a unique existing `text`/`email`/`text-area`/`character-count` field, not point to self, and not point to another field in the same collection or derived list.
+- `readOnly: true` is allowed only on `text` and `email` fields and requires a non-blank `prefillValue`.
