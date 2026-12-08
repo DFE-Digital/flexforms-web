@@ -7,8 +7,8 @@
 
 Local `Directory.Build.props` may point `LocalFlexFormsApiSrc` at sibling API. User targets file is gitignored.
 
-Terraform: `terraform-azurerm-container-apps-hosting` (module version may differ from API). CI: `dotnet-ci.yml`, `deploy.yml`, `playwright.yml`, terraform workflow.
+Terraform: `terraform-azurerm-container-apps-hosting` (module version may differ from API). CI (`.github/workflows/`): `dotnet-ci.yml`, `deploy.yml` (calls `release.yml` and `playwright.yml`), `cut-release.yml`, `backport.yml`, `gitversion.yml`, terraform workflow. `release.yml` also posts release notes to Teams through `.github/scripts/Send-ReleaseNotification.ps1` (see `development-workflows.md`).
 
-Release Flow matches API (`docs/release-process.md`): main→dev, release branch→test, tagged image→prod. GitHub `production-build` vs `production` environments. Coupled go-lives can set `required_api_release` on the Web production deploy so Release waits until that API tag is Latest.
+Release Flow matches API (`docs/release-process.md`): main→dev, release branch→test, tagged image→prod. Deploy jobs run in the target GitHub environment (`development`, `test` or `production`); jobs without one, such as the release job, only see repository secrets. Coupled go-lives can set `required_api_release` on the Web production deploy so Release waits until that API tag is Latest.
 
 Playwright is in the solution. There is no Cypress suite; it was removed.
