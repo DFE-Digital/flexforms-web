@@ -119,10 +119,10 @@ jobs:
             echo "event=update" >> "$GITHUB_OUTPUT"
           fi
 
-      # A Teams outage shouldn't mark a successful deployment as failed.
       - name: Post release notes to Teams
         if: steps.publish.outputs.event != ''
         continue-on-error: true
+        timeout-minutes: 2
         shell: pwsh
         run: ./.github/scripts/Send-ReleaseNotification.ps1
         env:
