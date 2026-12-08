@@ -798,6 +798,42 @@ public class FormValidationOrchestratorTests
     }
 
     [Fact]
+    public void ValidatePage_compareToField_evaluates_rule_condition_against_saved_and_posted_data()
+    {
+        var condition = new Condition { TriggerField = "fromEarlierPage", Operator = "equals", Value = "yes" };
+        var rule = CompareRule("leadName");
+        rule.Condition = condition;
+        var (template, mine) = CompareTemplate(rule);
+
+        var conditionalLogic = Substitute.For<IConditionalLogicEngine>();
+        conditionalLogic.EvaluateCondition(
+                condition,
+                Arg.Is<Dictionary<string, object>>(d => d.ContainsKey("fromEarlierPage") && d["fromEarlierPage"].ToString() == "yes"))
+            .Returns(true);
+
+        var orchestrator = new FormValidationOrchestrator(
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<FormValidationOrchestrator>.Instance,
+            conditionalLogic,
+            Substitute.For<IFieldRequirementService>(),
+            Substitute.For<IComplexFieldConfigurationService>());
+
+        var savedAndPosted = new Dictionary<string, object>
+        {
+            ["fromEarlierPage"] = "yes",
+            ["leadName"] = "Jane",
+            ["mine"] = "Jane"
+        };
+
+        var result = orchestrator.ValidatePage(
+            mine,
+            new Dictionary<string, object> { ["mine"] = "Jane" },
+            template,
+            savedAndPosted);
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
     public void ValidatePage_compareToField_still_applies_when_its_condition_is_met_and_is_skipped_when_it_is_not()
     {
         var conditional = CompareRule("leadName");

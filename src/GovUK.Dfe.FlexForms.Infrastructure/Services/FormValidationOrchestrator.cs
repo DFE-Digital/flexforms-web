@@ -236,7 +236,8 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
                     // Check if this is a conditional validation rule
                     if (rule.Condition != null)
                     {
-                        if (formData == null)
+                        var conditionData = BuildConditionEvaluationData(formData, savedData);
+                        if (conditionData == null)
                         {
                             _logger.LogWarning("Conditional validation rule found for field '{FieldId}' but no form data provided for evaluation. Skipping rule.", field.FieldId);
                             continue;
@@ -245,7 +246,7 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
                         try
                         {
                             // Evaluate the condition using the conditional logic engine
-                            bool conditionMet = _conditionalLogicEngine.EvaluateCondition(rule.Condition, formData);
+                            bool conditionMet = _conditionalLogicEngine.EvaluateCondition(rule.Condition, conditionData);
                             
                             if (!conditionMet)
                             {
@@ -711,6 +712,21 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
                 _logger.LogWarning(ex, "Failed to parse saved data for key '{Key}'", key);
                 return [];
             }
+        }
+
+        private static Dictionary<string, object>? BuildConditionEvaluationData(
+            Dictionary<string, object>? formData,
+            Dictionary<string, object>? savedData)
+        {
+            if (savedData is null)
+                return formData;
+            if (formData is null)
+                return savedData;
+
+            var merged = new Dictionary<string, object>(savedData);
+            foreach (var (key, value) in formData)
+                merged[key] = value;
+            return merged;
         }
 
         private static string NormalizeForComparison(string? value)
