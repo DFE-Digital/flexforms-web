@@ -1612,7 +1612,8 @@
     function dashboardEditor() {
         var root = doc.root;
         var organisationNames = root.organisationNames;
-        var builtInColumns = organisationNames && organisationNames.collectionFieldId && organisationNames.typeFieldId
+        var hasText = function (value) { return typeof value === 'string' && value.trim() !== ''; };
+        var builtInColumns = organisationNames && hasText(organisationNames.collectionFieldId) && hasText(organisationNames.typeFieldId)
             && organisationNames.namePathsByType && Object.keys(organisationNames.namePathsByType).length
             ? BUILT_IN_COLUMNS.concat([{ value: 'organisationNames', label: 'Organisation names' }])
             : BUILT_IN_COLUMNS;
