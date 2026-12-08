@@ -29,9 +29,6 @@ public sealed class TemplateStudioPreview(IPage page) : BasePage(page)
 
     public async Task SaveAndContinueAsync() => await ById("save-and-continue-button").ClickAsync();
 
-    public async Task GoBackAsync() =>
-        await Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Back", Exact = true }).ClickAsync();
-
     public async Task ExpectErrorAsync(string message)
     {
         var summaries = Page.Locator(".govuk-error-summary");
