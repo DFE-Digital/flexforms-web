@@ -57,7 +57,7 @@ function Format-NoteLine {
 
     $escapedRepoUrl = [regex]::Escape($RepoUrl)
     # Long PR and compare URLs make the card hard to read; show them as short links.
-    $Line = [regex]::Replace($Line, "$escapedRepoUrl/pull/(\d+)", { param($m) "[#$($m.Groups[1].Value)]($($m.Value))" })
+    $Line = [regex]::Replace($Line, "(?<!\()$escapedRepoUrl/pull/(\d+)", { param($m) "[#$($m.Groups[1].Value)]($($m.Value))" })
     $Line = [regex]::Replace($Line, "(?<!\()$escapedRepoUrl/compare/(\S+)", { param($m) "[$($m.Groups[1].Value)]($($m.Value))" })
     return $Line
 }
