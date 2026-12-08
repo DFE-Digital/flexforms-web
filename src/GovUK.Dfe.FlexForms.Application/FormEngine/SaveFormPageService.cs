@@ -38,7 +38,8 @@ public sealed class SaveFormPageService(
     IComplexFieldConfigurationService complexFieldConfigurationService,
     IDerivedCollectionFlowService derivedCollectionFlowService,
     IApplicationStateService applicationStateService,
-    ILogger<SaveFormPageService> logger) : ISaveFormPage
+    ILogger<SaveFormPageService> logger,
+    IReadOnlyFieldPrefillResolver? readOnlyFieldPrefillResolver = null) : ISaveFormPage
 {
     public async Task<FormEngineOutcome> ExecuteAsync(
         FormEngineWorkState state,
@@ -56,6 +57,7 @@ public sealed class SaveFormPageService(
 
         state.Data = postedFormDataBinder.Bind(postedFields, state.Data);
         formFileFieldService.ReplaceUploadPlaceholders(state.Data, state.FileFieldContext);
+        EnforceReadOnlyPrefillValues(state);
 
         state.ConditionalState = await FormEngineConditionalLogic.ApplyAsync(
             state.Template,
@@ -873,6 +875,116 @@ public sealed class SaveFormPageService(
 
         var serialized = JsonSerializer.Serialize(list);
         applicationResponseService.AccumulateFormData(new Dictionary<string, object> { [fieldId] = serialized });
+    }
+
+    private void EnforceReadOnlyPrefillValues(FormEngineWorkState state)
+    {
+        var readOnlyFields = state.CurrentPage?.Fields?
+            .Where(field => field.ReadOnly == true)
+            .ToList();
+
+        if (readOnlyFields is not { Count: > 0 })
+            return;
+
+        var trustedLookup = FormEngineConditionalLogic.BuildEvaluationData(
+            new Dictionary<string, object>(),
+            state.FormData,
+            applicationResponseService.GetAccumulatedFormData());
+
+        foreach (var field in readOnlyFields)
+        {
+            if (TryGetExistingSavedValue(state, field.FieldId, out var existingValue))
+            {
+                state.Data[field.FieldId] = existingValue;
+                continue;
+            }
+
+            if (readOnlyFieldPrefillResolver is not null && !string.IsNullOrWhiteSpace(field.PrefillValue))
+            {
+                state.Data[field.FieldId] = readOnlyFieldPrefillResolver.Resolve(field.PrefillValue, trustedLookup);
+            }
+            else
+            {
+                state.Data.Remove(field.FieldId);
+            }
+        }
+    }
+
+    private bool TryGetExistingSavedValue(FormEngineWorkState state, string fieldId, out string savedValue)
+    {
+        savedValue = string.Empty;
+
+        if (FormRouteParser.TryParseDerivedFlow(state.CurrentPageId, out var derivedRoute))
+        {
+            var derivedConfig = state.CurrentTask?.Summary?.DerivedFlows?
+                .FirstOrDefault(flow => string.Equals(flow.FlowId, derivedRoute.FlowId, StringComparison.OrdinalIgnoreCase));
+            if (derivedConfig is not null)
+            {
+                var dataKey = $"{derivedConfig.FieldId}_data_{derivedRoute.ItemId}";
+                if (state.FormData.TryGetValue(dataKey, out var rawBlob) && rawBlob is not null)
+                    return TryReadJsonStringProperty(rawBlob.ToString(), fieldId, out savedValue);
+            }
+            return false;
+        }
+
+        if (FormRouteParser.TryParseCollectionFlow(state.CurrentPageId, out var collectionRoute))
+        {
+            var progress = collectionFlowProgressStore.Load(collectionRoute.FlowId, collectionRoute.InstanceId);
+            if (progress is not null
+                && progress.TryGetValue(fieldId, out var progressVal)
+                && !string.IsNullOrWhiteSpace(progressVal?.ToString()))
+            {
+                savedValue = progressVal!.ToString()!;
+                return true;
+            }
+            return false;
+        }
+
+        if (state.FormData.TryGetValue(fieldId, out var directVal) && !string.IsNullOrWhiteSpace(directVal?.ToString()))
+        {
+            savedValue = directVal!.ToString()!;
+            return true;
+        }
+
+        var accumulated = applicationResponseService.GetAccumulatedFormData();
+        if (accumulated is not null
+            && accumulated.TryGetValue(fieldId, out var accVal)
+            && !string.IsNullOrWhiteSpace(accVal?.ToString()))
+        {
+            savedValue = accVal!.ToString()!;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryReadJsonStringProperty(string? json, string propertyName, out string value)
+    {
+        value = string.Empty;
+        if (string.IsNullOrWhiteSpace(json))
+            return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(propertyName, out var prop)
+                && prop.ValueKind == JsonValueKind.String)
+            {
+                var text = prop.GetString();
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    value = text;
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Ignore malformed saved JSON
+        }
+
+        return false;
     }
 
     private Dictionary<string, object> BuildNavigationData(FormEngineWorkState state) =>

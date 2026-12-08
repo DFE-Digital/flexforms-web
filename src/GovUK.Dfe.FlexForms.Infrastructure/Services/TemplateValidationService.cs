@@ -263,10 +263,10 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
             Collect(task.Pages, null);
 
             foreach (var flow in task.Summary?.Flows ?? [])
-                Collect(flow.Pages, $"collection:{flow.FlowId}");
+                Collect(flow.Pages, $"task:{task.TaskId}:collection:{flow.FlowId}");
 
             foreach (var flow in task.Summary?.DerivedFlows ?? [])
-                Collect(flow.Pages, $"derived:{flow.FlowId}");
+                Collect(flow.Pages, $"task:{task.TaskId}:derived:{flow.FlowId}");
         }
 
         foreach (var (field, owner) in fields)
@@ -274,6 +274,12 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
             foreach (var rule in (field.Validations ?? []).Where(rule => rule.Type == "compareToField"))
             {
                 var ruleContext = $"Field '{field.FieldId}': compareToField rule";
+
+                if (!CompareFieldTypes.Contains(field.Type ?? string.Empty))
+                {
+                    errors.Add($"{ruleContext} is only supported on text, email, text-area or character-count questions");
+                    continue;
+                }
 
                 if (!FormValidationOrchestrator.TryReadCompareRule(rule, out var targetId, out _))
                 {

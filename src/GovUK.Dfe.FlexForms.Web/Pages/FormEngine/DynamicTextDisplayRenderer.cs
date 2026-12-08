@@ -120,3 +120,11 @@ public sealed partial class DynamicTextDisplayRenderer(IFieldFormattingService f
     [GeneratedRegex("<[^>]+>", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex HtmlTagRegex();
 }
+
+public sealed class ReadOnlyFieldPrefillResolver(
+    DynamicTextDisplayRenderer renderer,
+    IHttpContextAccessor httpContextAccessor) : IReadOnlyFieldPrefillResolver
+{
+    public string Resolve(string prefillTemplate, IReadOnlyDictionary<string, object> formData) =>
+        renderer.RenderPlainLabel(prefillTemplate, formData, httpContextAccessor.HttpContext?.User);
+}

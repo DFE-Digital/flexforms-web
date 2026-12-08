@@ -747,6 +747,57 @@ public class FormValidationOrchestratorTests
     }
 
     [Fact]
+    public void ValidatePage_compareToField_normalizes_sanitised_line_breaks_to_whitespace()
+    {
+        var (template, mine) = CompareTemplate(CompareRule("leadName"));
+        var saved = new Dictionary<string, object> { ["leadName"] = "Jane<br>Smith" };
+
+        var result = CreateExplicitOrchestrator().ValidatePage(
+            mine,
+            new Dictionary<string, object> { ["mine"] = "Jane\nSmith" },
+            template,
+            saved);
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void ValidatePage_compareToField_ignores_removed_derived_items_when_source_list_is_present()
+    {
+        var (template, mine) = CompareTemplate(CompareRule("chairName"));
+        template.TaskGroups[0].Tasks[0].Summary!.DerivedFlows![0].SourceFieldId = "trusts";
+
+        var derivedFlowService = Substitute.For<IDerivedCollectionFlowService>();
+        derivedFlowService.GenerateItemsFromSourceField(
+                "trusts",
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<DerivedCollectionFlowConfiguration>())
+            .Returns([new DerivedCollectionItem { Id = "active-1", DisplayName = "Active Trust" }]);
+
+        var orchestrator = new FormValidationOrchestrator(
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<FormValidationOrchestrator>.Instance,
+            Substitute.For<IConditionalLogicEngine>(),
+            Substitute.For<IFieldRequirementService>(),
+            Substitute.For<IComplexFieldConfigurationService>(),
+            derivedFlowService);
+
+        var saved = new Dictionary<string, object>
+        {
+            ["trusts"] = """[{"id":"active-1"}]""",
+            ["decl_data_active-1"] = """{"chairName":"Bob"}""",
+            ["decl_data_removed-2"] = """{"chairName":"Jane"}"""
+        };
+
+        var result = orchestrator.ValidatePage(
+            mine,
+            new Dictionary<string, object> { ["mine"] = "Jane" },
+            template,
+            saved);
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
     public void ValidatePage_compareToField_still_applies_when_its_condition_is_met_and_is_skipped_when_it_is_not()
     {
         var conditional = CompareRule("leadName");

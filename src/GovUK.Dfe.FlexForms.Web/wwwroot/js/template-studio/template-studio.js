@@ -2367,7 +2367,7 @@
 
     // "Only check this when …" for length limits and format checks. Required stays unconditional, because task
     // completion ignores conditions on required checks.
-    function conditionSetting(path, rule, idPrefix) {
+    function conditionSetting(path, rule, idPrefix, onChanged) {
         var condition = rule.condition;
         var parts = [checkbox({
             id: idPrefix + '-conditional',
@@ -2376,6 +2376,7 @@
             onChange: function (checked) {
                 if (checked) rule.condition = { triggerField: '', operator: 'equals', value: '', dataType: 'string' };
                 else delete rule.condition;
+                if (onChanged) onChanged();
                 markDirty();
                 renderInspector();
             }
@@ -2385,14 +2386,14 @@
             parts.push(h('div', { class: 'govuk-inset-text' }, [
                 questionSelect({
                     id: idPrefix + '-trigger', label: 'Question', value: condition.triggerField,
-                    onChange: function (value) { condition.triggerField = value; condition.value = ''; markDirty(); renderInspector(); }
+                    onChange: function (value) { condition.triggerField = value; condition.value = ''; if (onChanged) onChanged(); markDirty(); renderInspector(); }
                 }),
                 radios({
                     name: idPrefix + '-operator', legend: 'Check when the answer', inline: true, value: condition.operator,
                     items: [{ value: 'equals', label: 'is' }, { value: 'notEquals', label: 'is not' }],
-                    onChange: function (value) { condition.operator = value; markDirty(); }
+                    onChange: function (value) { condition.operator = value; if (onChanged) onChanged(); markDirty(); }
                 }),
-                answerValueInput(idPrefix + '-value', 'Answer', trigger, condition.value, function (value) { condition.value = value; markDirty(); })
+                answerValueInput(idPrefix + '-value', 'Answer', trigger, condition.value, function (value) { condition.value = value; if (onChanged) onChanged(); markDirty(); })
             ]));
         }
         return parts;
@@ -2854,31 +2855,44 @@
         mirror.target.validations = mirror.target.validations.filter(function (item) { return item !== mirror.rule; });
     }
 
+    function cloneCondition(condition) {
+        return condition ? JSON.parse(JSON.stringify(condition)) : null;
+    }
+
     // Keeps the matching check on the other question in step with this one.
     function upsertMirror(field, rule) {
         var targetId = compareTargetId(rule);
         var mirror = mirrorOf(field, targetId);
         if (!mirror.target) return;
         var operator = compareOperator(rule);
+        var mirroredCondition = cloneCondition(rule.condition);
         if (mirror.rule) {
+            var oldOperator = compareOperator(mirror.rule);
+            var mirrorFollowsDefault = !mirror.rule.message || mirror.rule.message === defaultCompareMessage(oldOperator, field.fieldId);
             mirror.rule.rule.operator = operator;
+            if (mirrorFollowsDefault) mirror.rule.message = defaultCompareMessage(operator, field.fieldId);
+            if (mirroredCondition) mirror.rule.condition = mirroredCondition;
+            else delete mirror.rule.condition;
         } else {
-            rulesOf(mirror.target).push({
+            var mirroredRule = {
                 type: 'compareToField',
                 rule: { fieldId: field.fieldId, operator: operator },
                 message: defaultCompareMessage(operator, field.fieldId)
-            });
+            };
+            if (mirroredCondition) mirroredRule.condition = mirroredCondition;
+            rulesOf(mirror.target).push(mirroredRule);
         }
     }
 
     function changeCompare(field, rule, change) {
         var operatorBefore = compareOperator(rule);
         var targetBefore = compareTargetId(rule);
+        var targetAfter = change.fieldId !== undefined ? change.fieldId : targetBefore;
         var followsDefault = !rule.message || rule.message === defaultCompareMessage(operatorBefore, targetBefore);
 
-        if (mirrorCompareCheck) removeMirror(field, targetBefore);
+        if (mirrorCompareCheck && targetAfter !== targetBefore) removeMirror(field, targetBefore);
         if (!rule.rule || typeof rule.rule !== 'object') rule.rule = {};
-        rule.rule.fieldId = change.fieldId !== undefined ? change.fieldId : targetBefore;
+        rule.rule.fieldId = targetAfter;
         rule.rule.operator = change.operator || operatorBefore;
         if (followsDefault && rule.rule.fieldId) rule.message = defaultCompareMessage(rule.rule.operator, rule.rule.fieldId);
         if (mirrorCompareCheck) upsertMirror(field, rule);
@@ -2960,7 +2974,9 @@
                         markDirty();
                     }
                 }),
-                conditionSetting(path, rule, 'tpl-compare'),
+                conditionSetting(path, rule, 'tpl-compare', function () {
+                    if (mirrorCompareCheck) upsertMirror(field, rule);
+                }),
                 button('Done', function () {
                     // A check with no other question can't be saved, so it is dropped.
                     if (!compareTargetId(rule)) field.validations = rulesOf(field).filter(function (item) { return item !== rule; });

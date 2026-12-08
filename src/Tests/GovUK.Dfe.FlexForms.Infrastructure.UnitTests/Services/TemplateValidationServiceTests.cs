@@ -755,6 +755,85 @@ public class TemplateValidationServiceTests
         Assert.Contains(errors, e => e.Contains("notes") && e.Contains("only text and email"));
     }
 
+    [Fact]
+    public void Validate_RejectsCompareRuleOnComplexField()
+    {
+        var template = CreateMinimalValidTemplate();
+        template.TaskGroups[0].Tasks[0].Pages =
+        [
+            CreatePage("p1",
+                new Field { FieldId = "leadName", Type = "text", Label = new Label { Value = "Lead" }, Order = 1 },
+                new Field
+                {
+                    FieldId = "trust",
+                    Type = "complexField",
+                    Label = new Label { Value = "Trust" },
+                    Order = 2,
+                    ComplexField = new ComplexField { Id = "TrustSearch" },
+                    Validations = [CompareRule("leadName")]
+                })
+        ];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("trust") && e.Contains("only supported on text"));
+    }
+
+    [Fact]
+    public void Validate_AllowsCompareRuleBetweenFlowsWithSameFlowIdInDifferentTasks()
+    {
+        var template = CreateMinimalValidTemplate();
+        template.TaskGroups[0].Tasks =
+        [
+            new TaskModel
+            {
+                TaskId = "task-1",
+                TaskName = "Task 1",
+                TaskOrder = 1,
+                TaskStatusString = "NotStarted",
+                Summary = new TaskSummaryConfiguration
+                {
+                    Mode = "multiCollectionFlow",
+                    Flows =
+                    [
+                        new MultiCollectionFlowConfiguration
+                        {
+                            FlowId = "shared-flow",
+                            FieldId = "list1",
+                            Pages = [CreatePage("p1", new Field { FieldId = "a", Type = "text", Label = new Label { Value = "A" }, Order = 1, Validations = [CompareRule("b")] })]
+                        }
+                    ]
+                }
+            },
+            new TaskModel
+            {
+                TaskId = "task-2",
+                TaskName = "Task 2",
+                TaskOrder = 2,
+                TaskStatusString = "NotStarted",
+                Summary = new TaskSummaryConfiguration
+                {
+                    Mode = "multiCollectionFlow",
+                    Flows =
+                    [
+                        new MultiCollectionFlowConfiguration
+                        {
+                            FlowId = "shared-flow",
+                            FieldId = "list2",
+                            Pages = [CreatePage("p2", new Field { FieldId = "b", Type = "text", Label = new Label { Value = "B" }, Order = 1 })]
+                        }
+                    ]
+                }
+            }
+        ];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.True(isValid);
+        Assert.Empty(errors);
+    }
+
     private static Field CreateField(string fieldId) =>
         new() { FieldId = fieldId, Type = "text", Label = new Label { Value = "Question" }, Order = 1 };
 

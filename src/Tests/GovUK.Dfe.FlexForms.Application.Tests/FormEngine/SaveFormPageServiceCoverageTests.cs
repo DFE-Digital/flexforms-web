@@ -28,6 +28,8 @@ public class SaveFormPageServiceCoverageTests
     private readonly IApplicationStateService _applicationState = Substitute.For<IApplicationStateService>();
     private readonly SaveFormPageService _service;
 
+    private readonly IReadOnlyFieldPrefillResolver _prefillResolver = Substitute.For<IReadOnlyFieldPrefillResolver>();
+
     public SaveFormPageServiceCoverageTests()
     {
         _validation.ValidatePage(default!, default!, default).ReturnsForAnyArgs(FormValidationResult.Success);
@@ -65,7 +67,8 @@ public class SaveFormPageServiceCoverageTests
             _complexFields,
             _derivedFlows,
             _applicationState,
-            NullLogger<SaveFormPageService>.Instance);
+            NullLogger<SaveFormPageService>.Instance,
+            _prefillResolver);
     }
 
     [Fact]
@@ -863,6 +866,62 @@ public class SaveFormPageServiceCoverageTests
         Assert.NotNull(savedData);
         Assert.Equal("Ada", savedData!["leadName"]);
         Assert.Equal("New value", savedData["name"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldEnforceServerPrefillForReadOnlyField_AndIgnoreTamperedPost()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "signedBy",
+                Type = "text",
+                Label = new Label { Value = "Signed by" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{user.fullName}"
+            }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Authoritative User");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered Name"), null);
+
+        Assert.Equal("Authoritative User", state.Data["signedBy"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldKeepPreviouslySavedValueForReadOnlyField_OnSubsequentPost()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "signedBy",
+                Type = "text",
+                Label = new Label { Value = "Signed by" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{user.fullName}"
+            }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Different Contributor");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        state.FormData["signedBy"] = "Original Signer";
+
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered Name"), null);
+
+        Assert.Equal("Original Signer", state.Data["signedBy"]);
     }
 
     [Fact]

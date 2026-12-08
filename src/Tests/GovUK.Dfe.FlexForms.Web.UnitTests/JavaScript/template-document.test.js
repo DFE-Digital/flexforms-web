@@ -513,7 +513,7 @@ test('renameReferences updates field placeholders inside prefillValue', () => {
         label: { value: 'Signed by', isVisible: true },
         order: 3,
         readOnly: true,
-        prefillValue: 'Chair: {field.trustName} ({field.trustName ?? unknown})'
+        prefillValue: 'Chair: {field.trustName} ({ field.trustName ?? unknown }) / { field.trustName }'
     });
 
     const changed = doc.renameReferences('trustName', 'academyTrustName');
@@ -521,6 +521,6 @@ test('renameReferences updates field placeholders inside prefillValue', () => {
     assert.ok(changed >= 1);
     assert.equal(
         fields[fields.length - 1].prefillValue,
-        'Chair: {field.academyTrustName} ({field.academyTrustName ?? unknown})'
+        'Chair: {field.academyTrustName} ({ field.academyTrustName ?? unknown }) / { field.academyTrustName }'
     );
 });

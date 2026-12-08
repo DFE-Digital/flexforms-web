@@ -22,17 +22,20 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
         private readonly IConditionalLogicEngine _conditionalLogicEngine;
         private readonly IFieldRequirementService _fieldRequirementService;
         private readonly IComplexFieldConfigurationService _complexFieldConfigurationService;
+        private readonly IDerivedCollectionFlowService? _derivedCollectionFlowService;
 
         public FormValidationOrchestrator(
             ILogger<FormValidationOrchestrator> logger,
             IConditionalLogicEngine conditionalLogicEngine,
             IFieldRequirementService fieldRequirementService,
-            IComplexFieldConfigurationService complexFieldConfigurationService)
+            IComplexFieldConfigurationService complexFieldConfigurationService,
+            IDerivedCollectionFlowService? derivedCollectionFlowService = null)
         {
             _logger = logger;
             _conditionalLogicEngine = conditionalLogicEngine;
             _fieldRequirementService = fieldRequirementService;
             _complexFieldConfigurationService = complexFieldConfigurationService;
+            _derivedCollectionFlowService = derivedCollectionFlowService;
         }
 
         public FormValidationResult ValidatePage(Page page, Dictionary<string, object> data, FormTemplate? template = null, Dictionary<string, object>? savedData = null)
@@ -503,7 +506,10 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
         /// Where a question's answers are stored: at the top level for task pages, inside a JSON array under the
         /// flow's field id for collections, or in one "{flowFieldId}_data_{itemId}" JSON object per item for derived lists.
         /// </summary>
-        private sealed record FieldHome(FieldHomeKind Kind, string FlowFieldId);
+        private sealed record FieldHome(
+            FieldHomeKind Kind,
+            string FlowFieldId,
+            DerivedCollectionFlowConfiguration? DerivedFlow = null);
 
         /// <summary>
         /// Compares the value with the saved answer(s) to another question. Rule shape:
@@ -607,7 +613,7 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
                 foreach (var flow in task.Summary?.DerivedFlows ?? [])
                 {
                     if (Contains(flow.Pages, fieldId))
-                        homes.Add(new FieldHome(FieldHomeKind.Derived, flow.FieldId));
+                        homes.Add(new FieldHome(FieldHomeKind.Derived, flow.FieldId, flow));
                 }
             }
 
@@ -657,10 +663,32 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
 
                 case FieldHomeKind.Derived:
                     var prefix = $"{home.FlowFieldId}_data_";
-                    foreach (var kvp in data.Where(kvp => kvp.Key.StartsWith(prefix, StringComparison.Ordinal)))
+                    if (_derivedCollectionFlowService is not null
+                        && home.DerivedFlow is not null
+                        && !string.IsNullOrWhiteSpace(home.DerivedFlow.SourceFieldId)
+                        && data.ContainsKey(home.DerivedFlow.SourceFieldId))
                     {
-                        foreach (var element in ParseJson(kvp.Value?.ToString(), kvp.Key))
-                            ReadFromObject(element);
+                        var activeItems = _derivedCollectionFlowService.GenerateItemsFromSourceField(
+                            home.DerivedFlow.SourceFieldId,
+                            data,
+                            home.DerivedFlow);
+                        foreach (var item in activeItems)
+                        {
+                            var key = $"{prefix}{item.Id}";
+                            if (data.TryGetValue(key, out var itemBlob))
+                            {
+                                foreach (var element in ParseJson(itemBlob?.ToString(), key))
+                                    ReadFromObject(element);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        foreach (var kvp in data.Where(kvp => kvp.Key.StartsWith(prefix, StringComparison.Ordinal)))
+                        {
+                            foreach (var element in ParseJson(kvp.Value?.ToString(), kvp.Key))
+                                ReadFromObject(element);
+                        }
                     }
                     break;
             }
@@ -687,8 +715,8 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
 
         private static string NormalizeForComparison(string? value)
         {
-            var decoded = HttpUtility.HtmlDecode(value ?? string.Empty);
-            return Regex.Replace(decoded, @"\s+", " ").Trim().ToLowerInvariant();
+            var plain = FormSanitisedTextNormalizer.ToPlainTextForCharacterCountValidation(value ?? string.Empty);
+            return Regex.Replace(plain, @"\s+", " ").Trim().ToLowerInvariant();
         }
 
         #endregion

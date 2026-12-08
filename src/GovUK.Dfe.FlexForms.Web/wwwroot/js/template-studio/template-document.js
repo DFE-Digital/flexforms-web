@@ -446,7 +446,7 @@
     TemplateDocument.prototype.renameReferences = function (oldId, newId) {
         if (!oldId || !newId || oldId === newId) return 0;
         var changed = 0;
-        var placeholderPattern = new RegExp('\\{field\\.' + escapeRegExp(oldId) + '(\\s*\\?\\?[^}]*)?\\}', 'g');
+        var placeholderPattern = new RegExp('\\{(\\s*)field\\.' + escapeRegExp(oldId) + '(\\s*(?:\\?\\?[^}]*)?)\\}', 'g');
         this.eachPageSet(function (pages) {
             pages.forEach(function (page) {
                 (page.fields || []).forEach(function (field) {
@@ -455,8 +455,8 @@
                     });
                     if (typeof field.prefillValue === 'string' && placeholderPattern.test(field.prefillValue)) {
                         placeholderPattern.lastIndex = 0;
-                        field.prefillValue = field.prefillValue.replace(placeholderPattern, function (_, fallback) {
-                            return '{field.' + newId + (fallback || '') + '}';
+                        field.prefillValue = field.prefillValue.replace(placeholderPattern, function (_, leading, trailing) {
+                            return '{' + leading + 'field.' + newId + (trailing || '') + '}';
                         });
                         changed++;
                     }
