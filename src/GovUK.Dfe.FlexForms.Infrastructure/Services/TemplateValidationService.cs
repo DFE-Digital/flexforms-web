@@ -220,27 +220,49 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
     private static readonly HashSet<string> ReadOnlyFieldTypes = new(StringComparer.Ordinal) { "text", "email" };
     private static readonly HashSet<string> CompareFieldTypes = new(StringComparer.Ordinal) { "text", "email", "text-area", "character-count" };
 
+    private static readonly System.Text.RegularExpressions.Regex PrefillFieldPlaceholderRegex = new(
+        @"\{\s*field\.(?<fieldId>[a-zA-Z0-9_-]+)\s*(?:\?\?[^}]*)?\}",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
     private static void ValidateReadOnlyFields(List<Domain.Models.Task> tasks, List<string> errors)
     {
-        var allFields = tasks.SelectMany(task =>
+        var allPages = tasks.SelectMany(task =>
             (task.Pages ?? [])
                 .Concat((task.Summary?.Flows ?? []).SelectMany(flow => flow.Pages ?? []))
-                .Concat((task.Summary?.DerivedFlows ?? []).SelectMany(flow => flow.Pages ?? [])))
-            .SelectMany(page => page.Fields ?? []);
+                .Concat((task.Summary?.DerivedFlows ?? []).SelectMany(flow => flow.Pages ?? [])));
 
-        foreach (var field in allFields)
+        foreach (var page in allPages)
         {
-            if (field.ReadOnly != true)
-                continue;
+            var pageFields = page.Fields ?? [];
+            var pageFieldIds = new HashSet<string>(pageFields.Select(f => f.FieldId), StringComparer.Ordinal);
 
-            if (!ReadOnlyFieldTypes.Contains(field.Type))
+            foreach (var field in pageFields)
             {
-                errors.Add($"Field '{field.FieldId}': only text and email questions can be read-only");
-                continue;
-            }
+                if (field.ReadOnly != true)
+                    continue;
 
-            if (string.IsNullOrWhiteSpace(field.PrefillValue))
-                errors.Add($"Field '{field.FieldId}': a read-only input must have a prefilled value");
+                if (!ReadOnlyFieldTypes.Contains(field.Type))
+                {
+                    errors.Add($"Field '{field.FieldId}': only text and email questions can be read-only");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(field.PrefillValue))
+                {
+                    errors.Add($"Field '{field.FieldId}': a read-only input must have a prefilled value");
+                    continue;
+                }
+
+                foreach (System.Text.RegularExpressions.Match match in PrefillFieldPlaceholderRegex.Matches(field.PrefillValue))
+                {
+                    var referencedId = match.Groups["fieldId"].Value;
+                    if (pageFieldIds.Contains(referencedId))
+                    {
+                        errors.Add($"Field '{field.FieldId}': prefilled value cannot reference '{referencedId}' on the same page");
+                    }
+                }
+            }
         }
     }
 

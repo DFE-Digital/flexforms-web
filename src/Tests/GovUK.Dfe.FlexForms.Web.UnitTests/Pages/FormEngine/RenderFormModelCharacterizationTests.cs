@@ -431,6 +431,12 @@ public class RenderFormModelCharacterizationTests
     [Fact]
     public async Task OnPostPageAsync_ShouldRestoreConfirmedFormData_WhenConfirmedQueryIsPresent()
     {
+        var page = Page("p1", ReturnToSummary: false);
+        page.Fields.Add(new Field { FieldId = "restored", Type = "text", Label = new Label { Value = "Restored" }, Order = 2 });
+        var task = StandardTask(pages: [page]);
+        RegisterTask(task, page);
+        _model.TaskId = task.TaskId;
+        _model.CurrentPageId = "p1";
         _request.Query.Returns(new QueryCollection(new Dictionary<string, StringValues> { ["confirmed"] = "true" }));
         _model.TempData["ConfirmedFormData"] = JsonSerializer.Serialize(new Dictionary<string, object> { ["restored"] = "yes" });
         _model.TempData["ConfirmedHandler"] = "Page";

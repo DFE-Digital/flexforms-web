@@ -55,10 +55,10 @@ public sealed class SaveFormPageService(
                 errors: [new FormValidationError(string.Empty, FormEngineMessages.NoWritePermission)]);
         }
 
-        var preExistingDataKeys = new HashSet<string>(state.Data.Keys, StringComparer.Ordinal);
         state.Data = postedFormDataBinder.Bind(postedFields, state.Data);
         formFileFieldService.ReplaceUploadPlaceholders(state.Data, state.FileFieldContext);
-        StripDisallowedPostedKeys(state, preExistingDataKeys);
+        postedFormDataBinder.ApplyDateParts(postedFields, state.Data);
+        StripDisallowedPostedKeys(state);
         EnforceReadOnlyPrefillValues(state);
 
         state.ConditionalState = await FormEngineConditionalLogic.ApplyAsync(
@@ -71,10 +71,6 @@ public sealed class SaveFormPageService(
             "change",
             logger,
             applicationResponseService.GetAccumulatedFormData());
-
-        postedFormDataBinder.ApplyDateParts(postedFields, state.Data);
-        StripDisallowedPostedKeys(state, preExistingDataKeys);
-        EnforceReadOnlyPrefillValues(state);
 
         var isDerivedFlowRoute = FormRouteParser.TryParseDerivedFlow(state.CurrentPageId, out _);
         if (!isDerivedFlowRoute && state.CurrentPage != null)
@@ -881,7 +877,7 @@ public sealed class SaveFormPageService(
         applicationResponseService.AccumulateFormData(new Dictionary<string, object> { [fieldId] = serialized });
     }
 
-    private static void StripDisallowedPostedKeys(FormEngineWorkState state, HashSet<string> preExistingDataKeys)
+    private static void StripDisallowedPostedKeys(FormEngineWorkState state)
     {
         if (state.Data.Count == 0)
             return;
@@ -896,35 +892,21 @@ public sealed class SaveFormPageService(
         var keysToRemove = new List<string>();
         foreach (var key in state.Data.Keys)
         {
-            if (preExistingDataKeys.Contains(key))
-                continue;
-
-            var baseFieldId = NormalisePostedKeyToFieldId(key);
-
             if (allowedPageFieldIds is not null)
             {
-                if (!allowedPageFieldIds.Contains(baseFieldId))
+                if (!allowedPageFieldIds.Contains(key))
                     keysToRemove.Add(key);
             }
-            else if (templateReadOnlyFieldIds.Contains(baseFieldId))
+            else
             {
-                keysToRemove.Add(key);
+                var unaliased = key.StartsWith("Data_", StringComparison.Ordinal) ? key[5..] : key;
+                if (templateReadOnlyFieldIds.Contains(key) || templateReadOnlyFieldIds.Contains(unaliased))
+                    keysToRemove.Add(key);
             }
         }
 
         foreach (var key in keysToRemove)
             state.Data.Remove(key);
-    }
-
-    private static string NormalisePostedKeyToFieldId(string key)
-    {
-        var normalised = key.StartsWith("Data_", StringComparison.Ordinal) ? key[5..] : key;
-        foreach (var suffix in new[] { "-day", "-month", "-year", ".day", ".month", ".year" })
-        {
-            if (normalised.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) && normalised.Length > suffix.Length)
-                return normalised[..^suffix.Length];
-        }
-        return normalised;
     }
 
     private static HashSet<string> GetTemplateReadOnlyFieldIds(FormTemplate? template)
@@ -1015,6 +997,24 @@ public sealed class SaveFormPageService(
                 .FirstOrDefault(flow => string.Equals(flow.FlowId, derivedRoute.FlowId, StringComparison.OrdinalIgnoreCase));
             if (derivedConfig is not null)
             {
+                if (!string.IsNullOrWhiteSpace(derivedConfig.SourceFieldId))
+                {
+                    var derivedItems = derivedCollectionFlowService.GenerateItemsFromSourceField(
+                        derivedConfig.SourceFieldId,
+                        lookup,
+                        derivedConfig);
+                    var currentItem = derivedItems?.FirstOrDefault(item =>
+                        string.Equals(item.Id, derivedRoute.ItemId, StringComparison.Ordinal));
+                    if (currentItem?.PrefilledData is not null)
+                    {
+                        foreach (var (key, value) in currentItem.PrefilledData)
+                        {
+                            if (value is not null)
+                                lookup[key] = value;
+                        }
+                    }
+                }
+
                 var dataKey = $"{derivedConfig.FieldId}_data_{derivedRoute.ItemId}";
                 var rawBlob = state.FormData.TryGetValue(dataKey, out var formBlob) && formBlob is not null
                     ? formBlob.ToString()

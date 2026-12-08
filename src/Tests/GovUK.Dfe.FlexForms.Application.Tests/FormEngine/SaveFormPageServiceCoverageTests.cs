@@ -1085,6 +1085,87 @@ public class SaveFormPageServiceCoverageTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ShouldStripForgedAliasesAndPreBoundOffPageKeys_AndPreserveHyphenatedFieldIds()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field { FieldId = "financial-year", Type = "text", Label = new Label { Value = "Financial year" }, Order = 1 },
+            new Field { FieldId = "signedBy", Type = "text", Label = new Label { Value = "Signed by" }, Order = 2, ReadOnly = true, PrefillValue = "{user.fullName}" }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Authoritative User");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        state.Data["preBoundOffPage"] = "Sneaky";
+
+        var posted = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["Data[financial-year]"] = ["2026"],
+            ["Data[Data_signedBy]"] = ["Forged Alias"]
+        };
+
+        await _service.ExecuteAsync(state, posted, null);
+
+        Assert.Equal("2026", state.Data["financial-year"]);
+        Assert.Equal("Authoritative User", state.Data["signedBy"]);
+        Assert.False(state.Data.ContainsKey("Data_signedBy"));
+        Assert.False(state.Data.ContainsKey("preBoundOffPage"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldIncludeCurrentDerivedItemPrefilledData_InReadOnlyPrefillLookup()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: false);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "trustLabel",
+                Type = "text",
+                Label = new Label { Value = "Trust" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{field.trustName}"
+            }
+        ];
+        var task = CreateDerivedFlowTask("df1", "sources", page);
+        Register(task, page);
+        _derivedFlows.When(x => x.SaveItemDeclaration(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>()))
+            .Do(call =>
+            {
+                var formData = call.ArgAt<Dictionary<string, object>>(4);
+                formData["declarations_status_item1"] = "Signed";
+                formData["declarations_data_item1"] = "{}";
+            });
+        _derivedFlows.GenerateItemsFromSourceField("sources", Arg.Any<Dictionary<string, object>>(), Arg.Any<DerivedCollectionFlowConfiguration>())
+            .Returns([new DerivedCollectionItem
+            {
+                Id = "item1",
+                DisplayName = "Trust A",
+                PrefilledData = new Dictionary<string, object> { ["trustName"] = "Academy Trust A" }
+            }]);
+
+        IReadOnlyDictionary<string, object>? capturedLookup = null;
+        _prefillResolver.Resolve("{field.trustName}", Arg.Do<IReadOnlyDictionary<string, object>>(d => capturedLookup = d))
+            .Returns("Academy Trust A");
+
+        var state = EditablePageState("df1/derived/item1/p1", task.TaskId, task);
+        await _service.ExecuteAsync(state, Posted("Data[trustLabel]", "Tampered"), null);
+
+        Assert.NotNull(capturedLookup);
+        Assert.Equal("Academy Trust A", capturedLookup!["trustName"]);
+        Assert.Equal("Academy Trust A", state.Data["trustLabel"]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShouldStay_WhenDerivedSummaryHasNoItemsAndCompletionRequested()
     {
         var task = CreateDerivedFlowTask("df1", "sources");

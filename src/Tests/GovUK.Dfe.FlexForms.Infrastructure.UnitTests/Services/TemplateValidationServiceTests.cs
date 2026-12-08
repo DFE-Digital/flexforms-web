@@ -756,6 +756,23 @@ public class TemplateValidationServiceTests
     }
 
     [Fact]
+    public void Validate_RejectsReadOnlyPrefillReferencingSamePageField()
+    {
+        var template = CreateMinimalValidTemplate();
+        template.TaskGroups[0].Tasks[0].Pages =
+        [
+            CreatePage("p1",
+                new Field { FieldId = "firstName", Type = "text", Label = new Label { Value = "First name" }, Order = 1 },
+                new Field { FieldId = "signedBy", Type = "text", Label = new Label { Value = "Signed by" }, Order = 2, ReadOnly = true, PrefillValue = "{field.firstName}" })
+        ];
+
+        var (isValid, errors) = _service.ValidateTemplateJson(JsonSerializer.Serialize(template));
+
+        Assert.False(isValid);
+        Assert.Contains(errors, e => e.Contains("signedBy") && e.Contains("same page"));
+    }
+
+    [Fact]
     public void Validate_RejectsCompareRuleOnComplexField()
     {
         var template = CreateMinimalValidTemplate();
