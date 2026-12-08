@@ -220,6 +220,30 @@ public class UserManagerAddAdminServiceTests
         Assert.Contains(result.Errors, e => e.Message.Contains(UserManagerAddMessages.AddFailed));
     }
 
+    [Fact]
+    public async Task LoadAsync_WhenRolesReturn403_ShouldPreserveSelectedCustomRoleSoAddAsyncRejectsIt()
+    {
+        _templates.GetAccessibleTemplatesAsync(Arg.Any<CancellationToken>())
+            .Returns(new System.Collections.ObjectModel.ObservableCollection<TemplateDto>());
+        _roles.ListAsync(Arg.Any<CancellationToken>())
+            .Throws(new ExternalApplicationsException("Forbidden", 403, string.Empty, null, null));
+
+        _state.Role = "CustomRole";
+
+        await _service.LoadAsync(_state);
+
+        Assert.Equal("CustomRole", _state.Role);
+
+        var result = await _service.AddAsync(_state);
+
+        Assert.Equal(AdminPageOutcomeKind.StayOnPage, result.Kind);
+        Assert.Contains(result.Errors, e => e.Message == UserManagerAddMessages.InvalidRole);
+        await _users.DidNotReceive().AssignUserRoleAsync(
+            Arg.Any<AssignUserRoleRequest>(),
+            Arg.Any<bool?>(),
+            Arg.Any<CancellationToken>());
+    }
+
     private static PagedResultOfTenantUserDto EmptyPage() => Page();
 
     private static PagedResultOfTenantUserDto Page(params TenantUserDto[] items) =>

@@ -127,7 +127,10 @@ public sealed class UserManagerAddAdminService(
             // Delegated user managers (User:Manage) can add users, but role listing is Admin-only.
             logger.LogInformation("Tenant roles not available to this user when adding a user; falling back to default assignable roles");
             state.AssignableRoles = UserManagerAssignableRoles.Resolve(null, state.IncludeTenantAdmin);
-            EnsureDefaultRole(state);
+            if (string.IsNullOrWhiteSpace(state.Role))
+            {
+                EnsureDefaultRole(state);
+            }
         }
         catch (Exception ex)
         {
