@@ -28,7 +28,9 @@
 $ErrorActionPreference = 'Stop'
 
 $MaxNoteItems = 25
-$MaxNoteChars = 12000
+# Teams rejects messages over about 28 KB. Capping the notes at 20 KB of serialized UTF-8 JSON leaves
+# room for the header, facts and buttons, whatever the notes contain (long lines, non-ASCII, escaping).
+$MaxNoteBytes = 20000
 
 function Invoke-Gh {
     $output = & gh @args
@@ -72,8 +74,8 @@ function ConvertTo-NoteBlocks {
     $Markdown = [regex]::Replace("$Markdown", '<!--.*?-->', '', 'Singleline')
 
     $items = 0
-    $chars = 0
-    $skipped = 0
+    $bytes = 0
+    $truncated = $false
 
     foreach ($rawLine in ($Markdown -split "\r?\n")) {
         $line = $rawLine.Trim()
@@ -81,30 +83,34 @@ function ConvertTo-NoteBlocks {
             continue
         }
 
-        if ($items -ge $MaxNoteItems -or $chars -ge $MaxNoteChars) {
-            if ($line -match '^\s*[*-]\s+') {
-                $skipped++
-            }
-            continue
-        }
-
         $line = Format-NoteLine -Line $line -RepoUrl $RepoUrl
-        $chars += $line.Length
 
         if ($line -match '^#{1,6}\s+(.*)$') {
-            $blocks.Add([ordered]@{ type = 'TextBlock'; wrap = $true; text = "**$($Matches[1])**"; spacing = 'medium' })
+            $block = [ordered]@{ type = 'TextBlock'; wrap = $true; text = "**$($Matches[1])**"; spacing = 'medium' }
         }
         elseif ($line -match '^[*-]\s+(.*)$') {
+            if ($items -ge $MaxNoteItems) {
+                $truncated = $true
+                break
+            }
             $items++
-            $blocks.Add([ordered]@{ type = 'TextBlock'; wrap = $true; text = "• $($Matches[1])"; spacing = 'none' })
+            $block = [ordered]@{ type = 'TextBlock'; wrap = $true; text = "• $($Matches[1])"; spacing = 'none' }
         }
         else {
-            $blocks.Add([ordered]@{ type = 'TextBlock'; wrap = $true; text = $line; spacing = 'small' })
+            $block = [ordered]@{ type = 'TextBlock'; wrap = $true; text = $line; spacing = 'small' }
         }
+
+        $size = [System.Text.Encoding]::UTF8.GetByteCount(($block | ConvertTo-Json -Compress))
+        if ($bytes + $size -gt $MaxNoteBytes) {
+            $truncated = $true
+            break
+        }
+        $bytes += $size
+        $blocks.Add($block)
     }
 
-    if ($skipped -gt 0) {
-        $blocks.Add([ordered]@{ type = 'TextBlock'; wrap = $true; isSubtle = $true; spacing = 'small'; text = "*... and $skipped more. See the full release notes.*" })
+    if ($truncated) {
+        $blocks.Add([ordered]@{ type = 'TextBlock'; wrap = $true; isSubtle = $true; spacing = 'small'; text = '*More changes not shown. See the full release notes.*' })
     }
 
     if ($blocks.Count -eq 0) {
@@ -179,7 +185,7 @@ try {
     $message = New-TeamsMessage -Details $details -RepoName $repoName -Tag $tag -Sha $env:TARGET_SHA `
         -NoteBlocks $noteBlocks -ReleaseUrl $release.url -RunUrl $runUrl
 
-    $json = $message | ConvertTo-Json -Depth 20
+    $json = $message | ConvertTo-Json -Depth 20 -Compress
     Invoke-RestMethod -Uri $env:TEAMS_WEBHOOK_URL -Method Post -ContentType 'application/json; charset=utf-8' `
         -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) | Out-Null
 
