@@ -32,7 +32,16 @@
 
         @foreach (var opt in options)
         {
-            <govuk-radios-item checked="@Model.CurrentValue == opt.Value" value="@opt.Value">@opt.Label</govuk-radios-item>
+            <govuk-radios-item checked="@Model.CurrentValue == opt.Value" value="@opt.Value">
+                @opt.Label
+                @if (!string.IsNullOrWhiteSpace(opt.Tooltip))
+                {
+                    var (optionHintHtml, optionHintClass) = MarkdownSafe.RenderHintWithClass(opt.Tooltip);
+                    <govuk-radios-item-hint class="@optionHintClass">
+                        @Html.Raw(optionHintHtml)
+                    </govuk-radios-item-hint>
+                }
+            </govuk-radios-item>
         }
     </govuk-radios-fieldset>
 </govuk-radios>

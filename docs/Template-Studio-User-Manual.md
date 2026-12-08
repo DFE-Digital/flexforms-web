@@ -421,6 +421,7 @@ Each option has:
 
 - **Text**: what applicants see.
 - **Saved value**: what is stored with the answer and used by rules.
+- **Hint (optional)**: help text under that option. You can use Markdown. This is shown for radios only.
 
 Use **Change**, **Move up**, **Move down** and **Remove**, or **Add an option**. Select **Done** when you have finished changing an option.
 

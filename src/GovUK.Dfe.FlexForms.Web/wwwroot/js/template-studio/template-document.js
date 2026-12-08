@@ -26,9 +26,27 @@
     };
 
     var CHOICE_TYPES = ['radios', 'checkboxes', 'select'];
+    var DISPLAY_ONLY_TYPES = ['dynamic-text-display'];
 
     function isChoiceType(type) {
         return CHOICE_TYPES.indexOf(type) !== -1;
+    }
+
+    function isDisplayOnlyType(type) {
+        return DISPLAY_ONLY_TYPES.indexOf(String(type || '').toLowerCase()) !== -1;
+    }
+
+    function insertTextAtSelection(textarea, text) {
+        if (!textarea) return;
+        var start = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
+        var end = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : start;
+        var before = textarea.value.slice(0, start);
+        var after = textarea.value.slice(end);
+        textarea.value = before + text + after;
+        var caret = start + text.length;
+        textarea.focus();
+        textarea.setSelectionRange(caret, caret);
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
     function words(text) {
@@ -502,6 +520,17 @@
         if (isChoiceType(type)) field.options = defaultOptions(type);
         if (type === 'complexField') field.complexField = { id: '' };
         return field;
+    };
+
+    TemplateDocument.prototype.newTextBlock = function (label) {
+        return {
+            fieldId: this.idFor('field', label),
+            type: 'dynamic-text-display',
+            label: { value: label, isVisible: false },
+            content: '',
+            showInPreview: false,
+            order: 0
+        };
     };
 
     // ---- Rules made with the rule builder -------------------------------------------------------------------------
@@ -1117,6 +1146,8 @@
     var api = {
         TemplateDocument: TemplateDocument,
         isChoiceType: isChoiceType,
+        isDisplayOnlyType: isDisplayOnlyType,
+        insertTextAtSelection: insertTextAtSelection,
         defaultOptions: defaultOptions,
         kebabCase: kebabCase,
         camelCase: camelCase,

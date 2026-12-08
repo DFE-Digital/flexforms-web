@@ -1,5 +1,5 @@
 // Tests for Template Studio's document model. Run with: node --test
-// TemplateStudioScriptTests runs them as part of dotnet test.
+// WebScriptTests runs every *.test.js here as part of dotnet test.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -444,4 +444,22 @@ test('contributor role choices mark unknown saved roles as unavailable', () => {
     const items = lib.contributorRoleChoices([], '33333333-3333-4333-8333-333333333333');
     assert.equal(items.length, 2);
     assert.equal(items[1].label, 'Saved role (no longer available)');
+});
+
+test('newTextBlock creates a dynamic-text-display field', () => {
+    const doc = load();
+    const block = doc.newTextBlock('Signature');
+    assert.equal(block.type, 'dynamic-text-display');
+    assert.equal(block.label.value, 'Signature');
+    assert.equal(block.content, '');
+    assert.equal(block.showInPreview, false);
+});
+
+test('insertTextAtSelection inserts at the caret', () => {
+    const textarea = { value: 'Hello world', selectionStart: 5, selectionEnd: 5, focus() {}, setSelectionRange() {}, dispatchEvent() {} };
+  let inputFired = false;
+    textarea.dispatchEvent = () => { inputFired = true; };
+    lib.insertTextAtSelection(textarea, '{field.chair}');
+    assert.equal(textarea.value, 'Hello{field.chair} world');
+    assert.ok(inputFired);
 });
