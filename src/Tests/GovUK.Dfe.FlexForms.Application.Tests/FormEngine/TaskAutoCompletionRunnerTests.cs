@@ -100,6 +100,25 @@ public class TaskAutoCompletionRunnerTests
     }
 
     [Fact]
+    public async Task Recomputes_visibility_from_merged_answers_even_when_state_has_cached_visibility()
+    {
+        var state = AutoCompletionTestData.State();
+        state.FormData = new() { ["a"] = "form" };
+        state.Data = new() { ["b"] = "saved" };
+        state.ConditionalState = new FormConditionalState();
+        var orchestrator = Substitute.For<IConditionalLogicOrchestrator>();
+        var responses = Substitute.For<IApplicationResponseService>();
+        responses.GetAccumulatedFormData().Returns(new Dictionary<string, object>());
+        var runner = new TaskAutoCompletionRunner(_service, responses, orchestrator, NullLogger<TaskAutoCompletionRunner>.Instance);
+
+        await runner.RunAsync(state, [], default);
+
+        await orchestrator.Received(1).ApplyConditionalLogicAsync(state.Template!,
+            Arg.Is<Dictionary<string, object>>(d => (string)d["a"] == "form" && (string)d["b"] == "saved"),
+            Arg.Any<ConditionalLogicContext?>());
+    }
+
+    [Fact]
     public async Task Evaluates_current_and_linked_tasks_and_returns_status()
     {
         var state = AutoCompletionTestData.State();

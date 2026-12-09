@@ -237,20 +237,24 @@ public partial class TemplateStudioPreviewModel(
     }
 
     // Mirrors live auto-completion in the session-only preview: complete when criteria pass and the task
-    // holds data, reopen when they stop passing. Nothing is persisted outside the preview session.
+    // holds data, reopen when they stop passing. Every auto-completing task is re-checked so linked
+    // (derived) tasks follow changes to their source answers. Nothing is persisted outside the preview session.
     private async System.Threading.Tasks.Task RefreshAutoCompletionAsync()
     {
-        if (!IsAutoCompleteEnabled || Task is null || _state is null)
+        if (Template is null || _state is null)
             return;
 
-        var problems = await draftFormPreview.CompletionProblemsAsync(Template!, Task, _state.Answers);
-        var hasData = Application.Services.TaskAutoCompletionService.HasAnyTaskData(Task, _state.Answers);
-        var shouldComplete = problems.Count == 0 && hasData;
-        bool changed;
-        if (shouldComplete)
-            changed = _state.Completed.Add(Task.TaskId);
-        else
-            changed = _state.Completed.Remove(Task.TaskId);
+        var changed = false;
+        foreach (var task in Template.TaskGroups.SelectMany(g => g.Tasks))
+        {
+            if (!TaskModel.IsAutoCompleteEnabled(task, Template))
+                continue;
+
+            var problems = await draftFormPreview.CompletionProblemsAsync(Template, task, _state.Answers);
+            var shouldComplete = problems.Count == 0 && TaskDataPresence.HasAnyData(task, _state.Answers);
+            changed |= shouldComplete ? _state.Completed.Add(task.TaskId) : _state.Completed.Remove(task.TaskId);
+        }
+
         if (changed)
             SaveState(_state);
     }

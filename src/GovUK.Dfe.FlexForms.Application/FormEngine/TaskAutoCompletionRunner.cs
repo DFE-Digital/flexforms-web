@@ -22,16 +22,12 @@ public sealed class TaskAutoCompletionRunner(
     /// True only after a successful save, when <see cref="FormEngineWorkState.Data"/> has been persisted.
     /// On load it may hold session-only answers (for example uploads), which must not drive persisted status.
     /// </param>
-    /// <param name="refreshVisibility">
-    /// True when the operation changed data after <see cref="FormEngineWorkState.ConditionalState"/> was built.
-    /// </param>
     /// <returns>The new status of the current task, or null when unchanged or there is no current task.</returns>
     public async System.Threading.Tasks.Task<Domain.Models.TaskStatus?> RunAsync(
         FormEngineWorkState state,
         IEnumerable<string> savedFieldIds,
         CancellationToken cancellationToken,
-        bool includeUnsavedData = true,
-        bool refreshVisibility = false)
+        bool includeUnsavedData = true)
     {
         if (!state.ApplicationId.HasValue || state.Template == null)
             return null;
@@ -54,9 +50,8 @@ public sealed class TaskAutoCompletionRunner(
                     formData[key] = value;
             }
 
-            var conditionalState = state.ConditionalState;
-            if (refreshVisibility || conditionalState == null)
-                conditionalState = await conditionalLogicOrchestrator.ApplyConditionalLogicAsync(state.Template, formData);
+            // Visibility must describe exactly the answers being checked; cached state can be stale.
+            var conditionalState = await conditionalLogicOrchestrator.ApplyConditionalLogicAsync(state.Template, formData);
 
             Domain.Models.TaskStatus? status = null;
             FormEngineVisibilityEvaluator? visibility = null;

@@ -426,6 +426,21 @@ public class TemplateStudioPreviewModelTests
     }
 
     [Fact]
+    public async Task OnPostAnswerAsync_ShouldRecheckEveryAutoCompletingTask_NotJustTheCurrentOne()
+    {
+        StartAutoCompletingPreview();
+        await AnswerAsync("lists", "trust-page", "trustName", "Elm Trust", "trusts", "item-1");
+        var state = StoredState();
+        state.Completed.Remove("lists");
+        _session.Set(TemplateStudioPreviewModel.SessionKey, JsonSerializer.SerializeToUtf8Bytes(state));
+
+        await AnswerAsync("linear", "p1", "name", "Ann");
+
+        Assert.Contains("linear", StoredState().Completed);
+        Assert.Contains("lists", StoredState().Completed);
+    }
+
+    [Fact]
     public void PageIdQueryName_ShouldNotBeTheRouteValueRazorPagesReserves()
     {
         var bind = typeof(TemplateStudioPreviewModel).GetProperty(nameof(TemplateStudioPreviewModel.PageId))!

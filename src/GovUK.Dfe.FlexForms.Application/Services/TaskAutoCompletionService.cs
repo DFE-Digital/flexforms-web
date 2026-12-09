@@ -101,22 +101,6 @@ public sealed class TaskAutoCompletionService(
         return true;
     }
 
-    public static bool HasAnyTaskData(DomainTask task, Dictionary<string, object> formData)
-    {
-        var fieldIds = (task.Pages ?? []).SelectMany(p => p.Fields ?? []).Select(f => f.FieldId)
-            .Concat(task.Summary?.Flows?.Select(f => f.FieldId) ?? [])
-            .Concat(task.Summary?.DerivedFlows?.Select(f => f.FieldId) ?? [])
-            .Where(id => !string.IsNullOrEmpty(id))
-            .ToHashSet(StringComparer.Ordinal);
-
-        return formData.Any(kv =>
-            HasValue(kv.Value)
-            && (fieldIds.Contains(kv.Key) || fieldIds.Any(id => kv.Key.StartsWith(id + "_", StringComparison.Ordinal))));
-    }
-
-    private static bool HasValue(object? value)
-    {
-        var text = value?.ToString();
-        return !string.IsNullOrWhiteSpace(text) && text != "[]" && text != "{}";
-    }
+    public static bool HasAnyTaskData(DomainTask task, Dictionary<string, object> formData) =>
+        TaskDataPresence.HasAnyData(task, formData);
 }

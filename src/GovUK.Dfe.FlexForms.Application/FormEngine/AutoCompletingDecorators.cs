@@ -68,7 +68,7 @@ public sealed class AutoCompletingRemoveCollectionItem(IRemoveCollectionItem inn
     {
         var outcome = await inner.ExecuteAsync(state, fieldId, itemId, flowId, confirmed, cancellationToken);
         if (confirmed && outcome.Errors.Count == 0)
-            await runner.RunAsync(state, [fieldId], cancellationToken, includeUnsavedData: false, refreshVisibility: true);
+            await runner.RunAsync(state, [fieldId], cancellationToken, includeUnsavedData: false);
         return outcome;
     }
 }
@@ -84,7 +84,7 @@ public sealed class AutoCompletingDeleteFormFile(IDeleteFormFile inner, TaskAuto
         if (request.Confirmed && outcome.Errors.Count == 0)
         {
             state.ApplicationId ??= request.ApplicationId;
-            await runner.RunAsync(state, [request.FieldId], cancellationToken, includeUnsavedData: false, refreshVisibility: true);
+            await runner.RunAsync(state, [request.FieldId], cancellationToken, includeUnsavedData: false);
         }
         return outcome;
     }

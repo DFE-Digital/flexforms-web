@@ -278,54 +278,10 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
                 return Domain.Models.TaskStatus.NotStarted;
             }
             
-            // Check if any fields in this task have been completed
-            var taskFieldIds = new List<string>();
-            
-            // For regular tasks, get field IDs from pages
-            if (task.Pages != null)
-            {
-                taskFieldIds.AddRange(task.Pages
-                    .SelectMany(p => p.Fields)
-                    .Select(f => f.FieldId));
-            }
-            
-            // For multi-collection flow tasks, also check collection field IDs
-            if (task.Summary?.Mode?.Equals("multiCollectionFlow", StringComparison.OrdinalIgnoreCase) == true &&
-                task.Summary.Flows != null)
-            {
-                taskFieldIds.AddRange(task.Summary.Flows.Select(f => f.FieldId));
-            }
-            
-            // For derived collection flow tasks, also check derived field IDs (including derived item-specific keys)
-            if (task.Summary?.Mode?.Equals("derivedCollectionFlow", StringComparison.OrdinalIgnoreCase) == true &&
-                task.Summary.DerivedFlows != null)
-            {
-                taskFieldIds.AddRange(task.Summary.DerivedFlows.Select(f => f.FieldId));
-            }
-
-            // Detect any evidence of data for this task
-            var hasAnyFieldCompleted = taskFieldIds.Any(fieldId =>
-            {
-                // Exact field key present with non-empty value
-                if (formData.TryGetValue(fieldId, out var directValue) && !string.IsNullOrWhiteSpace(directValue?.ToString()))
-                {
-                    return true;
-                }
-
-                // For derived flows, item keys are usually like: {fieldId}_status_{itemId} or {fieldId}_data_{itemId}
-                // Treat presence of any such non-empty key as progress
-                var prefix = fieldId + "_";
-                var anyPrefixed = formData.Any(kvp => kvp.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(kvp.Value?.ToString()));
-                return anyPrefixed;
-            });
-            
-            if (hasAnyFieldCompleted)
-            {
-                return Domain.Models.TaskStatus.InProgress;
-            }
-            
-            return Domain.Models.TaskStatus.NotStarted;
+            // Shared with auto-completion so both agree on what counts as data for a task.
+            return TaskDataPresence.HasAnyData(task, formData)
+                ? Domain.Models.TaskStatus.InProgress
+                : Domain.Models.TaskStatus.NotStarted;
         }
 
         public async Task SaveTaskStatusAsync(Guid applicationId, string taskId, Domain.Models.TaskStatus status)

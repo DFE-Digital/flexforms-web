@@ -266,6 +266,33 @@ public class ApplicationStateServiceTests
         Assert.Equal(Domain.Models.TaskStatus.InProgress, status);
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("  ")]
+    public void CalculateTaskStatus_ReturnsNotStarted_WhenTaskFieldIsEmpty(string value)
+    {
+        var template = CreateTemplateWithField("task-1", "field-1");
+        var service = CreateService(CreateSessionStore());
+
+        var status = service.CalculateTaskStatus(
+            "task-1", template, new Dictionary<string, object> { ["field-1"] = value }, null, "InProgress");
+
+        Assert.Equal(Domain.Models.TaskStatus.NotStarted, status);
+    }
+
+    [Fact]
+    public void CalculateTaskStatus_IgnoresAnotherFieldThatSharesThePrefix()
+    {
+        var template = CreateTemplateWithField("task-1", "contact");
+        var service = CreateService(CreateSessionStore());
+
+        var status = service.CalculateTaskStatus(
+            "task-1", template, new Dictionary<string, object> { ["contact_email"] = "a@b.c" }, null, "InProgress");
+
+        Assert.Equal(Domain.Models.TaskStatus.NotStarted, status);
+    }
+
     [Fact]
     public void CalculateTaskStatus_ReturnsNotStarted_WhenTaskNotFound()
     {
