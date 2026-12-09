@@ -85,9 +85,10 @@ public sealed class DashboardApplicationsService(
 
         var totalPages = result.TotalPages;
         var currentPage = Math.Clamp(query.CurrentPage, 1, Math.Max(1, totalPages));
-        var fieldColumns = query.IncludeCustomColumns
+        var answerColumns = query.IncludeCustomColumns
             ? query.Columns
-                .Where(c => c.Kind == DashboardColumnKind.Field)
+                .Where(c => c.Kind == DashboardColumnKind.Field
+                    || string.Equals(c.Key, DashboardColumnResolver.SystemOrganisationNames, StringComparison.OrdinalIgnoreCase))
                 .DistinctBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
                 .ToList()
             : [];
@@ -98,12 +99,14 @@ public sealed class DashboardApplicationsService(
                 IReadOnlyDictionary<string, string> customValues =
                     new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-                if (fieldColumns.Count > 0)
+                if (answerColumns.Count > 0)
                 {
                     var formData = DashboardAnswerReader.ParseFormData(app.LatestResponse?.ResponseBody);
-                    customValues = fieldColumns.ToDictionary(
+                    customValues = answerColumns.ToDictionary(
                         c => c.Key,
-                        c => DashboardAnswerReader.GetDisplayValue(c.FieldId!, formData),
+                        c => c.Kind == DashboardColumnKind.Field
+                            ? DashboardAnswerReader.GetDisplayValue(c.FieldId!, formData)
+                            : DashboardAnswerReader.GetOrganisationNames(formData),
                         StringComparer.OrdinalIgnoreCase);
                 }
 

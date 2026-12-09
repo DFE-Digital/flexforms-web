@@ -291,6 +291,60 @@ test.describe('the JSON tab', () => {
     });
 });
 
+test('Organisation names can be added, moved and removed as a built-in dashboard column', async () => {
+    const template = studioTemplate();
+    template.templateId = 'rg-engagements';
+    const studio = open({}, template);
+    studio.selectInStructure('Studio template');
+    studio.click('tpl-dashboard-customise');
+    assert.doesNotMatch(studio.text('tpl-inspector'), /Built in: Organisation names/);
+
+    studio.click('tpl-add-column');
+    studio.tick('Something built in');
+    studio.choose('tpl-column-system', 'Organisation names');
+    studio.click('column-done');
+    assert.match(studio.text('tpl-inspector'), /Built in: Organisation names/);
+    studio.link('Move up column 6', 'tpl-inspector').click();
+
+    let saved = await studio.savedJson();
+    assert.deepEqual(saved.dashboard.columns.map((column) => column.id), [
+        'reference', 'dateStarted', 'dateSubmitted', 'status', 'organisationNames', 'action'
+    ]);
+    assert.deepEqual(saved.dashboard.columns[4], { type: 'system', id: 'organisationNames', header: '', order: 50 });
+
+    await studio.openTab('Design');
+    studio.link('Move down column 5', 'tpl-inspector').click();
+    saved = await studio.savedJson();
+    assert.equal(saved.dashboard.columns[5].id, 'organisationNames');
+    assert.equal(saved.dashboard.columns[5].order, 60);
+
+    await studio.openTab('Design');
+    studio.link('Remove column 6', 'tpl-inspector').click();
+    saved = await studio.savedJson();
+    assert.deepEqual(saved.dashboard.columns.map((column) => column.id), [
+        'reference', 'dateStarted', 'dateSubmitted', 'status', 'action'
+    ]);
+    noScriptErrors(studio);
+});
+
+test('Organisation names is offered only for the Visits schema id', () => {
+    for (const templateId of ['rg-engagements', 'RG-ENGAGEMENTS', 'transfers', 'studio-template', '']) {
+        const template = studioTemplate();
+        template.templateId = templateId;
+        const studio = open({}, template);
+        studio.selectInStructure('Studio template');
+        studio.click('tpl-dashboard-customise');
+        studio.click('tpl-add-column');
+        studio.tick('Something built in');
+
+        const ids = [...studio.byId('tpl-column-system').options].map((option) => option.value);
+        assert.equal(ids.includes('organisationNames'), templateId.toLowerCase() === 'rg-engagements', templateId);
+        assert.ok(ids.includes('leadApplicantName'));
+        assert.ok(ids.includes('leadApplicantEmail'));
+        noScriptErrors(studio);
+    }
+});
+
 test.describe('details on the task list', () => {
     function startAddingDetail(studio) {
         studio.selectInStructure('Studio template');

@@ -167,6 +167,59 @@ public class DashboardColumnResolverTests
         Assert.All(columns, c => Assert.Equal(DashboardColumnKind.System, c.Kind));
     }
 
+    [Theory]
+    [InlineData(null, "Organisation names")]
+    [InlineData(" Organisations ", "Organisations")]
+    public void Resolve_OrganisationNames_IsOptionalAndDoesNotUseFieldColumnLimit(string? header, string expectedHeader)
+    {
+        var template = CreateTemplate(new DashboardConfiguration
+        {
+            Columns =
+            [
+                new() { Type = "system", Id = "reference", Order = 10 },
+                new() { Type = "system", Id = "organisationNames", Header = header, Order = 5 },
+                new() { FieldId = "a", Order = 20 },
+                new() { FieldId = "b", Order = 30 },
+                new() { FieldId = "c", Order = 40 },
+                new() { Type = "system", Id = "ORGANISATIONNAMES", Order = 50 }
+            ]
+        });
+        template.TemplateId = "rg-engagements";
+
+        var columns = DashboardColumnResolver.Resolve(template);
+
+        Assert.DoesNotContain(DashboardColumnResolver.DefaultColumns, c => c.Key == "organisationNames");
+        Assert.Equal(["organisationNames", "reference", "field:a", "field:b", "field:c", "action"], columns.Select(c => c.Key));
+        Assert.Equal(expectedHeader, columns[0].Header);
+        Assert.Equal(DashboardColumnKind.System, columns[0].Kind);
+        Assert.Null(columns[0].FieldId);
+    }
+
+    [Theory]
+    [InlineData("rg-engagements", true)]
+    [InlineData("RG-ENGAGEMENTS", true)]
+    [InlineData("transfers", false)]
+    [InlineData("", false)]
+    public void Resolve_OrganisationNames_IsRestrictedToVisits(string templateId, bool expected)
+    {
+        var template = CreateTemplate(new DashboardConfiguration
+        {
+            Columns =
+            [
+                new() { Type = "system", Id = "reference", Order = 10 },
+                new() { Type = "system", Id = "ORGANISATIONNAMES", Order = 20 },
+                new() { Type = "system", Id = "action", Order = 30 }
+            ]
+        });
+        template.TemplateId = templateId;
+
+        var columns = DashboardColumnResolver.Resolve(template);
+
+        Assert.Equal(expected, columns.Any(c => c.Key == "ORGANISATIONNAMES"));
+        Assert.Equal(expected ? ["reference", "ORGANISATIONNAMES", "action"] : new[] { "reference", "action" },
+            columns.Select(c => c.Key));
+    }
+
     private static FormTemplate CreateTemplate(DashboardConfiguration? dashboard) =>
         new()
         {

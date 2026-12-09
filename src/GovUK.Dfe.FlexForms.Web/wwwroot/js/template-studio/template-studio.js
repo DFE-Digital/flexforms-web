@@ -1483,7 +1483,13 @@
         { value: 'leadApplicantEmail', label: 'Lead applicant email' }
     ];
 
-    var BUILT_IN_COLUMNS = SYSTEM_COLUMNS.concat(OPTIONAL_SYSTEM_COLUMNS);
+    function builtInColumns() {
+        var columns = SYSTEM_COLUMNS.concat(OPTIONAL_SYSTEM_COLUMNS);
+        if ((doc.root.templateId || '').toLowerCase() === 'rg-engagements') {
+            columns.push({ value: 'organisationNames', label: 'Organisation names' });
+        }
+        return columns;
+    }
 
     var APPLICATION_BINDINGS = [
         { value: 'application.reference', label: 'Application reference' },
@@ -1611,6 +1617,7 @@
 
     function dashboardEditor() {
         var root = doc.root;
+        var builtIns = builtInColumns();
         var columns = root.dashboard && Array.isArray(root.dashboard.columns) ? root.dashboard.columns : null;
         if (!columns || !columns.length) {
             return startCustomising(
@@ -1638,10 +1645,10 @@
                 emptyText: 'There are no columns.',
                 renumber: function () { columns.forEach(function (column, index) { column.order = (index + 1) * 10; }); },
                 key: function (column) {
-                    return column.header || (isFieldColumn(column) ? column.fieldId || 'Answer not chosen' : choiceLabel(BUILT_IN_COLUMNS, column.id));
+                    return column.header || (isFieldColumn(column) ? column.fieldId || 'Answer not chosen' : choiceLabel(builtIns, column.id));
                 },
                 value: function (column) {
-                    if (!isFieldColumn(column)) return 'Built in: ' + choiceLabel(BUILT_IN_COLUMNS, column.id);
+                    if (!isFieldColumn(column)) return 'Built in: ' + choiceLabel(builtIns, column.id);
                     if (listTitleFor(column.fieldId)) return 'The whole list "' + listTitleFor(column.fieldId) + '": choose a question in it';
                     return 'Answer: ' + (column.fieldId ? choiceLabel(choices, column.fieldId) : 'not chosen');
                 },
@@ -1674,7 +1681,7 @@
                                 onChange: function (value) { column.fieldId = value; markDirty(); renderInspector(); }
                             })
                             : selectInput({
-                                id: 'tpl-column-system', label: 'Built-in column', value: column.id, items: BUILT_IN_COLUMNS,
+                                id: 'tpl-column-system', label: 'Built-in column', value: column.id, items: builtIns,
                                 onChange: function (value) { column.id = value; markDirty(); }
                             }),
                         textInput({

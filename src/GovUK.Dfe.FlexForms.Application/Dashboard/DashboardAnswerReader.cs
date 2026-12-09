@@ -10,6 +10,18 @@ namespace GovUK.Dfe.FlexForms.Application.Dashboard;
 /// </summary>
 public static class DashboardAnswerReader
 {
+    private static readonly IReadOnlyDictionary<string, string> OrganisationNamePaths =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Trust"] = "incomingTrustsSearch-field-flow.name",
+            ["School"] = "academiesSearch.name",
+            ["Local authority"] = "localauthoritySearch-field-flow.name",
+            ["Diocese"] = "dioceseSearch-field-flow.name",
+            ["Other organisation type"] = "organisation-other-type-field",
+            ["Attending a DfE organised conference"] = "organisation-dfe-conference-field",
+            ["Attending externally organised conference"] = "organisation-external-conference-field"
+        };
+
     /// <summary>
     /// Parses <paramref name="responseBody"/> (plain JSON or base64 JSON) into a field map.
     /// </summary>
@@ -96,6 +108,28 @@ public static class DashboardAnswerReader
         // Field lives inside a collection item (e.g. incomingTrustsSearch-field-flow.name).
         var propertyPathRemainder = remainder.Select(s => s.Name).ToList();
         return JoinFromAllCollections(formData, first.Name, propertyPathRemainder, first.Index);
+    }
+
+    public static string GetOrganisationNames(IReadOnlyDictionary<string, object> formData)
+    {
+        if (!formData.TryGetValue("visitOrganisations", out var collection)
+            || !TryGetCollectionItems(collection, out var items))
+            return string.Empty;
+
+        var names = new List<string>();
+        foreach (var item in items)
+        {
+            // A changed type can leave old name answers in the item; only read the selected type.
+            var type = GetDisplayValue("organisationTypeSelection", item);
+            if (!OrganisationNamePaths.TryGetValue(type, out var namePath))
+                continue;
+
+            var name = GetDisplayValue(namePath, item);
+            if (!string.IsNullOrWhiteSpace(name))
+                names.Add(name);
+        }
+
+        return string.Join(", ", names);
     }
 
     private static string JoinFromAllCollections(
@@ -248,13 +282,13 @@ public static class DashboardAnswerReader
 
         if (raw is string s)
         {
-            var trimmed = NormalizeJsonText(s);
+            var trimmed = s.Trim();
             if (!trimmed.StartsWith('['))
                 return false;
 
             try
             {
-                using var doc = JsonDocument.Parse(trimmed);
+                using var doc = ParseCollectionJson(trimmed);
                 if (doc.RootElement.ValueKind != JsonValueKind.Array)
                     return false;
 
@@ -346,13 +380,13 @@ public static class DashboardAnswerReader
 
         if (raw is string s)
         {
-            var trimmed = NormalizeJsonText(s);
+            var trimmed = s.Trim();
             if (!trimmed.StartsWith('{'))
                 return false;
 
             try
             {
-                using var doc = JsonDocument.Parse(trimmed);
+                using var doc = ParseCollectionJson(trimmed);
                 if (doc.RootElement.ValueKind != JsonValueKind.Object)
                     return false;
 
@@ -366,6 +400,18 @@ public static class DashboardAnswerReader
         }
 
         return false;
+    }
+
+    private static JsonDocument ParseCollectionJson(string value)
+    {
+        try
+        {
+            return JsonDocument.Parse(value);
+        }
+        catch (JsonException)
+        {
+            return JsonDocument.Parse(NormalizeJsonText(value));
+        }
     }
 
     private static Dictionary<string, object> JsonElementToDictionary(JsonElement element)

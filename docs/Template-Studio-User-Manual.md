@@ -204,6 +204,8 @@ The applications dashboard shows default columns until you choose your own.
    - **Something built in**: reference, date started, date submitted, status or action. **Lead applicant name** and **Lead applicant email** are also available. They are not added when you select **Choose the columns**.
 4. Select **Done**.
 
+**Visits only (`rg-engagements`):** choose **Something built in** then **Organisation names** to show saved organisation names for each engagement in one comma-separated cell, in entry order. Each organisation's selected type determines its name; unanswered names are skipped. Use **Move up**, **Move down** or **Remove** as for any other column, then save the template. No JSON editing is needed. This optional built-in column does not use one of the 3 answer-column slots. It is offered only for the Visits template (`rg-engagements`); other templates cannot use it.
+
 Answers are grouped by task, in the order applicants see them. Each repeatable list has its own group with the questions inside it. You can't choose a whole list, because it would show as raw data. If a column already shows a whole list, Template Studio warns you; choose one of the list's questions instead.
 
 ![Dashboard columns, with a column that shows an answer being changed](images/ts-04-dashboard-columns.png)

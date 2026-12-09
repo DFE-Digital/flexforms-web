@@ -30,6 +30,7 @@ public static class DashboardColumnResolver
     public const string SystemAction = "action";
     public const string SystemLeadApplicantName = "leadApplicantName";
     public const string SystemLeadApplicantEmail = "leadApplicantEmail";
+    public const string SystemOrganisationNames = "organisationNames";
 
     private static readonly IReadOnlyDictionary<string, string> DefaultSystemHeaders =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -40,7 +41,8 @@ public static class DashboardColumnResolver
             [SystemStatus] = "Status",
             [SystemAction] = "Action",
             [SystemLeadApplicantName] = "Lead applicant",
-            [SystemLeadApplicantEmail] = "Lead applicant email"
+            [SystemLeadApplicantEmail] = "Lead applicant email",
+            [SystemOrganisationNames] = "Organisation names"
         };
 
     /// <summary>
@@ -102,6 +104,8 @@ public static class DashboardColumnResolver
 
             var systemId = definition.Id?.Trim();
             if (string.IsNullOrWhiteSpace(systemId)
+                || (string.Equals(systemId, SystemOrganisationNames, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(template?.TemplateId, "rg-engagements", StringComparison.OrdinalIgnoreCase))
                 || !DefaultSystemHeaders.TryGetValue(systemId, out var defaultHeader)
                 || !seenKeys.Add(systemId))
             {

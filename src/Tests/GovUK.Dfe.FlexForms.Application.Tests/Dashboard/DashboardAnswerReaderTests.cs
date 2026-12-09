@@ -6,6 +6,94 @@ namespace GovUK.Dfe.FlexForms.Application.Tests.Dashboard;
 
 public class DashboardAnswerReaderTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void GetOrganisationNames_ReadsSelectedTypesInEntryOrder(bool encodedBody, bool stringCollection)
+    {
+        const string items = """
+            [
+              { "organisationTypeSelection": "School", "academiesSearch": { "name": "Oak School" } },
+              { "organisationTypeSelection": "Trust", "academiesSearch": { "name": "Old School" },
+                "incomingTrustsSearch-field-flow": "{&quot;name&quot;:&quot;Anne Trust&quot;}" },
+              { "organisationTypeSelection": "Local authority", "localauthoritySearch-field-flow": { "name": "West Council" } },
+              { "organisationTypeSelection": "Diocese", "dioceseSearch-field-flow": { "name": "North Diocese" } },
+              { "organisationTypeSelection": "Other organisation type", "organisation-other-type-field": "Community Group" },
+              { "organisationTypeSelection": "Attending a DfE organised conference", "organisation-dfe-conference-field": "DfE Conference" },
+              { "organisationTypeSelection": "Attending externally organised conference", "organisation-external-conference-field": "External Conference" },
+              { "organisationTypeSelection": "School", "academiesSearch": { "name": "Elm School" } },
+              { "organisationTypeSelection": "School", "academiesSearch": { "name": "Oak School" } }
+            ]
+            """;
+        var body = JsonSerializer.Serialize(new
+        {
+            visitOrganisations = new
+            {
+                question = "Organisations",
+                value = stringCollection ? (object)items : Element(items)
+            }
+        });
+        var formData = DashboardAnswerReader.ParseFormData(encodedBody ? Base64(body) : body);
+
+        Assert.Equal(
+            "Oak School, Anne Trust, West Council, North Diocese, Community Group, DfE Conference, External Conference, Elm School, Oak School",
+            DashboardAnswerReader.GetOrganisationNames(formData));
+    }
+
+    [Fact]
+    public void GetOrganisationNames_ReadsLookupEncodedByTheSavePath()
+    {
+        var lookup = GovUK.Dfe.FlexForms.Application.FormEngine.HtmlInputSanitiser.Sanitise(
+            """{"name":"Oak School","urn":"123456"}""");
+        var collection = JsonSerializer.Serialize(new[]
+        {
+            new Dictionary<string, object>
+            {
+                ["id"] = "item-1",
+                ["organisationTypeSelection"] = "School",
+                ["academiesSearch"] = lookup
+            }
+        });
+        var body = JsonSerializer.Serialize(new
+        {
+            visitOrganisations = new { value = collection, completed = false }
+        });
+
+        Assert.Equal("Oak School", DashboardAnswerReader.GetOrganisationNames(DashboardAnswerReader.ParseFormData(body)));
+    }
+
+    [Fact]
+    public void GetOrganisationNames_SkipsUnselectedMissingAndUnknownNames()
+    {
+        var formData = DashboardAnswerReader.ParseFormData("""
+            {
+              "visitOrganisations": [
+                { "organisationTypeSelection": "Trust", "academiesSearch": { "name": "Stale School" } },
+                { "organisationTypeSelection": "Unknown", "organisation-other-type-field": "Not selected" },
+                { "academiesSearch": { "name": "No type" } },
+                { "organisationTypeSelection": "Other organisation type", "organisation-other-type-field": "undefined" },
+                { "organisationTypeSelection": "School", "academiesSearch": { "name": " " } },
+                { "organisationTypeSelection": { "value": " school " }, "academiesSearch": { "value": "{\"name\":\"Chosen School\"}" } }
+              ],
+              "unrelatedCollection": [
+                { "organisationTypeSelection": "School", "academiesSearch": { "name": "Unrelated School" } }
+              ]
+            }
+            """);
+
+        Assert.Equal("Chosen School", DashboardAnswerReader.GetOrganisationNames(formData));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"visitOrganisations\":null}")]
+    [InlineData("{\"visitOrganisations\":[]}")]
+    [InlineData("{\"visitOrganisations\":\"\"}")]
+    public void GetOrganisationNames_ReturnsBlankWhenCollectionHasNoItems(string body) =>
+        Assert.Equal(string.Empty, DashboardAnswerReader.GetOrganisationNames(DashboardAnswerReader.ParseFormData(body)));
+
     // ---------------------------------------------------------------------
     // ParseFormData
     // ---------------------------------------------------------------------

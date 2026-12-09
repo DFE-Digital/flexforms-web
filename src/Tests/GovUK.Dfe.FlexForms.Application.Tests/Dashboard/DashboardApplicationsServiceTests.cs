@@ -154,6 +154,71 @@ public class DashboardApplicationsServiceTests
             Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListAsync_ShouldPopulateOrganisationNamesOnlyWhenCustomColumnsAreIncluded(bool includeCustomColumns)
+    {
+        _applications.GetMyApplicationsAsync(
+                Arg.Any<Guid?>(),
+                Arg.Any<bool?>(),
+                Arg.Any<int?>(),
+                Arg.Any<int?>(),
+                Arg.Any<string>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<ApplicationStatus?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PagedResultOfApplicationDto
+            {
+                Items =
+                [
+                    new ApplicationDto
+                    {
+                        ApplicationReference = "VISIT-1",
+                        DateCreated = new DateTime(2026, 12, 9),
+                        LatestResponse = new ApplicationResponseDetailsDto
+                        {
+                            ResponseBody = """
+                                {
+                                  "notes": { "value": "Visit notes" },
+                                  "visitOrganisations": { "value": "[{\"organisationTypeSelection\":\"School\",\"academiesSearch\":{\"name\":\"Oak School\"}},{\"organisationTypeSelection\":\"Trust\",\"incomingTrustsSearch-field-flow\":{\"name\":\"Elm Trust\"}}]" }
+                                }
+                                """
+                        }
+                    },
+                    new ApplicationDto { ApplicationReference = "VISIT-2", DateCreated = new DateTime(2026, 12, 8) }
+                ],
+                TotalPages = 1
+            });
+
+        var result = await _service.ListAsync(new DashboardApplicationListQuery
+        {
+            IncludeCustomColumns = includeCustomColumns,
+            Columns =
+            [
+                new("organisationNames", "Organisation names", DashboardColumnKind.System, null, 10),
+                new("field:notes", "Notes", DashboardColumnKind.Field, "notes", 20),
+                new("ORGANISATIONNAMES", "Duplicate", DashboardColumnKind.System, null, 30)
+            ]
+        });
+
+        Assert.Equal(["VISIT-1", "VISIT-2"], result.Applications.Select(a => a.ApplicationReference));
+        if (includeCustomColumns)
+        {
+            Assert.Equal(2, result.Applications[0].CustomColumnValues.Count);
+            Assert.Equal("Oak School, Elm Trust", result.Applications[0].CustomColumnValues["organisationNames"]);
+            Assert.Equal("Visit notes", result.Applications[0].CustomColumnValues["field:notes"]);
+            Assert.Equal(string.Empty, result.Applications[1].CustomColumnValues["organisationNames"]);
+        }
+        else
+        {
+            Assert.All(result.Applications, app => Assert.Empty(app.CustomColumnValues));
+        }
+    }
+
     [Fact]
     public async Task CreateAsync_ShouldReturnContributorsFlag_WhenPatternIsEnabled()
     {
