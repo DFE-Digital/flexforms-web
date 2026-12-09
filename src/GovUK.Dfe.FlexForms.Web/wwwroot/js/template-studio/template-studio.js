@@ -3897,9 +3897,41 @@
             problems.scrollIntoView();
             return;
         }
+        var noRequired = autoCompletingTasksWithoutRequirements(JSON.parse(schema));
+        if (noRequired.length && !window.confirm(
+            'These tasks are set to complete automatically but have no required questions: ' + noRequired.join(', ') +
+            '.\n\nAuto-completion will not be used for them. Applicants will see the normal "Mark this section as complete" checkbox instead.\n\nSave anyway?')) {
+            e.preventDefault();
+            return;
+        }
         schemaInput.value = encodeSchema(schema);
         submitting = true;
     });
+
+    // Mirrors FieldRequirementPolicy.HasVisibleRequirements with nothing hidden. Visibility is decided at runtime.
+    function autoCompletingTasksWithoutRequirements(root) {
+        var defaultRequired = String(root.defaultFieldRequirementPolicy || '').toLowerCase() === 'required';
+        var names = [];
+        (root.taskGroups || []).forEach(function (group) {
+            (group.tasks || []).forEach(function (task) {
+                var setting = task.autocompleteTaskWhenAllRequiredFieldsAnswered;
+                if (setting == null) setting = root.autocompleteTaskWhenAllRequiredFieldsAnswered;
+                if (setting !== true) return;
+                var hasRequiredField = (task.pages || []).some(function (page) {
+                    return ((page && page.fields) || []).some(function (field) {
+                        if (String(field.type || '').trim().toLowerCase() === 'dynamic-text-display') return false;
+                        if ((field.validations || []).some(function (v) { return String(v.type).toLowerCase() === 'required'; })) return true;
+                        return field.required != null ? field.required === true : defaultRequired;
+                    });
+                });
+                var summary = task.summary || {};
+                var hasLists = (summary.flows || []).some(function (f) { return (f.minItems == null ? 1 : f.minItems) > 0; })
+                    || (summary.derivedFlows || []).length > 0;
+                if (!hasRequiredField && !hasLists) names.push(task.taskName || task.taskId);
+            });
+        });
+        return names;
+    }
 
     function renderUsage() {
         var usage = document.getElementById('tpl-usage');

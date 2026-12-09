@@ -31,7 +31,11 @@ public sealed class FormEngineWorkState
 
     public TaskModel? CurrentTask { get; set; }
 
-    public bool IsAutoCompleteEnabled => TaskModel.IsAutoCompleteEnabled(CurrentTask, Template);
+    public bool IsAutoCompleteEnabled => TaskModel.IsAutoCompletionApplicable(
+        CurrentTask,
+        Template,
+        id => FormConditionalState.HidesField(ConditionalState, id),
+        id => FormConditionalState.HidesPage(ConditionalState, id));
 
     public Page? CurrentPage { get; set; }
 

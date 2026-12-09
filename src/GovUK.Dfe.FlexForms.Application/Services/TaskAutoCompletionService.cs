@@ -25,7 +25,7 @@ public sealed class TaskAutoCompletionService(
         FormEngineVisibilityEvaluator visibility,
         CancellationToken cancellationToken = default)
     {
-        if (!IsAutoCompleteEnabled(task, template))
+        if (!DomainTask.IsAutoCompletionApplicable(task, template, visibility.IsFieldHidden, visibility.IsPageHidden))
             return null;
 
         var isComplete = IsTaskComplete(task, template, formData, visibility);

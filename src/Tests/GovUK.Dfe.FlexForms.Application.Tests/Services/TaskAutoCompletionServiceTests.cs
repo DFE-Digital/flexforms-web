@@ -27,7 +27,7 @@ public class TaskAutoCompletionServiceTests
             _state, _requirements, _derived, NullLogger<TaskAutoCompletionService>.Instance);
     }
 
-    private static TaskModel NewTask(bool? setting = null) => new()
+    private static TaskModel NewTask(bool? setting = null, bool required = true) => new()
     {
         TaskId = "t1",
         TaskName = "Task",
@@ -37,7 +37,7 @@ public class TaskAutoCompletionServiceTests
         Pages = [new Page
         {
             PageId = "p1", Title = "P", Slug = "p1", Description = "d", PageOrder = 1,
-            Fields = [new Field { FieldId = "f1", Type = "text", Label = new Label { Value = "F1" }, Order = 1 }]
+            Fields = [new Field { FieldId = "f1", Type = "text", Label = new Label { Value = "F1" }, Order = 1, Required = required }]
         }]
     };
 
@@ -202,15 +202,29 @@ public class TaskAutoCompletionServiceTests
     }
 
     [Fact]
-    public async Task EvaluateAsync_completes_optional_only_task_once_it_has_data()
+    public async Task EvaluateAsync_leaves_optional_only_task_to_the_manual_checkbox()
     {
-        var task = NewTask(true);
+        var task = NewTask(true, required: false);
         var template = NewTemplate(null, task);
         Arrange(task, template, TaskStatusModel.InProgress, [], []);
 
         await _service.EvaluateAsync(AppId, task, template, new() { ["f1"] = "x" }, "InProgress", Visibility);
 
-        await _state.Received(1).SaveTaskStatusAsync(AppId, "t1", TaskStatusModel.Completed);
+        await _state.DidNotReceiveWithAnyArgs().SaveTaskStatusAsync(default, default!, default);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_leaves_task_to_the_manual_checkbox_when_required_field_is_hidden()
+    {
+        var task = NewTask(true);
+        var template = NewTemplate(null, task);
+        Arrange(task, template, TaskStatusModel.Completed, [], []);
+        var hidden = new FormConditionalState { FieldVisibility = { ["f1"] = false } };
+        var visibility = new FormEngineVisibilityEvaluator(template, hidden, _conditional, "p1", "t1", NullLogger.Instance);
+
+        await _service.EvaluateAsync(AppId, task, template, new(), "InProgress", visibility);
+
+        await _state.DidNotReceiveWithAnyArgs().SaveTaskStatusAsync(default, default!, default);
     }
 
     [Fact]

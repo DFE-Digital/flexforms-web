@@ -1,4 +1,5 @@
 using GovUK.Dfe.FlexForms.Application.Interfaces;
+using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using Microsoft.Extensions.Logging;
 using DomainTask = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
@@ -44,7 +45,10 @@ public sealed class TaskAutoCompletionRunner(
             var formData = new Dictionary<string, object>(state.FormData);
             foreach (var (key, value) in applicationResponseService.GetAccumulatedFormData())
                 formData[key] = value;
-            if (includeUnsavedData)
+            // On collection/derived routes state.Data is item-local; saved data already holds the item.
+            var isItemRoute = FormRouteParser.IsCollectionFlow(state.CurrentPageId)
+                              || FormRouteParser.IsDerivedFlow(state.CurrentPageId);
+            if (includeUnsavedData && !isItemRoute)
             {
                 foreach (var (key, value) in state.Data)
                     formData[key] = value;

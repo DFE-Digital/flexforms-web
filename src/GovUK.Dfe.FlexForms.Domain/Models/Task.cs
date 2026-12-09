@@ -43,21 +43,35 @@ public class Task
     [JsonPropertyName("visibleInTaskList")] public bool? VisibleInTaskList { get; set; }
 
     // Overrides the template setting when set. Null inherits from the template.
+    [JsonPropertyName("autocompleteTaskWhenAllRequiredFieldsAnswered")]
     public bool? AutocompleteTaskWhenAllRequiredFieldsAnswered { get; set; }
 
-        /// <summary>
-        /// Task setting wins, then the template setting, then false.
-        /// </summary>
-        public bool IsAutoCompleteEnabled(FormTemplate template) =>
-            AutocompleteTaskWhenAllRequiredFieldsAnswered
-            ?? template.AutocompleteTaskWhenAllRequiredFieldsAnswered
-            ?? false;
+    /// <summary>
+    /// Configured setting only: task setting wins, then the template setting, then false.
+    /// Use <see cref="IsAutoCompletionApplicable"/> to decide runtime behaviour.
+    /// </summary>
+    public bool IsAutoCompleteEnabled(FormTemplate template) =>
+        AutocompleteTaskWhenAllRequiredFieldsAnswered
+        ?? template.AutocompleteTaskWhenAllRequiredFieldsAnswered
+        ?? false;
 
-        /// <summary>
-        /// True when both task and template are known and the task auto-completes.
-        /// </summary>
-        public static bool IsAutoCompleteEnabled(Task? task, FormTemplate? template) =>
-            task != null && template != null && task.IsAutoCompleteEnabled(template);
+    /// <summary>
+    /// True when both task and template are known and the task is configured to auto-complete.
+    /// </summary>
+    public static bool IsAutoCompleteEnabled(Task? task, FormTemplate? template) =>
+        task != null && template != null && task.IsAutoCompleteEnabled(template);
+
+    /// <summary>
+    /// Auto-completion applies only while the task has something visible that is required.
+    /// Otherwise the normal "mark as complete" checkbox is used.
+    /// </summary>
+    public static bool IsAutoCompletionApplicable(
+        Task? task,
+        FormTemplate? template,
+        Func<string, bool>? isFieldHidden,
+        Func<string, bool>? isPageHidden) =>
+        IsAutoCompleteEnabled(task, template)
+        && FieldRequirementPolicy.HasVisibleRequirements(task!, template!, isFieldHidden, isPageHidden);
     }
 
 public class TaskSummaryConfiguration

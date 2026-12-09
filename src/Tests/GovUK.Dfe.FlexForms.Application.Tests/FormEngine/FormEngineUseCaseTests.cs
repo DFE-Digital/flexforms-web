@@ -153,6 +153,7 @@ public class CompleteFormTaskServiceTests
     {
         var task = CreateTask("t1");
         task.AutocompleteTaskWhenAllRequiredFieldsAnswered = true;
+        task.Pages[0].Fields = [new Field { FieldId = "name", Type = "text", Label = new Label { Value = "Name" }, Order = 1, Required = true }];
         var state = State(task, isTaskCompleted);
         _applicationState.CalculateTaskStatus(default!, default!, default!, default, default)
             .ReturnsForAnyArgs(Domain.Models.TaskStatus.Completed);

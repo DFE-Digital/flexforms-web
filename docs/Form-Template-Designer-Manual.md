@@ -463,7 +463,7 @@ Two shapes:
 | `summary` | Collection / derived configuration, or `null`. |
 | `startAtFirstPageWhenNotStarted` | If `true`, opens first page instead of summary when not started. |
 | `visibleInTaskList` | Set `true` for collection tasks that should appear on the task list. |
-| `autocompleteTaskWhenAllRequiredFieldsAnswered` | `true` / `false` overrides the template setting of the same name; `null` or omitted inherits it. When neither is set, the task is completed by hand. When on, the task is marked Completed once all visible required questions (and list minimums) are answered, and the manual completion checkbox is hidden. |
+| `autocompleteTaskWhenAllRequiredFieldsAnswered` | `true` / `false` overrides the template setting of the same name; `null` or omitted inherits it. When neither is set, the task is completed by hand. Auto-completion only applies when at least one required question is visible (hidden questions are ignored); otherwise applicants see the normal "mark as complete" checkbox. Template Studio warns on save if an auto-completing task has no required questions. When on, the task is marked Completed once all visible required questions (and list minimums) are answered, and the manual completion checkbox is hidden. |
 
 ---
 

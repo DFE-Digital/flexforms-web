@@ -693,10 +693,46 @@ public class RenderFormModelCharacterizationTests
         _model.CurrentTask = new TaskModel
         {
             TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted",
-            AutocompleteTaskWhenAllRequiredFieldsAnswered = taskSetting
+            AutocompleteTaskWhenAllRequiredFieldsAnswered = taskSetting,
+            Pages = [RequiredQuestionPage()]
         };
 
         Assert.Equal(expected, _model.IsAutoCompleteEnabled);
+    }
+
+    private static PageModel RequiredQuestionPage() => new()
+    {
+        PageId = "p1", Title = "P", Slug = "p1", Description = "d", PageOrder = 1,
+        Fields = [new Field { FieldId = "name", Type = "text", Label = new Label { Value = "Name" }, Order = 1, Required = true }]
+    };
+
+    [Fact]
+    public void IsAutoCompleteEnabled_false_when_task_has_no_required_questions()
+    {
+        _model.Template = EmptyTemplate();
+        _model.CurrentTask = new TaskModel
+        {
+            TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted",
+            AutocompleteTaskWhenAllRequiredFieldsAnswered = true,
+            Pages = [new PageModel { PageId = "p1", Title = "P", Slug = "p1", Description = "d", PageOrder = 1, Fields = [] }]
+        };
+
+        Assert.False(_model.IsAutoCompleteEnabled);
+    }
+
+    [Fact]
+    public void IsAutoCompleteEnabled_false_when_every_required_question_is_hidden()
+    {
+        _model.Template = EmptyTemplate();
+        _model.CurrentTask = new TaskModel
+        {
+            TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted",
+            AutocompleteTaskWhenAllRequiredFieldsAnswered = true,
+            Pages = [RequiredQuestionPage()]
+        };
+        _model.ConditionalState = new FormConditionalState { FieldVisibility = { ["name"] = false } };
+
+        Assert.False(_model.IsAutoCompleteEnabled);
     }
 
     [Fact]

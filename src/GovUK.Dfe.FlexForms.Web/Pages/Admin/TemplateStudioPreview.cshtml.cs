@@ -102,7 +102,8 @@ public partial class TemplateStudioPreviewModel(
 
     public bool IsCompleted(string taskId) => _state?.Completed.Contains(taskId) == true;
 
-    public bool IsAutoCompleteEnabled => TaskModel.IsAutoCompleteEnabled(Task, Template);
+    public bool IsAutoCompleteEnabled => TaskModel.IsAutoCompletionApplicable(
+        Task, Template, Visibility is null ? null : Visibility.IsFieldHidden, Visibility is null ? null : Visibility.IsPageHidden);
 
     public IActionResult OnPost()
     {
@@ -248,6 +249,11 @@ public partial class TemplateStudioPreviewModel(
         foreach (var task in Template.TaskGroups.SelectMany(g => g.Tasks))
         {
             if (!TaskModel.IsAutoCompleteEnabled(task, Template))
+                continue;
+
+            var conditional = await draftFormPreview.EvaluateAsync(Template, _state.Answers, task.TaskId, string.Empty);
+            var visibility = draftFormPreview.Visibility(Template, conditional, task.TaskId, string.Empty);
+            if (!TaskModel.IsAutoCompletionApplicable(task, Template, visibility.IsFieldHidden, visibility.IsPageHidden))
                 continue;
 
             var problems = await draftFormPreview.CompletionProblemsAsync(Template, task, _state.Answers);

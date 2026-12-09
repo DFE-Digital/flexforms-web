@@ -18,34 +18,8 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// Determines if a field is required based on the template's default policy,
     /// field's Required property, and field's validation rules
     /// </summary>
-    public bool IsFieldRequired(Field field, FormTemplate template)
-    {
-        if (FormFieldTypes.IsDisplayOnly(field.Type))
-            return false;
-
-        // Priority 1: Check if field has explicit validation rule with type="required"
-        if (field.Validations != null)
-        {
-            foreach (var validation in field.Validations)
-            {
-                if (string.Equals(validation.Type, "required", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-        }
-
-        // Priority 2: Check field's Required property
-        if (field.Required.HasValue)
-        {
-            return field.Required.Value;
-        }
-
-        // Priority 3: Use template's default policy
-        var defaultPolicy = template.DefaultFieldRequirementPolicy;
-
-        return string.Equals(defaultPolicy, PolicyRequired, StringComparison.OrdinalIgnoreCase);
-    }
+    public bool IsFieldRequired(Field field, FormTemplate template) =>
+        FieldRequirementPolicy.IsRequired(field, template);
 
     /// <summary>
     /// Gets all required fields for a task
