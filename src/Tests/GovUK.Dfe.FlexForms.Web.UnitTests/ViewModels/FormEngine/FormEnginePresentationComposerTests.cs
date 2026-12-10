@@ -1438,6 +1438,71 @@ public class FormEnginePresentationComposerTests
     }
 
     [Fact]
+    public void BuildPreview_regular_task_omits_text_blocks_on_hidden_pages()
+    {
+        var visibleBlock = Field("visibleBlock", FormFieldTypes.DynamicTextDisplay, "Visible page block");
+        visibleBlock.ShowInPreview = true;
+        visibleBlock.PreviewContent = "Shown";
+        var hiddenBlock = Field("hiddenBlock", FormFieldTypes.DynamicTextDisplay, "Hidden page block");
+        hiddenBlock.ShowInPreview = true;
+        hiddenBlock.PreviewContent = "Should not show";
+
+        var task = Task("t1", "Details", pages: [Page("p1", [visibleBlock]), Page("p2", [hiddenBlock])]);
+        var ctx = new FormEnginePresentationContext
+        {
+            Template = Template(task),
+            FormData = new Dictionary<string, object>(),
+            ReferenceNumber = "REF-1",
+            EnsureItemFieldVisibility = (_, _) => { },
+            IsFieldHiddenForItem = (_, _) => false,
+            IsFieldHidden = _ => false,
+            IsPageHidden = pageId => pageId == "p2"
+        };
+
+        var rows = _composer.BuildPreview(ctx).Groups.Single().Tasks.Single().Rows;
+
+        Assert.Single(rows, row => row.Key == "Visible page block");
+        Assert.DoesNotContain(rows, row => row.Key == "Hidden page block");
+    }
+
+    [Fact]
+    public void BuildPreview_derived_flow_omits_text_blocks_on_hidden_pages()
+    {
+        var visibleBlock = Field("visibleBlock", FormFieldTypes.DynamicTextDisplay, "Visible derived block");
+        visibleBlock.ShowInPreview = true;
+        visibleBlock.PreviewContent = "Shown";
+        var hiddenBlock = Field("hiddenBlock", FormFieldTypes.DynamicTextDisplay, "Hidden derived block");
+        hiddenBlock.ShowInPreview = true;
+        hiddenBlock.PreviewContent = "Hidden";
+
+        var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [visibleBlock]), Page("p2", [hiddenBlock])]);
+        var task = Task("t1", "Sign", mode: FormStepPolicy.DerivedCollectionFlowMode, derivedFlows: [derived]);
+
+        _derivedFlows.GenerateItemsFromSourceField("orgs", Arg.Any<Dictionary<string, object>>(), derived)
+            .Returns([new DerivedCollectionItem { Id = "d1", DisplayName = "Trust A" }]);
+        _derivedFlows.GetItemStatuses("decls", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, string> { ["d1"] = "Signed" });
+        _derivedFlows.GetItemDeclarationData("decls", "d1", Arg.Any<Dictionary<string, object>>())
+            .Returns(new Dictionary<string, object>());
+
+        var ctx = new FormEnginePresentationContext
+        {
+            Template = Template(task),
+            FormData = new Dictionary<string, object>(),
+            ReferenceNumber = "REF-1",
+            EnsureItemFieldVisibility = (_, _) => { },
+            IsFieldHiddenForItem = (_, _) => false,
+            IsFieldHidden = _ => false,
+            IsPageHiddenForItem = (pageId, _) => pageId == "p2"
+        };
+
+        var rows = _composer.BuildPreview(ctx).Groups.Single().Tasks.Single().Rows;
+
+        Assert.Single(rows, row => row.Key == "Visible derived block");
+        Assert.DoesNotContain(rows, row => row.Key == "Hidden derived block");
+    }
+
+    [Fact]
     public void BuildPreview_derived_flow_treats_null_declaration_value_as_not_answered()
     {
         var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [Field("chair", "text", "Chair")])]);
