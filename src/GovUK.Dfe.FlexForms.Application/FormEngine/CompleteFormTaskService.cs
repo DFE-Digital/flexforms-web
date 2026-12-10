@@ -3,7 +3,6 @@ using GovUK.Dfe.FlexForms.Application.Validation;
 using GovUK.Dfe.FlexForms.Domain.FormEngine;
 using GovUK.Dfe.FlexForms.Domain.Models;
 using Microsoft.Extensions.Logging;
-using TaskModel = GovUK.Dfe.FlexForms.Domain.Models.Task;
 
 namespace GovUK.Dfe.FlexForms.Application.FormEngine;
 
@@ -25,10 +24,14 @@ public sealed class CompleteFormTaskService(
         FormEngineWorkState state,
         CancellationToken cancellationToken = default)
     {
+        // Visibility must be known before the guard: a fresh POST has no ConditionalState,
+        // and when every required question is hidden the manual checkbox was shown.
+        var conditionalState = await ApplyTaskSummaryConditionalLogicAsync(state);
+        state.ConditionalState = conditionalState;
+
         if (state.IsAutoCompleteEnabled)
             return FormEngineOutcome.Redirect($"/applications/{state.ReferenceNumber}");
 
-        var conditionalState = await ApplyTaskSummaryConditionalLogicAsync(state);
         var visibility = new FormEngineVisibilityEvaluator(
             state.Template,
             conditionalState,
@@ -70,7 +73,7 @@ public sealed class CompleteFormTaskService(
                     state.ApplicationStatus);
                 if (currentStatus == Domain.Models.TaskStatus.Completed)
                 {
-                    var calculatedStatus = HasAnyTaskData(state.CurrentTask, state.FormData)
+                    var calculatedStatus = TaskDataPresence.HasAnyData(state.CurrentTask, state.FormData)
                         ? Domain.Models.TaskStatus.InProgress
                         : Domain.Models.TaskStatus.NotStarted;
                     await applicationStateService.SaveTaskStatusAsync(
@@ -113,22 +116,4 @@ public sealed class CompleteFormTaskService(
 
     private List<string> CollectCompletionErrors(FormEngineWorkState state, FormEngineVisibilityEvaluator visibility) =>
         TaskCompletionCriteria.CollectErrors(state.CurrentTask!, state.Template!, state.FormData, visibility, fieldRequirementService, logger);
-
-    private static bool HasAnyTaskData(TaskModel task, Dictionary<string, object> formData)
-    {
-        var taskFieldIds = new List<string>();
-        if (task.Pages != null)
-        {
-            taskFieldIds.AddRange(task.Pages.SelectMany(p => p.Fields).Select(f => f.FieldId));
-        }
-
-        if (task.Summary?.Mode?.Equals(FormStepPolicy.MultiCollectionFlowMode, StringComparison.OrdinalIgnoreCase) == true
-            && task.Summary.Flows != null)
-        {
-            taskFieldIds.AddRange(task.Summary.Flows.Select(f => f.FieldId));
-        }
-
-        return taskFieldIds.Any(fieldId =>
-            formData.ContainsKey(fieldId) && !string.IsNullOrWhiteSpace(formData[fieldId]?.ToString()));
-    }
 }

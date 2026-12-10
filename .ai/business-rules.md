@@ -18,7 +18,7 @@ API enforces persistence rules. Web enforces **navigation and UX** rules.
 
 Runs after a successful page save, a confirmed collection item removal, a confirmed file deletion and on task GET (decorators in `AutoCompletingDecorators.cs`), plus linked derived tasks whose source field was saved. When auto-completion is on, the summary hides the "mark as complete" checkbox, so manual completion paths check `FormEngineWorkState.IsAutoCompleteEnabled`: a posted-without-checkbox summary must not revert a completed task.
 
-Auto-completion only applies when the task has at least one visible required question, or a required collection/derived flow (`Task.IsAutoCompletionApplicable`, `FieldRequirementPolicy`). Hidden required questions are ignored; with none visible the normal "mark as complete" checkbox is shown instead. Template Studio warns on save (non-blocking confirm) when an auto-completing task has no required questions. On collection/derived item routes, item-local `state.Data` is never merged over root data. Only
+Auto-completion only applies when the task has at least one visible required question, or a required collection/derived flow (`Task.IsAutoCompletionApplicable`, `FieldRequirementPolicy`). Hidden required questions are ignored; with none visible the normal "mark as complete" checkbox is shown instead. Template Studio warns on save (non-blocking confirm) when an auto-completing task has no required questions. On collection/derived item routes, item-local `state.Data` is never merged over root data. Unticking a completed task uses `TaskDataPresence` too, so a task with only empty collections (`[]`, `{}`) reverts to Not started, otherwise In progress. Only
 
 ## Live templates
 
