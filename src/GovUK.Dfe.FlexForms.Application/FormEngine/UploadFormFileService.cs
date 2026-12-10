@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
 using GovUK.Dfe.FlexForms.Api.Client.Contracts;
 using GovUK.Dfe.FlexForms.Application.Interfaces;
@@ -28,7 +29,7 @@ public interface IUploadFormFile
         CancellationToken cancellationToken = default);
 }
 
-public sealed class UploadFormFileService(
+public sealed partial class UploadFormFileService(
     IFormFileFieldService formFileFieldService,
     IFileUploadService fileUploadService,
     IInfectedUploadFilter infectedUploadFilter,
@@ -48,7 +49,9 @@ public sealed class UploadFormFileService(
         if (!request.HasFile)
             return FileRejected(request, context, FormEngineMessages.SelectAFile);
 
-        if (formFileFieldService.ContainsFileName(context, request.FieldId, request.FileName))
+        var fileName = NormaliseUploadFileName(request.FileName);
+
+        if (formFileFieldService.ContainsFileName(context, request.FieldId, fileName))
             return FileRejected(request, context, FormEngineMessages.DuplicateFileName);
 
         var maxFiles = UploadFieldFileLimit.Resolve(
@@ -63,10 +66,10 @@ public sealed class UploadFormFileService(
                 return FileRejected(request, context, FormEngineMessages.TooManyFiles(maxFiles));
         }
 
-        var fileParam = new FileParameter(request.Content, request.FileName, request.ContentType);
+        var fileParam = new FileParameter(request.Content, fileName, request.ContentType);
         var uploadedFile = await fileUploadService.UploadFileAsync(
             request.ApplicationId,
-            request.FileName,
+            fileName,
             request.UploadDescription,
             fileParam,
             cancellationToken);
@@ -85,7 +88,7 @@ public sealed class UploadFormFileService(
         currentFieldFiles = infectedUploadFilter.FilterList(currentFieldFiles, request.ApplicationId.ToString());
         formFileFieldService.SaveFiles(context, request.FieldId, currentFieldFiles);
 
-        var successMessage = $"Your file '{request.FileName}' uploaded.";
+        var successMessage = $"Your file '{fileName}' uploaded.";
         logger.LogInformation(
             "Cleared FormErrorStore (fieldKey: {FieldId}, contextKey: {PageContext}) and ModelState after successful upload",
             request.FieldId,
@@ -139,4 +142,17 @@ public sealed class UploadFormFileService(
             errorMessage: message,
             files: files);
     }
+
+    public static string NormaliseUploadFileName(string fileName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+
+        var safeFileName = Path.GetFileName(
+            fileName.Replace('\\', '/'));
+
+        return UnsafeFileNameCharsRegex().Replace(safeFileName, "_");
+    }
+
+    [GeneratedRegex(@"[^a-zA-Z0-9._\- ]")]
+    private static partial Regex UnsafeFileNameCharsRegex();
 }
