@@ -260,6 +260,55 @@ public class UploadFormFileServiceTests
         Assert.Contains("uploaded", result.SuccessMessage);
         Assert.Equal($"file-upload|{uploaded.Id}", result.NotificationContext);
     }
+
+    [Theory]
+    [InlineData("OAT's growth plans for the next 3 years.pdf", "OAT_s growth plans for the next 3 years.pdf")]
+    [InlineData(@"C:\Users\alice\OAT's plan (final)!.pdf", "OAT_s plan _final__.pdf")]
+    [InlineData("folder/sub/report-2026_v1.0.pdf", "report-2026_v1.0.pdf")]
+    public void NormaliseUploadFileName_ShouldStripPathsAndReplaceUnsafeCharacters(string input, string expected)
+    {
+        Assert.Equal(expected, UploadFormFileService.NormaliseUploadFileName(input));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void NormaliseUploadFileName_ShouldThrow_WhenBlank(string input)
+    {
+        Assert.Throws<ArgumentException>(() => UploadFormFileService.NormaliseUploadFileName(input));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldNormaliseFileNameBeforeDuplicateCheckAndUpload()
+    {
+        var appId = Guid.NewGuid();
+        const string rawName = "OAT's growth plans for the next 3 years.pdf";
+        const string normalisedName = "OAT_s growth plans for the next 3 years.pdf";
+        var uploaded = new UploadDto { Id = Guid.NewGuid(), OriginalFileName = normalisedName };
+        _uploads.UploadFileAsync(
+                appId,
+                normalisedName,
+                null,
+                Arg.Is<FileParameter>(p => p.FileName == normalisedName),
+                Arg.Any<CancellationToken>())
+            .Returns(uploaded);
+        using var stream = new MemoryStream("hi"u8.ToArray());
+
+        var result = await _service.ExecuteAsync(
+            new FormEngineWorkState { ReferenceNumber = "REF-1" },
+            new UploadFormFileRequest(
+                appId, "evidence", null, null, stream, rawName, "application/pdf", "page", HasFile: true));
+
+        Assert.Empty(result.Errors);
+        Assert.Equal($"Your file '{normalisedName}' uploaded.", result.SuccessMessage);
+        _fields.Received(1).ContainsFileName(Arg.Any<FormFileFieldContext>(), "evidence", normalisedName);
+        await _uploads.Received(1).UploadFileAsync(
+            appId,
+            normalisedName,
+            null,
+            Arg.Is<FileParameter>(p => p.FileName == normalisedName),
+            Arg.Any<CancellationToken>());
+    }
 }
 
 public class DownloadFormFileServiceTests

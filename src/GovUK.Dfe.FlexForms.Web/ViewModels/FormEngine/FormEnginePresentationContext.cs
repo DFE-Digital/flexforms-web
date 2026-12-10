@@ -22,4 +22,6 @@ public sealed class FormEnginePresentationContext
     public required Action<Dictionary<string, object>, IEnumerable<string>> EnsureItemFieldVisibility { get; init; }
     public required Func<string, Dictionary<string, object>, bool> IsFieldHiddenForItem { get; init; }
     public required Func<string, bool> IsFieldHidden { get; init; }
+    public Func<string, Dictionary<string, object>, bool> IsPageHiddenForItem { get; init; } = (_, _) => false;
+    public Func<string, bool> IsPageHidden { get; init; } = _ => false;
 }
