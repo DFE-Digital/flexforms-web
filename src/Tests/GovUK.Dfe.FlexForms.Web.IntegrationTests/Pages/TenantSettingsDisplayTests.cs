@@ -43,8 +43,32 @@ public sealed class TenantSettingsDisplayTests(FlexFormsWebHost host) : IClassFi
             var banner = page.Query(".app-notification-banner");
             Assert.NotNull(banner);
             Assert.Equal("Planned maintenance", banner.QuerySelector(".govuk-notification-banner__title")?.TextContent.Trim());
-            Assert.Equal("The service is unavailable on Saturday.", banner.QuerySelector(".govuk-notification-banner__heading")?.TextContent.Trim());
+            Assert.Equal("The service is unavailable on Saturday.", banner.QuerySelector(".govuk-notification-banner__content p.govuk-body")?.TextContent.Trim());
         });
+    }
+
+    [Fact]
+    public async Task NotificationBanner_ShouldRenderMarkdownAndSanitiseUnsafeHtml()
+    {
+        await host.UseTenantSettingsAsync(new Dictionary<string, string?>
+        {
+            ["NotificationBanner:Enabled"] = "true",
+            ["NotificationBanner:Heading"] = "Notice",
+            ["NotificationBanner:Message"] = "Read the **guidance** on [GOV.UK](https://www.gov.uk) or <script>alert(1)</script>contact [support](mailto:support@example.com).",
+        });
+        using var applicant = await host.SignInAsync(TestUser.Applicant);
+
+        var page = await HtmlPage.GetAsync(applicant, "/applications/dashboard");
+
+        var content = page.Query(".app-notification-banner .govuk-notification-banner__content");
+        Assert.NotNull(content);
+        Assert.Null(content.QuerySelector(".govuk-notification-banner__heading"));
+        Assert.NotNull(content.QuerySelector("p.govuk-body"));
+        Assert.Equal("guidance", content.QuerySelector("strong")?.TextContent.Trim());
+        var links = content.QuerySelectorAll("a.govuk-link");
+        Assert.Contains(links, a => a.GetAttribute("href") == "https://www.gov.uk" && a.TextContent.Trim() == "GOV.UK");
+        Assert.Contains(links, a => a.GetAttribute("href") == "mailto:support@example.com" && a.TextContent.Trim() == "support");
+        Assert.Null(content.QuerySelector("script"));
     }
 
     [Fact]
