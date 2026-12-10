@@ -373,6 +373,20 @@ public class RenderFormModelTests
     [InlineData("<script>alert('hello')</script>", "&lt;script&gt;alert(&#x27;hello&#x27;)&lt;/script&gt;")]
     public async Task OnPostPageAsync_sanitises_form_data(string formValue, string expectedSavedData)
     {
+        var page = _fixture.Build<PageModel>()
+            .With(p => p.PageId, "page-1")
+            .With(p => p.Fields, [new Field { FieldId = "someField", Type = "text", Label = new Label { Value = "Some field" }, Order = 1 }])
+            .Create();
+        var task = _fixture.Build<TaskModel>()
+            .With(t => t.TaskId, "task-1")
+            .With(t => t.Pages, [page])
+            .Without(t => t.Summary)
+            .Create();
+        var group = _fixture.Build<TaskGroup>().With(g => g.Tasks, [task]).Create();
+        _model.TaskId = task.TaskId;
+        _model.CurrentPageId = page.PageId;
+        _templateManagementService.FindTask(Arg.Any<FormTemplate>(), task.TaskId).Returns((group, task));
+        _templateManagementService.FindPage(Arg.Any<FormTemplate>(), page.PageId).Returns((group, task, page));
         _request.Form.Returns(new FormCollection(new Dictionary<string, StringValues> { { "Data[someField]", formValue } }));
 
         await _model.OnPostPageAsync();

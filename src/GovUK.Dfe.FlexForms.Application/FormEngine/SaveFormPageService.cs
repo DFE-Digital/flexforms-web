@@ -38,7 +38,8 @@ public sealed class SaveFormPageService(
     IComplexFieldConfigurationService complexFieldConfigurationService,
     IDerivedCollectionFlowService derivedCollectionFlowService,
     IApplicationStateService applicationStateService,
-    ILogger<SaveFormPageService> logger) : ISaveFormPage
+    ILogger<SaveFormPageService> logger,
+    IReadOnlyFieldPrefillResolver? readOnlyFieldPrefillResolver = null) : ISaveFormPage
 {
     public async Task<FormEngineOutcome> ExecuteAsync(
         FormEngineWorkState state,
@@ -56,6 +57,9 @@ public sealed class SaveFormPageService(
 
         state.Data = postedFormDataBinder.Bind(postedFields, state.Data);
         formFileFieldService.ReplaceUploadPlaceholders(state.Data, state.FileFieldContext);
+        postedFormDataBinder.ApplyDateParts(postedFields, state.Data);
+        StripDisallowedPostedKeys(state);
+        EnforceReadOnlyPrefillValues(state);
 
         state.ConditionalState = await FormEngineConditionalLogic.ApplyAsync(
             state.Template,
@@ -68,14 +72,12 @@ public sealed class SaveFormPageService(
             logger,
             applicationResponseService.GetAccumulatedFormData());
 
-        postedFormDataBinder.ApplyDateParts(postedFields, state.Data);
-
         var isDerivedFlowRoute = FormRouteParser.TryParseDerivedFlow(state.CurrentPageId, out _);
         if (!isDerivedFlowRoute && state.CurrentPage != null)
         {
             FormValidationResult validation;
             using (RequestTimings.Measure("validate page"))
-                validation = formValidationOrchestrator.ValidatePage(state.CurrentPage, state.Data, state.Template);
+                validation = formValidationOrchestrator.ValidatePage(state.CurrentPage, state.Data, state.Template, BuildNavigationData(state));
             if (!validation.IsValid)
                 return await InvalidPageOutcomeAsync(state, validation);
         }
@@ -501,7 +503,7 @@ public sealed class SaveFormPageService(
         var currentDerivedPage = FormStepPolicy.ResolvePage(derivedConfig.Pages, derivedRoute.PageId);
         if (currentDerivedPage != null)
         {
-            var validation = formValidationOrchestrator.ValidatePage(currentDerivedPage, state.Data, state.Template);
+            var validation = formValidationOrchestrator.ValidatePage(currentDerivedPage, state.Data, state.Template, BuildNavigationData(state));
             if (!validation.IsValid)
             {
                 var selfUrl = $"/applications/{state.ReferenceNumber}/{state.TaskId}/{state.CurrentPageId}";
@@ -873,6 +875,314 @@ public sealed class SaveFormPageService(
 
         var serialized = JsonSerializer.Serialize(list);
         applicationResponseService.AccumulateFormData(new Dictionary<string, object> { [fieldId] = serialized });
+    }
+
+    private static void StripDisallowedPostedKeys(FormEngineWorkState state)
+    {
+        if (state.Data.Count == 0)
+            return;
+
+        if (state.CurrentPage is null)
+        {
+            state.Data.Clear();
+            return;
+        }
+
+        var currentPageFields = state.CurrentPage.Fields;
+        HashSet<string>? allowedPageFieldIds = currentPageFields is { Count: > 0 }
+            ? new HashSet<string>(currentPageFields.Select(f => f.FieldId), StringComparer.Ordinal)
+            : null;
+
+        var templateReadOnlyFieldIds = GetTemplateReadOnlyFieldIds(state.Template);
+
+        var keysToRemove = new List<string>();
+        foreach (var key in state.Data.Keys)
+        {
+            if (allowedPageFieldIds is not null)
+            {
+                if (!allowedPageFieldIds.Contains(key))
+                    keysToRemove.Add(key);
+            }
+            else
+            {
+                var unaliased = key.StartsWith("Data_", StringComparison.Ordinal) ? key[5..] : key;
+                if (templateReadOnlyFieldIds.Contains(key) || templateReadOnlyFieldIds.Contains(unaliased))
+                    keysToRemove.Add(key);
+            }
+        }
+
+        foreach (var key in keysToRemove)
+            state.Data.Remove(key);
+    }
+
+    private static HashSet<string> GetTemplateReadOnlyFieldIds(FormTemplate? template)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (template?.TaskGroups is null)
+            return result;
+
+        foreach (var task in template.TaskGroups.SelectMany(g => g.Tasks ?? []))
+        {
+            var pages = (task.Pages ?? [])
+                .Concat((task.Summary?.Flows ?? []).SelectMany(f => f.Pages ?? []))
+                .Concat((task.Summary?.DerivedFlows ?? []).SelectMany(f => f.Pages ?? []));
+
+            foreach (var field in pages.SelectMany(p => p.Fields ?? []))
+            {
+                if (field.ReadOnly == true && !string.IsNullOrWhiteSpace(field.FieldId))
+                    result.Add(field.FieldId);
+            }
+        }
+
+        return result;
+    }
+
+    private void EnforceReadOnlyPrefillValues(FormEngineWorkState state)
+    {
+        var readOnlyFields = state.CurrentPage?.Fields?
+            .Where(field => field.ReadOnly == true)
+            .ToList();
+
+        if (readOnlyFields is not { Count: > 0 })
+            return;
+
+        var trustedLookup = BuildTrustedPrefillLookup(state);
+
+        foreach (var field in readOnlyFields)
+        {
+            if (TryGetExistingSavedValue(state, field.FieldId, out var existingValue))
+            {
+                state.Data[field.FieldId] = existingValue;
+                continue;
+            }
+
+            if (readOnlyFieldPrefillResolver is not null && !string.IsNullOrWhiteSpace(field.PrefillValue))
+            {
+                var resolved = readOnlyFieldPrefillResolver.Resolve(field.PrefillValue, trustedLookup);
+                state.Data[field.FieldId] = HtmlInputSanitiser.Sanitise(resolved);
+            }
+            else
+            {
+                state.Data.Remove(field.FieldId);
+            }
+        }
+    }
+
+    private Dictionary<string, object> BuildTrustedPrefillLookup(FormEngineWorkState state)
+    {
+        var accumulated = applicationResponseService.GetAccumulatedFormData();
+        var lookup = FormEngineConditionalLogic.BuildEvaluationData(
+            new Dictionary<string, object>(),
+            state.FormData,
+            accumulated);
+
+        if (FormRouteParser.TryParseCollectionFlow(state.CurrentPageId, out var collectionRoute))
+        {
+            var persistedItem = FindPersistedCollectionItem(state, collectionRoute.FlowId, collectionRoute.InstanceId, accumulated);
+            if (persistedItem is not null)
+            {
+                foreach (var (key, value) in persistedItem)
+                {
+                    if (value is not null)
+                        lookup[key] = value;
+                }
+            }
+
+            var progress = collectionFlowProgressStore.Load(collectionRoute.FlowId, collectionRoute.InstanceId);
+            if (progress is not null)
+            {
+                foreach (var (key, value) in progress)
+                {
+                    if (value is not null)
+                        lookup[key] = value;
+                }
+            }
+        }
+        else if (FormRouteParser.TryParseDerivedFlow(state.CurrentPageId, out var derivedRoute))
+        {
+            var derivedConfig = state.CurrentTask?.Summary?.DerivedFlows?
+                .FirstOrDefault(flow => string.Equals(flow.FlowId, derivedRoute.FlowId, StringComparison.OrdinalIgnoreCase));
+            if (derivedConfig is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(derivedConfig.SourceFieldId))
+                {
+                    var derivedItems = derivedCollectionFlowService.GenerateItemsFromSourceField(
+                        derivedConfig.SourceFieldId,
+                        lookup,
+                        derivedConfig);
+                    var currentItem = derivedItems?.FirstOrDefault(item =>
+                        string.Equals(item.Id, derivedRoute.ItemId, StringComparison.Ordinal));
+                    if (currentItem?.PrefilledData is not null)
+                    {
+                        foreach (var (key, value) in currentItem.PrefilledData)
+                        {
+                            if (value is not null)
+                                lookup[key] = value;
+                        }
+                    }
+                }
+
+                var dataKey = $"{derivedConfig.FieldId}_data_{derivedRoute.ItemId}";
+                var rawBlob = state.FormData.TryGetValue(dataKey, out var formBlob) && formBlob is not null
+                    ? formBlob.ToString()
+                    : accumulated is not null && accumulated.TryGetValue(dataKey, out var accBlob) && accBlob is not null
+                        ? accBlob.ToString()
+                        : null;
+                MergeJsonObjectProperties(rawBlob, lookup);
+            }
+        }
+
+        return lookup;
+    }
+
+    private Dictionary<string, object>? FindPersistedCollectionItem(
+        FormEngineWorkState state,
+        string flowId,
+        string instanceId,
+        Dictionary<string, object>? accumulated)
+    {
+        var flowConfig = state.CurrentTask?.Summary?.Flows?
+            .FirstOrDefault(flow => string.Equals(flow.FlowId, flowId, StringComparison.OrdinalIgnoreCase));
+        if (flowConfig is null)
+            return null;
+
+        foreach (var source in new[] { state.FormData, accumulated })
+        {
+            if (source is null)
+                continue;
+
+            var items = FormEngineCollectionItems.Read(source, flowConfig.FieldId);
+            var match = items.FirstOrDefault(item =>
+                item.TryGetValue("id", out var id) && string.Equals(id?.ToString(), instanceId, StringComparison.Ordinal));
+            if (match is not null)
+                return match;
+        }
+
+        return null;
+    }
+
+    private static void MergeJsonObjectProperties(string? json, Dictionary<string, object> target)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return;
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    var text = prop.Value.GetString();
+                    if (!string.IsNullOrWhiteSpace(text))
+                        target[prop.Name] = text;
+                }
+                else if (prop.Value.ValueKind != JsonValueKind.Null && prop.Value.ValueKind != JsonValueKind.Undefined)
+                {
+                    target[prop.Name] = prop.Value.GetRawText();
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Ignore malformed saved JSON
+        }
+    }
+
+    private bool TryGetExistingSavedValue(FormEngineWorkState state, string fieldId, out string savedValue)
+    {
+        savedValue = string.Empty;
+        var accumulated = applicationResponseService.GetAccumulatedFormData();
+
+        if (FormRouteParser.TryParseDerivedFlow(state.CurrentPageId, out var derivedRoute))
+        {
+            var derivedConfig = state.CurrentTask?.Summary?.DerivedFlows?
+                .FirstOrDefault(flow => string.Equals(flow.FlowId, derivedRoute.FlowId, StringComparison.OrdinalIgnoreCase));
+            if (derivedConfig is not null)
+            {
+                var dataKey = $"{derivedConfig.FieldId}_data_{derivedRoute.ItemId}";
+                if (state.FormData.TryGetValue(dataKey, out var rawBlob) && rawBlob is not null
+                    && TryReadJsonStringProperty(rawBlob.ToString(), fieldId, out savedValue))
+                    return true;
+
+                if (accumulated is not null
+                    && accumulated.TryGetValue(dataKey, out var accBlob) && accBlob is not null
+                    && TryReadJsonStringProperty(accBlob.ToString(), fieldId, out savedValue))
+                    return true;
+            }
+            return false;
+        }
+
+        if (FormRouteParser.TryParseCollectionFlow(state.CurrentPageId, out var collectionRoute))
+        {
+            var progress = collectionFlowProgressStore.Load(collectionRoute.FlowId, collectionRoute.InstanceId);
+            if (progress is not null
+                && progress.TryGetValue(fieldId, out var progressVal)
+                && !string.IsNullOrWhiteSpace(progressVal?.ToString()))
+            {
+                savedValue = progressVal!.ToString()!;
+                return true;
+            }
+
+            var persistedItem = FindPersistedCollectionItem(state, collectionRoute.FlowId, collectionRoute.InstanceId, accumulated);
+            if (persistedItem is not null
+                && persistedItem.TryGetValue(fieldId, out var persistedVal)
+                && !string.IsNullOrWhiteSpace(persistedVal?.ToString()))
+            {
+                savedValue = persistedVal!.ToString()!;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (state.FormData.TryGetValue(fieldId, out var directVal) && !string.IsNullOrWhiteSpace(directVal?.ToString()))
+        {
+            savedValue = directVal!.ToString()!;
+            return true;
+        }
+
+        if (accumulated is not null
+            && accumulated.TryGetValue(fieldId, out var accVal)
+            && !string.IsNullOrWhiteSpace(accVal?.ToString()))
+        {
+            savedValue = accVal!.ToString()!;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryReadJsonStringProperty(string? json, string propertyName, out string value)
+    {
+        value = string.Empty;
+        if (string.IsNullOrWhiteSpace(json))
+            return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(propertyName, out var prop)
+                && prop.ValueKind == JsonValueKind.String)
+            {
+                var text = prop.GetString();
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    value = text;
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Ignore malformed saved JSON
+        }
+
+        return false;
     }
 
     private Dictionary<string, object> BuildNavigationData(FormEngineWorkState state) =>

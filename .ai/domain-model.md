@@ -14,6 +14,10 @@ Under `Domain/Models/`: `FormTemplate`, `Task`, `Page`, `Field`, conditional-log
 
 `Option.Tooltip` (**Verified**) is an optional per-option hint, stored as `options[].tooltip` (Markdown, same handling as the question `tooltip`). It is rendered only for `radios` (`Views/Shared/Fields/_RadiosField.cshtml`, `govuk-radios-item-hint`, via `MarkdownSafe.RenderHintWithClass`); checkboxes, dropdowns and search ignore it. Template Studio edits it only for radios. flexforms-prism reads only `options[].value` and `label` (`TemplateCatalogueBuilder`, `FieldCatalogWriter`), so it needs no change for this property.
 
+`Field.ReadOnly` / `Field.PrefillValue` (**Verified**): optional `readOnly` (`bool?`) and `prefillValue` (`string?`) on `text` and `email` fields. When `readOnly` is `true`, `_TextInputField.cshtml` renders the input read-only and fills it from `prefillValue` (resolved via `DynamicTextDisplayRenderer.RenderPlainLabel`) if no saved value exists yet; the value is still submitted and stored normally.
+
+`ValidationRule` `compareToField` (**Verified**): `type: "compareToField"` with `rule: { fieldId, operator }` (`notEquals` default, or `equals`), comparing a text answer against another text question anywhere in the template.
+
 `Domain/FormEngine/`: `FormRouteParser`, `FormStepPolicy`, `CheckboxValueNormalizer`.
 
 Session keys: `Domain/Caching/FormSessionKeys.cs` — includes `CurrentAccumulatedApplicationId`. Accumulated answers historically used a **single session key** for the browser session, not per application.

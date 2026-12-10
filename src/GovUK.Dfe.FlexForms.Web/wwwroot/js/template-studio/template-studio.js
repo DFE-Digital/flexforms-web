@@ -607,10 +607,24 @@
             delete field.options;
         }
 
-        if (TEXT_TYPES.indexOf(field.type) === -1 && Array.isArray(field.validations)) {
-            field.validations = field.validations.filter(function (rule) {
-                return rule.type !== 'maxLength' && rule.type !== 'maxWords';
-            });
+        if (field.type !== 'text' && field.type !== 'email') {
+            delete field.readOnly;
+            delete field.prefillValue;
+        }
+
+        if (TEXT_TYPES.indexOf(field.type) === -1) {
+            if (Array.isArray(field.validations)) {
+                field.validations = field.validations.filter(function (rule) {
+                    return rule.type !== 'maxLength' && rule.type !== 'maxWords' && rule.type !== 'compareToField';
+                });
+            }
+            if (field.fieldId) {
+                doc.compareChecksReferencing(field.fieldId).forEach(function (item) {
+                    item.field.validations = (item.field.validations || []).filter(function (rule) {
+                        return !(rule.type === 'compareToField' && compareTargetId(rule) === field.fieldId);
+                    });
+                });
+            }
         }
 
         if (hadDefaultMessage) requiredRule.message = defaultRequiredMessage(field);
@@ -1377,8 +1391,9 @@
                         }
                     }
                     if (!rejected) {
-                        if (doc.kindOf(path) === 'field' || doc.kindOf(path) === 'page') {
-                            updated = doc.renameReferences(before, trimmed);
+                        var nodeKind = doc.kindOf(path);
+                        if (nodeKind === 'field' || nodeKind === 'page') {
+                            updated = doc.renameReferences(before, trimmed, nodeKind);
                         }
                         if (updated) notes.push('Updated ' + updated + (updated === 1 ? ' rule' : ' rules') + ' to use the new id.');
                         if (key === 'fieldId') {
@@ -1497,12 +1512,14 @@
     // Questions that can be picked as an answer. With a scope, the questions inside lists and repeated pages are
     // limited to the one list (or repeated pages) the caller sits in: they are stored inside that list, so nothing
     // outside it can read them. Without a scope every question is offered.
-    function answerChoices(scope) {
+    // An optional `include(field, flow)` can drop questions; `flow` is the list the question is in, or null on a task page.
+    function answerChoices(scope, include) {
         var choices = [];
-        function addQuestions(pages, group) {
+        function addQuestions(pages, group, flow) {
             (pages || []).forEach(function (page) {
                 (page.fields || []).forEach(function (field) {
                     if (!field.fieldId || lib.isDisplayOnlyType(field.type)) return;
+                    if (include && !include(field, flow || null)) return;
                     choices.push({ value: field.fieldId, label: ((field.label && field.label.value) || field.fieldId) + ' (' + field.fieldId + ')', group: group });
                 });
             });
@@ -1513,11 +1530,11 @@
             addQuestions(task.pages, taskName);
             (summary.flows || []).forEach(function (flow) {
                 if (scope && flow !== scope.flow) return;
-                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)');
+                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)', flow);
             });
             (summary.derivedFlows || []).forEach(function (flow) {
                 if (scope && flow !== scope.flow) return;
-                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeated pages)');
+                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeated pages)', flow);
             });
         });
         return choices;
@@ -2215,16 +2232,23 @@
         return section(title, body);
     }
 
-    function placeholderInsertChoices(path) {
+    function placeholderInsertChoices(path, options) {
+        var pagePath = options && options.excludeSamePage ? doc.ancestorPath(path, 'page') : null;
+        var currentPage = pagePath ? doc.get(pagePath) : null;
+        var excludedIds = currentPage
+            ? (currentPage.fields || []).map(function (f) { return f.fieldId; })
+            : null;
         return [
             { value: 'user.fullName', label: 'Full name', group: 'Signed in user' },
             { value: 'user.email', label: 'Email', group: 'Signed in user' }
-        ].concat(answerChoices(answerScope(path)).map(function (choice) {
+        ].concat(answerChoices(answerScope(path), excludedIds ? function (candidate) {
+            return excludedIds.indexOf(candidate.fieldId) === -1;
+        } : null).map(function (choice) {
             return { value: 'field.' + choice.value, label: choice.label, group: choice.group };
         }));
     }
 
-    function placeholderInsertKit(path, idPrefix, textareaId, insert) {
+    function placeholderInsertKit(path, idPrefix, textareaId, insert, options) {
         var selectId = idPrefix + '-placeholder';
         return [
             groupedSelect({
@@ -2232,7 +2256,7 @@
                 label: 'Insert placeholder',
                 hint: 'Place the caret in the text above (or select text), choose a field or session value, then insert. Optional fallback: {placeholder ?? text to show instead}.',
                 value: '',
-                items: [{ value: '', label: 'Choose something to show' }].concat(placeholderInsertChoices(path)),
+                items: [{ value: '', label: 'Choose something to show' }].concat(placeholderInsertChoices(path, options)),
                 onChange: function () { }
             }),
             button('Insert', function () {
@@ -2334,7 +2358,7 @@
             button('Give it a new answer id', function () {
                 var newId = doc.idFor('field', (field.label && field.label.value) || field.fieldId);
                 doc.retire(key, [newId]);
-                doc.renameReferences(field.fieldId, newId);
+                doc.renameReferences(field.fieldId, newId, 'field');
                 field.fieldId = newId;
                 delete field.semanticKey;
                 restructured();
@@ -2360,7 +2384,7 @@
 
     // "Only check this when …" for length limits and format checks. Required stays unconditional, because task
     // completion ignores conditions on required checks.
-    function conditionSetting(path, rule, idPrefix) {
+    function conditionSetting(path, rule, idPrefix, onChanged) {
         var condition = rule.condition;
         var parts = [checkbox({
             id: idPrefix + '-conditional',
@@ -2369,6 +2393,7 @@
             onChange: function (checked) {
                 if (checked) rule.condition = { triggerField: '', operator: 'equals', value: '', dataType: 'string' };
                 else delete rule.condition;
+                if (onChanged) onChanged();
                 markDirty();
                 renderInspector();
             }
@@ -2378,14 +2403,14 @@
             parts.push(h('div', { class: 'govuk-inset-text' }, [
                 questionSelect({
                     id: idPrefix + '-trigger', label: 'Question', value: condition.triggerField,
-                    onChange: function (value) { condition.triggerField = value; condition.value = ''; markDirty(); renderInspector(); }
+                    onChange: function (value) { condition.triggerField = value; condition.value = ''; if (onChanged) onChanged(); markDirty(); renderInspector(); }
                 }),
                 radios({
                     name: idPrefix + '-operator', legend: 'Check when the answer', inline: true, value: condition.operator,
                     items: [{ value: 'equals', label: 'is' }, { value: 'notEquals', label: 'is not' }],
-                    onChange: function (value) { condition.operator = value; markDirty(); }
+                    onChange: function (value) { condition.operator = value; if (onChanged) onChanged(); markDirty(); }
                 }),
-                answerValueInput(idPrefix + '-value', 'Answer', trigger, condition.value, function (value) { condition.value = value; markDirty(); })
+                answerValueInput(idPrefix + '-value', 'Answer', trigger, condition.value, function (value) { condition.value = value; if (onChanged) onChanged(); markDirty(); })
             ]));
         }
         return parts;
@@ -2473,14 +2498,16 @@
                 onInput: function (value) { label.validationLabelValue = value || null; edited(path); }
             }));
         }
+        if (field.type === 'text' || field.type === 'email') items.push(readOnlyEditor(path, field));
         if (field.type === 'complexField') items.push(complexFieldEditor(path, field, type));
         if (TEXT_TYPES.indexOf(field.type) !== -1) items.push(lengthEditor(path, field));
         if (TEXT_TYPES.indexOf(field.type) !== -1 || type === 'search') items.push(patternEditor(path, field));
+        if (TEXT_TYPES.indexOf(field.type) !== -1) items.push(compareEditor(path, field));
 
         var other = (field.validations || []).filter(function (rule) {
             return (rule.type === 'required' && rule.condition)
-                || ['required', 'regex', 'maxLength', 'maxWords'].indexOf(rule.type) === -1
-                || (TEXT_TYPES.indexOf(field.type) === -1 && (rule.type === 'maxLength' || rule.type === 'maxWords'));
+                || ['required', 'regex', 'maxLength', 'maxWords', 'compareToField'].indexOf(rule.type) === -1
+                || (TEXT_TYPES.indexOf(field.type) === -1 && (rule.type === 'maxLength' || rule.type === 'maxWords' || rule.type === 'compareToField'));
         });
         if (other.length) items.push(inset(other.length + (other.length === 1 ? ' more check on this question is' : ' more checks on this question are') + ' set in the JSON tab.'));
 
@@ -2787,6 +2814,286 @@
         }
 
         return section('Format checks', parts);
+    }
+
+    // ---- Compare checks ----------------------------------------------------------------------------------------
+    // { type: 'compareToField', rule: { fieldId: <other question>, operator: 'notEquals' | 'equals' }, message }.
+    // The server finds where the other question's answers are saved, so only its answer id is stored.
+
+    // Whether the check being edited should also be on the other question. Set when a check is added or opened.
+    var mirrorCompareCheck = true;
+
+    function compareRulesOf(field) {
+        return (field.validations || []).filter(function (rule) { return rule.type === 'compareToField'; });
+    }
+
+    function compareTargetId(rule) {
+        return rule.rule && typeof rule.rule === 'object' && rule.rule.fieldId ? String(rule.rule.fieldId) : '';
+    }
+
+    function compareOperator(rule) {
+        return rule.rule && typeof rule.rule === 'object' && rule.rule.operator === 'equals' ? 'equals' : 'notEquals';
+    }
+
+    function compareQuestionName(fieldId) {
+        var path = fieldId ? doc.findField(fieldId) : null;
+        var node = path ? doc.get(path) : null;
+        return node && node.label && node.label.value ? node.label.value : fieldId;
+    }
+
+    function defaultCompareMessage(operator, targetId) {
+        var name = compareQuestionName(targetId) || 'the other question';
+        return operator === 'equals'
+            ? 'This answer must match "' + name + '"'
+            : 'This answer must be different to "' + name + '"';
+    }
+
+    // Text questions on task pages and in other lists. Questions in the same list can't be compared with.
+    function compareChoices(path, field) {
+        var ownFlowPath = doc.ancestorPath(path, 'flow') || doc.ancestorPath(path, 'derivedFlow');
+        var ownFlow = ownFlowPath ? doc.get(ownFlowPath) : null;
+        return answerChoices(null, function (candidate, flow) {
+            return candidate.fieldId !== field.fieldId
+                && TEXT_TYPES.indexOf(candidate.type) !== -1
+                && !(ownFlow && flow === ownFlow);
+        });
+    }
+
+    function mirrorOf(field, targetId) {
+        var targetPath = targetId ? doc.findField(targetId) : null;
+        var target = targetPath ? doc.get(targetPath) : null;
+        var rule = target ? compareRulesOf(target).find(function (item) { return compareTargetId(item) === field.fieldId; }) : null;
+        return { path: targetPath, target: target, rule: rule || null };
+    }
+
+    function removeMirror(field, targetId) {
+        var mirror = mirrorOf(field, targetId);
+        if (!mirror.rule) return;
+        mirror.target.validations = mirror.target.validations.filter(function (item) { return item !== mirror.rule; });
+    }
+
+    function cloneCondition(condition) {
+        return condition ? JSON.parse(JSON.stringify(condition)) : null;
+    }
+
+    function conditionInScopeFor(targetPath, condition) {
+        if (!condition || !targetPath) return false;
+        if (!condition.triggerField) return true;
+        return answerChoices(answerScope(targetPath)).some(function (choice) {
+            return choice.value === condition.triggerField;
+        });
+    }
+
+    // Keeps the matching check on the other question in step with this one.
+    function upsertMirror(field, rule) {
+        var targetId = compareTargetId(rule);
+        var mirror = mirrorOf(field, targetId);
+        if (!mirror.target) return;
+        var operator = compareOperator(rule);
+        var mirroredCondition = conditionInScopeFor(mirror.path, rule.condition) ? cloneCondition(rule.condition) : null;
+        if (mirror.rule) {
+            var oldOperator = compareOperator(mirror.rule);
+            var mirrorFollowsDefault = !mirror.rule.message || mirror.rule.message === defaultCompareMessage(oldOperator, field.fieldId);
+            mirror.rule.rule.operator = operator;
+            if (mirrorFollowsDefault) mirror.rule.message = defaultCompareMessage(operator, field.fieldId);
+            if (mirroredCondition) mirror.rule.condition = mirroredCondition;
+            else delete mirror.rule.condition;
+        } else {
+            var mirroredRule = {
+                type: 'compareToField',
+                rule: { fieldId: field.fieldId, operator: operator },
+                message: defaultCompareMessage(operator, field.fieldId)
+            };
+            if (mirroredCondition) mirroredRule.condition = mirroredCondition;
+            rulesOf(mirror.target).push(mirroredRule);
+        }
+    }
+
+    function changeCompare(field, rule, change) {
+        var operatorBefore = compareOperator(rule);
+        var targetBefore = compareTargetId(rule);
+        var targetAfter = change.fieldId !== undefined ? change.fieldId : targetBefore;
+        var followsDefault = !rule.message || rule.message === defaultCompareMessage(operatorBefore, targetBefore);
+
+        if (mirrorCompareCheck && targetAfter !== targetBefore) removeMirror(field, targetBefore);
+        if (!rule.rule || typeof rule.rule !== 'object') rule.rule = {};
+        rule.rule.fieldId = targetAfter;
+        rule.rule.operator = change.operator || operatorBefore;
+        if (followsDefault && rule.rule.fieldId) rule.message = defaultCompareMessage(rule.rule.operator, rule.rule.fieldId);
+        if (mirrorCompareCheck) upsertMirror(field, rule);
+
+        markDirty();
+        renderInspector();
+    }
+
+    function compareEditor(path, field) {
+        var rules = compareRulesOf(field);
+        var parts = [];
+
+        if (rules.length) {
+            parts.push(summaryList(rules.map(function (rule, index) {
+                var name = 'compare check ' + (index + 1);
+                var targetId = compareTargetId(rule);
+                return {
+                    key: compareOperator(rule) === 'equals' ? 'Must match' : 'Must be different from',
+                    value: [
+                        targetId ? compareQuestionName(targetId) + ' (' + targetId + ')' : 'No question chosen', h('br'),
+                        rule.message || 'No error message',
+                        rule.condition ? [h('br'), h('span', { class: 'govuk-hint', text: conditionText(rule.condition) })] : null
+                    ],
+                    actions: [
+                        {
+                            text: 'Change', hidden: name, onClick: function () {
+                                mirrorCompareCheck = !!mirrorOf(field, targetId).rule;
+                                startEditing('compare', index, 'tpl-compare-target');
+                            }
+                        },
+                        {
+                            text: 'Remove', hidden: name, onClick: function () {
+                                field.validations = rulesOf(field).filter(function (item) { return item !== rule; });
+                                editing = null;
+                                restructured();
+                            }
+                        }
+                    ]
+                };
+            })));
+        }
+
+        var comparedBy = doc.compareChecksReferencing(field.fieldId);
+        if (comparedBy.length) {
+            parts.push(h('p', {
+                class: 'govuk-hint',
+                text: 'Compared with this question by: ' + comparedBy.map(function (item) { return compareQuestionName(item.field.fieldId); }).join(', ') + '.'
+            }));
+        }
+
+        if (isEditing('compare') && rules[editing.index]) {
+            var rule = rules[editing.index];
+            parts.push(h('fieldset', { class: 'govuk-fieldset' }, [
+                h('legend', { class: 'govuk-fieldset__legend govuk-fieldset__legend--m', text: 'Compare check ' + (editing.index + 1) }),
+                radios({
+                    name: 'tpl-compare-operator', legend: 'This answer', value: compareOperator(rule),
+                    items: [{ value: 'notEquals', label: 'must be different from' }, { value: 'equals', label: 'must match' }],
+                    onChange: function (value) { changeCompare(field, rule, { operator: value }); }
+                }),
+                groupedSelect({
+                    id: 'tpl-compare-target', label: 'The other question',
+                    hint: 'Text questions on task pages and in other lists. The check only runs once the other question has an answer.',
+                    value: compareTargetId(rule),
+                    items: [{ value: '', label: 'Choose a question' }].concat(compareChoices(path, field)),
+                    onChange: function (value) { changeCompare(field, rule, { fieldId: value }); }
+                }),
+                textInput({
+                    id: 'tpl-compare-message', label: 'Error message if the check fails', value: rule.message,
+                    onInput: function (value) { rule.message = value; edited(path); }
+                }),
+                checkbox({
+                    id: 'tpl-compare-mirror', label: 'Also add this check to the other question',
+                    hint: 'So the check works whichever question is answered second.',
+                    checked: mirrorCompareCheck,
+                    onChange: function (checked) {
+                        mirrorCompareCheck = checked;
+                        if (checked) upsertMirror(field, rule);
+                        else removeMirror(field, compareTargetId(rule));
+                        markDirty();
+                    }
+                }),
+                conditionSetting(path, rule, 'tpl-compare', function () {
+                    if (mirrorCompareCheck) upsertMirror(field, rule);
+                }),
+                button('Done', function () {
+                    // A check with no other question can't be saved, so it is dropped.
+                    if (!compareTargetId(rule)) field.validations = rulesOf(field).filter(function (item) { return item !== rule; });
+                    markDirty();
+                    stopEditing('tpl-add-compare');
+                }, 'secondary', 'tpl-compare-done')
+            ]));
+        } else {
+            parts.push(button('Add compare check', function () {
+                var rule = { type: 'compareToField', rule: { fieldId: '', operator: 'notEquals' }, message: '' };
+                rulesOf(field).push(rule);
+                mirrorCompareCheck = true;
+                markDirty();
+                startEditing('compare', rules.length, 'tpl-compare-target');
+            }, 'secondary', 'tpl-add-compare'));
+        }
+
+        return section('Compare checks', parts);
+    }
+
+    function readOnlyEditor(path, field) {
+        var isReadOnly = field.readOnly === true;
+        var parts = [
+            checkbox({
+                id: 'tpl-field-readonly',
+                label: 'Make this answer read-only',
+                hint: 'Prefills the box and stops applicants editing it. The value is still saved when the form is submitted.',
+                checked: isReadOnly,
+                onChange: function (checked) {
+                    if (checked) {
+                        field.readOnly = true;
+                        if (field.prefillValue == null) field.prefillValue = '';
+                    } else {
+                        field.readOnly = null;
+                        field.prefillValue = null;
+                    }
+                    markDirty();
+                    renderInspector();
+                }
+            })
+        ];
+
+        if (isReadOnly) {
+            var current = field.prefillValue == null ? '' : String(field.prefillValue);
+            var missing = !current.trim();
+            var errorEl = h('p', {
+                id: 'tpl-field-prefill-error',
+                class: 'govuk-error-message',
+                hidden: !missing
+            }, [
+                h('span', { class: 'govuk-visually-hidden', text: 'Error: ' }),
+                'Enter a prefilled value or insert a placeholder'
+            ]);
+
+            var inputEl = h('input', {
+                class: 'govuk-input' + (missing ? ' govuk-input--error' : ''),
+                id: 'tpl-field-prefill',
+                type: 'text',
+                value: current,
+                autocomplete: 'off',
+                'aria-describedby': missing ? 'tpl-field-prefill-hint tpl-field-prefill-error' : 'tpl-field-prefill-hint',
+                onInput: function (e) { updatePrefill(e.target.value); }
+            });
+
+            var groupEl = h('div', { class: 'govuk-form-group' + (missing ? ' govuk-form-group--error' : '') }, [
+                h('label', { class: 'govuk-label govuk-label--s', for: 'tpl-field-prefill', text: 'Prefilled value' }),
+                hint('tpl-field-prefill', 'Type custom text or use Insert placeholder below to insert a session or question value.'),
+                errorEl,
+                inputEl,
+                h('div', { class: 'govuk-!-margin-top-3' }, placeholderInsertKit(
+                    path,
+                    'tpl-field-prefill',
+                    'tpl-field-prefill',
+                    function (value) { updatePrefill(value); },
+                    { excludeSamePage: true }
+                ))
+            ]);
+
+            function updatePrefill(value) {
+                field.prefillValue = value;
+                var isEmpty = !String(value || '').trim();
+                errorEl.hidden = !isEmpty;
+                groupEl.classList.toggle('govuk-form-group--error', isEmpty);
+                inputEl.classList.toggle('govuk-input--error', isEmpty);
+                inputEl.setAttribute('aria-describedby', isEmpty ? 'tpl-field-prefill-hint tpl-field-prefill-error' : 'tpl-field-prefill-hint');
+                edited(path);
+            }
+
+            parts.push(h('div', { class: 'govuk-inset-text govuk-!-margin-top-2' }, [groupEl]));
+        }
+
+        return h('div', { class: 'govuk-!-margin-bottom-6' }, parts);
     }
 
     function numberOrNull(value) {
@@ -3838,7 +4145,7 @@
                 if (!response.ok) throw new Error('Status ' + response.status);
                 return response.json();
             })
-            .then(function (result) { showProblems((result.errors || []).concat(reportingProblems()), false); })
+            .then(function (result) { showProblems((result.errors || []).concat(reportingProblems(), prefillProblems()), false); })
             .catch(function () {
                 showProblems(['The check couldn\'t be run. Try again. Saving runs the same check.'], true);
             })
@@ -3861,6 +4168,34 @@
         return doc.reportingIssues(baselineRoot).map(function (issue) { return issue.message; });
     }
 
+    function prefillProblems() {
+        var errors = [];
+        var placeholderRegex = /\{\s*field\.([a-zA-Z0-9_-]+)\s*(?:\?\?[^}]*)?\}/g;
+        doc.eachPageSet(function (pages) {
+            pages.forEach(function (page) {
+                var pageFields = page.fields || [];
+                var pageFieldIds = pageFields.map(function (f) { return f.fieldId; });
+                pageFields.forEach(function (field) {
+                    if (field.readOnly !== true) return;
+                    var name = (field.label && field.label.value) || field.fieldId;
+                    var prefill = String(field.prefillValue || '');
+                    if (!prefill.trim()) {
+                        errors.push('Question "' + name + '" (' + field.fieldId + '): enter a prefilled value or untick read-only.');
+                        return;
+                    }
+                    placeholderRegex.lastIndex = 0;
+                    var match;
+                    while ((match = placeholderRegex.exec(prefill)) !== null) {
+                        if (pageFieldIds.indexOf(match[1]) !== -1) {
+                            errors.push('Question "' + name + '" (' + field.fieldId + '): prefilled value cannot reference "' + match[1] + '" on the same page.');
+                        }
+                    }
+                });
+            });
+        });
+        return errors;
+    }
+
     saveForm.addEventListener('submit', function (e) {
         var schema = currentSchema();
         if (schema == null) {
@@ -3868,10 +4203,10 @@
             showTab('json');
             return;
         }
-        var reporting = reportingProblems();
-        if (reporting.length) {
+        var clientProblems = reportingProblems().concat(prefillProblems());
+        if (clientProblems.length) {
             e.preventDefault();
-            showProblems(reporting, false);
+            showProblems(clientProblems, false);
             problems.scrollIntoView();
             return;
         }

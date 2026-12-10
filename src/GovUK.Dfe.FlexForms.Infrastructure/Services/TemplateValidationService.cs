@@ -189,6 +189,9 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
 
         AddDuplicateErrors(topLevelFieldIds, "fieldId", "task pages and collections", errors);
 
+        ValidateReadOnlyFields(tasks, errors);
+        ValidateCompareRules(tasks, errors);
+
         foreach (var rule in template.ConditionalLogic ?? [])
         {
             var ruleContext = $"Conditional logic rule '{(string.IsNullOrWhiteSpace(rule.Id) ? rule.Name : rule.Id)}'";
@@ -210,6 +213,127 @@ public class TemplateValidationService(ILogger<TemplateValidationService> logger
 
                 if (known is not null && !string.IsNullOrWhiteSpace(element.ElementId) && !known.Contains(element.ElementId))
                     errors.Add($"{ruleContext}: {element.ElementType} '{element.ElementId}' is not in this template");
+            }
+        }
+    }
+
+    private static readonly HashSet<string> ReadOnlyFieldTypes = new(StringComparer.Ordinal) { "text", "email" };
+    private static readonly HashSet<string> CompareFieldTypes = new(StringComparer.Ordinal) { "text", "email", "text-area", "character-count" };
+
+    private static readonly System.Text.RegularExpressions.Regex PrefillFieldPlaceholderRegex = new(
+        @"\{\s*field\.(?<fieldId>[a-zA-Z0-9_-]+)\s*(?:\?\?[^}]*)?\}",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    private static void ValidateReadOnlyFields(List<Domain.Models.Task> tasks, List<string> errors)
+    {
+        var allPages = tasks.SelectMany(task =>
+            (task.Pages ?? [])
+                .Concat((task.Summary?.Flows ?? []).SelectMany(flow => flow.Pages ?? []))
+                .Concat((task.Summary?.DerivedFlows ?? []).SelectMany(flow => flow.Pages ?? [])));
+
+        foreach (var page in allPages)
+        {
+            var pageFields = page.Fields ?? [];
+            var pageFieldIds = new HashSet<string>(pageFields.Select(f => f.FieldId), StringComparer.Ordinal);
+
+            foreach (var field in pageFields)
+            {
+                if (field.ReadOnly != true)
+                    continue;
+
+                if (!ReadOnlyFieldTypes.Contains(field.Type))
+                {
+                    errors.Add($"Field '{field.FieldId}': only text and email questions can be read-only");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(field.PrefillValue))
+                {
+                    errors.Add($"Field '{field.FieldId}': a read-only input must have a prefilled value");
+                    continue;
+                }
+
+                foreach (System.Text.RegularExpressions.Match match in PrefillFieldPlaceholderRegex.Matches(field.PrefillValue))
+                {
+                    var referencedId = match.Groups["fieldId"].Value;
+                    if (pageFieldIds.Contains(referencedId))
+                    {
+                        errors.Add($"Field '{field.FieldId}': prefilled value cannot reference '{referencedId}' on the same page");
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<(Field Field, string? Owner)> CollectOwnedFields(List<Domain.Models.Task> tasks)
+    {
+        var fields = new List<(Field Field, string? Owner)>();
+
+        foreach (var task in tasks)
+        {
+            fields.AddRange((task.Pages ?? [])
+                .SelectMany(page => page.Fields ?? [])
+                .Select(field => (field, (string?)null)));
+
+            foreach (var flow in task.Summary?.Flows ?? [])
+            {
+                var owner = $"task:{task.TaskId}:collection:{flow.FlowId}";
+                fields.AddRange((flow.Pages ?? [])
+                    .SelectMany(page => page.Fields ?? [])
+                    .Select(field => (field, (string?)owner)));
+            }
+
+            foreach (var flow in task.Summary?.DerivedFlows ?? [])
+            {
+                var owner = $"task:{task.TaskId}:derived:{flow.FlowId}";
+                fields.AddRange((flow.Pages ?? [])
+                    .SelectMany(page => page.Fields ?? [])
+                    .Select(field => (field, (string?)owner)));
+            }
+        }
+
+        return fields;
+    }
+
+    /// <summary>
+    /// Checks 'compareToField' rules point at one other text question. Questions in the same list or repeated pages
+    /// aren't supported, because the answers of other items can't be read reliably while one item is being saved.
+    /// </summary>
+    private static void ValidateCompareRules(List<Domain.Models.Task> tasks, List<string> errors)
+    {
+        var fields = CollectOwnedFields(tasks);
+
+        foreach (var (field, owner) in fields)
+        {
+            foreach (var rule in (field.Validations ?? []).Where(rule => rule.Type == "compareToField"))
+            {
+                var ruleContext = $"Field '{field.FieldId}': compareToField rule";
+
+                if (!CompareFieldTypes.Contains(field.Type ?? string.Empty))
+                {
+                    errors.Add($"{ruleContext} is only supported on text, email, text-area or character-count questions");
+                    continue;
+                }
+
+                if (!FormValidationOrchestrator.TryReadCompareRule(rule, out var targetId, out _))
+                {
+                    errors.Add($"{ruleContext} needs a 'rule' object with the 'fieldId' of the other question and an optional 'operator' of 'equals' or 'notEquals'");
+                    continue;
+                }
+
+                var targets = fields.Where(item => item.Field.FieldId == targetId).ToList();
+
+                if (targetId == field.FieldId)
+                    errors.Add($"{ruleContext} can't compare a question with itself");
+                else if (targets.Count == 0)
+                    errors.Add($"{ruleContext}: '{targetId}' is not a field in this template");
+                else if (targets.Count > 1)
+                    errors.Add($"{ruleContext}: '{targetId}' is used more than once in this template, so it can't be compared with. Give each question its own id");
+                else if (!CompareFieldTypes.Contains(targets[0].Field.Type ?? string.Empty))
+                    errors.Add($"{ruleContext}: '{targetId}' must be a text, email, text-area or character-count question");
+                else if (owner != null && owner == targets[0].Owner)
+                    errors.Add($"{ruleContext}: '{targetId}' is in the same list as this question. Compare with a question on a task page or in a different list");
             }
         }
     }

@@ -28,6 +28,8 @@ public class SaveFormPageServiceCoverageTests
     private readonly IApplicationStateService _applicationState = Substitute.For<IApplicationStateService>();
     private readonly SaveFormPageService _service;
 
+    private readonly IReadOnlyFieldPrefillResolver _prefillResolver = Substitute.For<IReadOnlyFieldPrefillResolver>();
+
     public SaveFormPageServiceCoverageTests()
     {
         _validation.ValidatePage(default!, default!, default).ReturnsForAnyArgs(FormValidationResult.Success);
@@ -65,7 +67,8 @@ public class SaveFormPageServiceCoverageTests
             _complexFields,
             _derivedFlows,
             _applicationState,
-            NullLogger<SaveFormPageService>.Instance);
+            NullLogger<SaveFormPageService>.Instance,
+            _prefillResolver);
     }
 
     [Fact]
@@ -801,6 +804,411 @@ public class SaveFormPageServiceCoverageTests
             Arg.Any<Dictionary<string, object>>(),
             Arg.Any<string>(),
             Arg.Any<Dictionary<string, object>>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldValidateDerivedFlowPageWithSavedAnswersFromOtherParts_AndRedirectWithErrors()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: false);
+        var task = CreateDerivedFlowTask("df1", "sources", page);
+        Register(task, page);
+
+        Dictionary<string, object>? savedData = null;
+        _validation.ValidatePage(
+                Arg.Any<PageModel>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<FormTemplate?>(),
+                Arg.Do<Dictionary<string, object>?>(d => savedData = d))
+            .Returns(new FormValidationResult([new FormValidationError("chair", "Must be different")]));
+
+        var state = EditablePageState("df1/derived/item1/p1", task.TaskId, task);
+        state.FormData["other_data_item9"] = """{"chairName-leaving":"Jane"}""";
+        state.FormData["leadName"] = "Ada";
+
+        var result = await _service.ExecuteAsync(state, Posted("Data[chair]", "Jane"), null);
+
+        Assert.NotNull(savedData);
+        Assert.Equal("""{"chairName-leaving":"Jane"}""", savedData!["other_data_item9"]);
+        Assert.Equal("Ada", savedData["leadName"]);
+        Assert.Equal("Jane", savedData["chair"]);
+        Assert.Equal(FormEngineOutcomeKind.Redirect, result.Kind);
+        Assert.True(result.PersistErrors);
+        Assert.Contains(result.Errors, e => e.Message == "Must be different");
+        _derivedFlows.DidNotReceive().SaveItemDeclaration(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<string>(),
+            Arg.Any<Dictionary<string, object>>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldValidateStandardPageWithSavedAnswersAndPreferThePostedValue()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        var task = CreateStandardTask(page);
+        Register(task, page);
+
+        Dictionary<string, object>? savedData = null;
+        _validation.ValidatePage(
+                Arg.Any<PageModel>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<FormTemplate?>(),
+                Arg.Do<Dictionary<string, object>?>(d => savedData = d))
+            .Returns(FormValidationResult.Success);
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        state.FormData["leadName"] = "Ada";
+        state.FormData["name"] = "Old value";
+
+        await _service.ExecuteAsync(state, Posted("Data[name]", "New value"), null);
+
+        Assert.NotNull(savedData);
+        Assert.Equal("Ada", savedData!["leadName"]);
+        Assert.Equal("New value", savedData["name"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldEnforceServerPrefillForReadOnlyField_AndIgnoreTamperedPost()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "signedBy",
+                Type = "text",
+                Label = new Label { Value = "Signed by" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{user.fullName}"
+            }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Authoritative User");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered Name"), null);
+
+        Assert.Equal("Authoritative User", state.Data["signedBy"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldKeepPreviouslySavedValueForReadOnlyField_OnSubsequentPost()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "signedBy",
+                Type = "text",
+                Label = new Label { Value = "Signed by" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{user.fullName}"
+            }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Different Contributor");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        state.FormData["signedBy"] = "Original Signer";
+
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered Name"), null);
+
+        Assert.Equal("Original Signer", state.Data["signedBy"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldReEnforceReadOnlyField_AfterDatePartBinding()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "signedBy",
+                Type = "text",
+                Label = new Label { Value = "Signed by" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{user.fullName}"
+            }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Authoritative User");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        var craftedDatePost = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["Data[signedBy].day"] = ["01"],
+            ["Data[signedBy].month"] = ["02"],
+            ["Data[signedBy].year"] = ["2026"]
+        };
+
+        await _service.ExecuteAsync(state, craftedDatePost, null);
+
+        Assert.Equal("Authoritative User", state.Data["signedBy"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldRejectOutOfPagePostKeys_BeforePersisting()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "allowedField",
+                Type = "text",
+                Label = new Label { Value = "Allowed" },
+                Order = 1
+            }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        var posted = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["Data[allowedField]"] = ["Valid"],
+            ["Data[otherPageReadOnlyField]"] = ["Tampered"]
+        };
+
+        await _service.ExecuteAsync(state, posted, null);
+
+        Assert.Equal("Valid", state.Data["allowedField"]);
+        Assert.False(state.Data.ContainsKey("otherPageReadOnlyField"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldFallBackToPersistedCollectionItem_WhenReopeningReadOnlyField()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: false);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "signedBy",
+                Type = "text",
+                Label = new Label { Value = "Signed by" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{user.fullName}"
+            }
+        ];
+        var task = new TaskModel
+        {
+            TaskId = "t1",
+            TaskName = "Collection Task",
+            TaskOrder = 1,
+            TaskStatusString = "InProgress",
+            Summary = new TaskSummaryConfiguration
+            {
+                Mode = "multiCollectionFlow",
+                Flows =
+                [
+                    new MultiCollectionFlowConfiguration
+                    {
+                        FlowId = "f1",
+                        FieldId = "members",
+                        Pages = [page]
+                    }
+                ]
+            }
+        };
+        Register(task, page);
+        _flowProgress.Load("f1", "inst-1").Returns(new Dictionary<string, object>());
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("New User");
+
+        var state = EditablePageState("flow/f1/inst-1/p1", task.TaskId, task);
+        state.FormData["members"] = """[{"id":"inst-1","signedBy":"Original Collection Signer"}]""";
+
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered"), null);
+
+        Assert.Equal("Original Collection Signer", state.Data["signedBy"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldIncludeSavedDerivedItemAnswers_InReadOnlyPrefillLookup()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: false);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "summaryLine",
+                Type = "text",
+                Label = new Label { Value = "Summary" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{field.trustRole}"
+            }
+        ];
+        var task = CreateDerivedFlowTask("df1", "sources", page);
+        Register(task, page);
+        _derivedFlows.When(x => x.SaveItemDeclaration(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>()))
+            .Do(call =>
+            {
+                var formData = call.ArgAt<Dictionary<string, object>>(4);
+                formData["declarations_status_item1"] = "Signed";
+                formData["declarations_data_item1"] = "{}";
+            });
+        _derivedFlows.GenerateItemsFromSourceField("sources", Arg.Any<Dictionary<string, object>>(), Arg.Any<DerivedCollectionFlowConfiguration>())
+            .Returns([new DerivedCollectionItem { Id = "item1", DisplayName = "Trust A" }]);
+
+        IReadOnlyDictionary<string, object>? capturedLookup = null;
+        _prefillResolver.Resolve("{field.trustRole}", Arg.Do<IReadOnlyDictionary<string, object>>(d => capturedLookup = d))
+            .Returns("Chair of Trustees");
+
+        var state = EditablePageState("df1/derived/item1/p1", task.TaskId, task);
+        state.FormData["declarations_data_item1"] = """{"trustRole":"Chair of Trustees"}""";
+
+        await _service.ExecuteAsync(state, Posted("Data[summaryLine]", "Tampered"), null);
+
+        Assert.NotNull(capturedLookup);
+        Assert.Equal("Chair of Trustees", capturedLookup!["trustRole"]);
+        Assert.Equal("Chair of Trustees", state.Data["summaryLine"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldStripForgedAliasesAndPreBoundOffPageKeys_AndPreserveHyphenatedFieldIds()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field { FieldId = "financial-year", Type = "text", Label = new Label { Value = "Financial year" }, Order = 1 },
+            new Field { FieldId = "signedBy", Type = "text", Label = new Label { Value = "Signed by" }, Order = 2, ReadOnly = true, PrefillValue = "{user.fullName}" }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Authoritative User");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        state.Data["preBoundOffPage"] = "Sneaky";
+
+        var posted = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["Data[financial-year]"] = ["2026"],
+            ["Data[Data_signedBy]"] = ["Forged Alias"]
+        };
+
+        await _service.ExecuteAsync(state, posted, null);
+
+        Assert.Equal("2026", state.Data["financial-year"]);
+        Assert.Equal("Authoritative User", state.Data["signedBy"]);
+        Assert.False(state.Data.ContainsKey("Data_signedBy"));
+        Assert.False(state.Data.ContainsKey("preBoundOffPage"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldIncludeCurrentDerivedItemPrefilledData_InReadOnlyPrefillLookup()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: false);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "trustLabel",
+                Type = "text",
+                Label = new Label { Value = "Trust" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{field.trustName}"
+            }
+        ];
+        var task = CreateDerivedFlowTask("df1", "sources", page);
+        Register(task, page);
+        _derivedFlows.When(x => x.SaveItemDeclaration(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<string>(),
+                Arg.Any<Dictionary<string, object>>()))
+            .Do(call =>
+            {
+                var formData = call.ArgAt<Dictionary<string, object>>(4);
+                formData["declarations_status_item1"] = "Signed";
+                formData["declarations_data_item1"] = "{}";
+            });
+        _derivedFlows.GenerateItemsFromSourceField("sources", Arg.Any<Dictionary<string, object>>(), Arg.Any<DerivedCollectionFlowConfiguration>())
+            .Returns([new DerivedCollectionItem
+            {
+                Id = "item1",
+                DisplayName = "Trust A",
+                PrefilledData = new Dictionary<string, object> { ["trustName"] = "Academy Trust A" }
+            }]);
+
+        IReadOnlyDictionary<string, object>? capturedLookup = null;
+        _prefillResolver.Resolve("{field.trustName}", Arg.Do<IReadOnlyDictionary<string, object>>(d => capturedLookup = d))
+            .Returns("Academy Trust A");
+
+        var state = EditablePageState("df1/derived/item1/p1", task.TaskId, task);
+        await _service.ExecuteAsync(state, Posted("Data[trustLabel]", "Tampered"), null);
+
+        Assert.NotNull(capturedLookup);
+        Assert.Equal("Academy Trust A", capturedLookup!["trustName"]);
+        Assert.Equal("Academy Trust A", state.Data["trustLabel"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldRejectAnswerData_OnSummaryPostWithoutResolvedPage()
+    {
+        var task = CreateStandardTask();
+        Register(task, page: null);
+
+        var state = EditablePageState("", task.TaskId, task);
+        state.ApplicationId = Guid.NewGuid();
+        state.Data["preBound"] = "Tampered";
+
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered"), null);
+
+        Assert.Empty(state.Data);
+        await _responses.DidNotReceive().SaveApplicationResponseAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<Dictionary<string, object>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldSanitiseNewlyResolvedReadOnlyPrefillValue()
+    {
+        var page = CreatePage("p1", returnToSummaryPage: true);
+        page.Fields =
+        [
+            new Field
+            {
+                FieldId = "signedBy",
+                Type = "text",
+                Label = new Label { Value = "Signed by" },
+                Order = 1,
+                ReadOnly = true,
+                PrefillValue = "{user.fullName}"
+            }
+        ];
+        var task = CreateStandardTask(page);
+        Register(task, page);
+        _prefillResolver.Resolve("{user.fullName}", Arg.Any<IReadOnlyDictionary<string, object>>())
+            .Returns("Jane O'Brien & <Co>");
+
+        var state = EditablePageState("p1", task.TaskId, task);
+        await _service.ExecuteAsync(state, Posted("Data[signedBy]", "Tampered"), null);
+
+        Assert.Equal(HtmlInputSanitiser.Sanitise("Jane O'Brien & <Co>"), state.Data["signedBy"]);
     }
 
     [Fact]

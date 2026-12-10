@@ -876,6 +876,7 @@ To limit how many files can be uploaded, ask your Admin to set `MaxSelections` o
 | `regex` | pattern string | Must match |
 | `maxLength` | number | Max characters |
 | `maxWords` | number | Max words |
+| `compareToField` | `{ "fieldId": "…", "operator": "notEquals" }` | Compare with another question (see below) |
 
 `condition` can attach a rule only when another condition is true (advanced; Transfer mostly uses top-level `conditionalLogic` instead).
 
@@ -886,6 +887,44 @@ To limit how many files can be uploaded, ask your Admin to set `MaxSelections` o
 ```
 
 (In JSON this is escaped as needed.)
+
+### Comparing with another question (`compareToField`)
+
+Use this to make two text answers different (for example, two declarations signed by different people) or to make them match (for example, "confirm your email").
+
+```json
+{
+  "type": "compareToField",
+  "rule": { "fieldId": "chairName-leaving", "operator": "notEquals" },
+  "message": "The joining and leaving declarations must be signed by different people"
+}
+```
+
+- `fieldId` is the id of the **other** question. It can be on a task page, in a collection flow or in a derived flow, in any task. Each id must be used only once in the template.
+- `operator` is `notEquals` ("must be different from", the default) or `equals` ("must match").
+- Answers are compared ignoring case, extra spaces and HTML encoding.
+- The check is skipped while this question or the other one is empty, so use `required` to force an answer. Add the rule to **both** questions if you want it to fire whichever one is answered second.
+- Both questions must be `text`, `email`, `text-area` or `character-count`, and they can't be in the same list. Saving the template fails with a clear message otherwise.
+- Preview does not run this rule because there are no saved answers to compare with.
+
+### Read-only prefilled inputs (`readOnly` and `prefillValue`)
+
+On `text` and `email` fields, set `"readOnly": true` and `"prefillValue"` to prefill the input, stop applicants editing it, and still submit and store the value:
+
+```json
+{
+  "fieldId": "signedByName",
+  "type": "text",
+  "label": { "value": "Signed by", "isVisible": true },
+  "order": 1,
+  "readOnly": true,
+  "prefillValue": "{user.fullName}"
+}
+```
+
+- `prefillValue` supports plain text and `{user.fullName}`, `{user.email}`, and `{field.<id>}` placeholders (with optional `{key ?? fallback}`), using the same syntax as `dynamic-text-display`.
+- Once a value has been saved for the field, re-opening the page keeps the saved value rather than recomputing it.
+- Saving a template fails if `readOnly` is `true` on a non-`text`/`email` field or if `prefillValue` is blank.
 
 ---
 
