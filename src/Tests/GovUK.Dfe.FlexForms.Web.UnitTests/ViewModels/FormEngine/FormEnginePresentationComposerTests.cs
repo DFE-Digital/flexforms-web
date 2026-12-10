@@ -1503,6 +1503,41 @@ public class FormEnginePresentationComposerTests
     }
 
     [Fact]
+    public void BuildPreview_collection_flow_omits_text_blocks_on_hidden_pages()
+    {
+        var visibleBlock = Field("visibleBlock", FormFieldTypes.DynamicTextDisplay, "Visible collection block");
+        visibleBlock.ShowInPreview = true;
+        visibleBlock.PreviewContent = "Shown";
+        var hiddenBlock = Field("hiddenBlock", FormFieldTypes.DynamicTextDisplay, "Hidden collection block");
+        hiddenBlock.ShowInPreview = true;
+        hiddenBlock.PreviewContent = "Hidden";
+
+        var flow = new MultiCollectionFlowConfiguration
+        {
+            FlowId = "f1",
+            FieldId = "items",
+            Title = "Items",
+            Pages = [Page("p1", [visibleBlock]), Page("p2", [hiddenBlock])]
+        };
+        var task = Task("t1", "Items", mode: FormStepPolicy.MultiCollectionFlowMode, flows: [flow]);
+        var ctx = new FormEnginePresentationContext
+        {
+            Template = Template(task),
+            FormData = new Dictionary<string, object> { ["items"] = """[{"id":"i1"}]""" },
+            ReferenceNumber = "REF-1",
+            EnsureItemFieldVisibility = (_, _) => { },
+            IsFieldHiddenForItem = (_, _) => false,
+            IsFieldHidden = _ => false,
+            IsPageHiddenForItem = (pageId, _) => pageId == "p2"
+        };
+
+        var rows = _composer.BuildPreview(ctx).Groups.Single().Tasks.Single().Rows;
+
+        Assert.Single(rows, row => row.Key == "Visible collection block");
+        Assert.DoesNotContain(rows, row => row.Key == "Hidden collection block");
+    }
+
+    [Fact]
     public void BuildPreview_derived_flow_treats_null_declaration_value_as_not_answered()
     {
         var derived = DerivedFlow("sign", "Declarations", pages: [Page("p1", [Field("chair", "text", "Chair")])]);
