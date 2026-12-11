@@ -27,6 +27,8 @@ Only server telemetry is enriched. The browser JavaScript SDK loads only after t
 | `customDimensions.IsStaticResource` | Requests | `true` for CSS, JavaScript, images, fonts and GOV.UK Frontend assets. |
 | `customDimensions.IsSyntheticTraffic` | Requests | `true` only for Application Insights availability tests (`operation_SyntheticSource`). If it is missing, the request is not known to be synthetic. It is **not** proof that a person made it. |
 | `customDimensions.ServiceName` | All | `flexforms-web`. |
+| `customDimensions.ErrorId` | Requests, dependencies, traces and exceptions of a request that failed | The 6-digit error reference the user was shown. See [Tracing an error reference](#tracing-an-error-reference). |
+| `customDimensions.AzureRef` | Requests that came through Front Door | Front Door's `X-Azure-Ref`, also in `FrontDoorAccessLog` (`trackingReference_s`). |
 | `customDimensions.AspNetCoreEnvironment` | All | The environment name, already added by the SDK. FlexForms does not add a separate `Environment` field. |
 
 The user's name, email address, sign-in claims and identity-provider id are never put in these fields. Form answers, application contents and query strings are not added either.
@@ -60,7 +62,9 @@ Limitations:
 
 ## Sampling
 
-Adaptive sampling is on: it is the SDK default, and `ApplicationInsights:EnableAdaptiveSampling` is not set in this repository (check the deployed environment variables before relying on this). Each replica keeps roughly 5 telemetry items per second and drops the rest. It keeps or drops a request together with its dependencies, exceptions and traces. Each kept row's `itemCount` says how many rows it stands for.
+Adaptive sampling is on, through `ErrorPreservingSamplingTelemetryProcessor` (in place of the SDK's own; `ApplicationInsights:EnableAdaptiveSampling=false` turns all sampling off as before). Each replica keeps roughly 5 telemetry items per second of **successful** traffic and drops the rest, keeping or dropping a request together with its dependencies and traces. Each kept row's `itemCount` says how many rows it stands for.
+
+Never sampled: failed requests, failed dependencies, exceptions, custom events, and any row with an `ErrorId`. So support can always find a reported error, but **failure counts are exact while success counts are estimates**: do not divide one by the other without weighting by `itemCount`.
 
 - **Total requests:** use `sum(itemCount)`, not `count()`. That gives an estimate, not an exact figure.
 - **Unique users and sessions:** `dcount` only sees users and sessions that had at least one kept request. Under heavy sampling this **under-counts** light users. `dcount` is also an approximation in itself. Present these figures as estimates.
@@ -150,6 +154,50 @@ requests
     "Anonymous")
 | summarize Requests = sum(itemCount) by Kind
 ```
+
+## Tracing an error reference
+
+Every error a user sees shows a 6-digit **error reference** (error pages, and "quote error reference 123456" under the error summary on form and admin pages). The same number is written as `ErrorId` on every log line and on the request row of the failing request. When the API caused the failure, it is the API's own `ErrorId`, so one search covers Web and API. Code: `src/GovUK.Dfe.FlexForms.Web/Telemetry/ErrorReference.cs`.
+
+1. Find the failing request and its `operation_Id` (run in each Application Insights resource involved, including a tenant's own one, and the API's):
+
+```kusto
+let ref = "123456";
+union requests, dependencies, traces, exceptions
+| where timestamp > ago(14d)
+| where tostring(customDimensions.ErrorId) == ref
+| project timestamp, itemType, cloud_RoleName, operation_Id, name, resultCode, message,
+          outerMessage, CorrelationId = tostring(customDimensions.CorrelationId),
+          AzureRef = tostring(customDimensions.AzureRef)
+| order by timestamp asc
+```
+
+2. Show the whole request, Web and API, in order (the API's rows share the `operation_Id`):
+
+```kusto
+let op = "<operation_Id from step 1>";
+union requests, dependencies, traces, exceptions
+| where operation_Id == op
+| project timestamp, cloud_RoleName, itemType, name, resultCode, success, message, outerMessage, customDimensions
+| order by timestamp asc
+```
+
+3. Read the `Outbound HTTP call failed` trace. `ResponseOrigin` says who answered: `Api` (JSON from the FlexForms API), `NonApi` (an HTML or text page from something in front of it: the Application Gateway or Front Door firewall, a proxy or the platform), or `NoBody`. For `NonApi`, `Server` (for example `Microsoft-Azure-Application-Gateway/v2`) and `BodySnippet` name the culprit; check the gateway's firewall log at that time. `AzureRef` joins to Front Door logs.
+
+4. What the user did before: take `session_Id` (or `customDimensions.SessionId`) from step 1 and list that session's requests for the 30 minutes before, as in [Example queries](#example-queries). Uploads also log `File upload <Outcome>` with the file's extension, size and whether its name was cleaned up (never the name itself).
+
+Container console logs (Log Analytics `ContainerAppConsoleLogs_CL`) are JSON outside Development, with the same `ErrorId` and `CorrelationId` and `@tr` (the trace id, equal to `operation_Id`):
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(14d)
+| extend log = parse_json(Log_s)
+| where tostring(log.ErrorId) == "123456" or tostring(log["@tr"]) == "<operation_Id>"
+| project TimeGenerated, ContainerAppName_s, Level = tostring(log["@l"]), Message = tostring(log["@m"]), log
+| order by TimeGenerated asc
+```
+
+Edge logs are only queryable if Front Door and the Application Gateway send their access and firewall logs to the same Log Analytics workspace (diagnostic settings; infrastructure, not this repository).
 
 ## Privacy and key management
 

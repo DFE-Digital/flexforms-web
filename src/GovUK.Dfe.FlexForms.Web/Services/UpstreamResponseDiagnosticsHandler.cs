@@ -1,0 +1,199 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using GovUK.Dfe.FlexForms.Web.Telemetry;
+
+namespace GovUK.Dfe.FlexForms.Web.Services;
+
+/// <summary>
+/// Writes one structured log line for every outbound HTTP call that fails, before the generated
+/// client turns it into an exception and loses the detail. The line carries the status, duration,
+/// path (ids collapsed, no query string), the response's Content-Type, Server, X-Azure-Ref and
+/// x-ms-request-id headers, the API's ErrorId when the body is JSON, and a short text snippet when
+/// the body is not JSON: that is a gateway, firewall or proxy page, never the API.
+/// A failure the user will see (non-API body, 403, 5xx, transport error) gets the request's
+/// <see cref="ErrorReference"/>; when the API sent an ErrorId, that becomes the reference.
+/// Registered for every IHttpClientFactory client in <c>Program.cs</c>.
+/// </summary>
+public sealed partial class UpstreamResponseDiagnosticsHandler(
+    IHttpContextAccessor httpContextAccessor,
+    ILogger<UpstreamResponseDiagnosticsHandler> logger) : DelegatingHandler
+{
+    /// <summary>Bodies larger than this are not read, so a large download is never buffered.</summary>
+    internal const long MaxBodyBytesToRead = 64 * 1024;
+
+    internal const int MaxSnippetLength = 500;
+
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        HttpResponseMessage response;
+        try
+        {
+            response = await base.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException exception)
+        {
+            // Connection, DNS or TLS failure. Timeouts and caller cancellations surface as
+            // OperationCanceledException and are logged (or ignored) by whoever made the call.
+            var context = httpContextAccessor.HttpContext;
+            var reference = context is null ? null : ErrorReference.GetOrCreate(context);
+            logger.LogError(
+                "Outbound HTTP call failed without a response. {HttpMethod} {Host}{Path} DurationMs={DurationMs} ErrorType={ErrorType} ErrorId={ErrorId}",
+                request.Method.Method,
+                request.RequestUri?.Host,
+                RequestTimingHandler.StepPath(request.RequestUri),
+                (long)stopwatch.Elapsed.TotalMilliseconds,
+                exception.GetType().Name,
+                reference);
+            throw;
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            try
+            {
+                await LogFailureAsync(request, response, stopwatch.Elapsed, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // Diagnostics must never change the outcome of the call.
+                logger.LogDebug(exception, "Could not record diagnostics for a failed outbound HTTP call");
+            }
+        }
+
+        return response;
+    }
+
+    private async Task LogFailureAsync(
+        HttpRequestMessage request,
+        HttpResponseMessage response,
+        TimeSpan elapsed,
+        CancellationToken cancellationToken)
+    {
+        var statusCode = (int)response.StatusCode;
+        var contentType = response.Content.Headers.ContentType?.ToString();
+        var isJson = UpstreamResponseClassifier.IsJsonContentType(contentType);
+        var hasBody = response.Content.Headers.ContentLength is > 0
+                      || (response.Content.Headers.ContentLength is null && contentType is not null);
+        var isNonApi = hasBody && !isJson && contentType is not null;
+
+        var body = await TryReadBodyAsync(response, allowUnknownLength: isNonApi, cancellationToken);
+        var apiErrorId = isJson ? TryReadErrorId(body) : null;
+        var snippet = isNonApi ? ToSnippet(body) : null;
+
+        var context = httpContextAccessor.HttpContext;
+        var userFacing = isNonApi || statusCode == 403 || statusCode >= 500;
+        var reference = context is null
+            ? null
+            : userFacing ? ErrorReference.GetOrCreate(context, apiErrorId) : ErrorReference.Get(context);
+
+        var level = isNonApi || statusCode >= 500
+            ? LogLevel.Error
+            : statusCode == 403 ? LogLevel.Warning : LogLevel.Information;
+
+        logger.Log(
+            level,
+            "Outbound HTTP call failed. {HttpMethod} {Host}{Path} StatusCode={StatusCode} DurationMs={DurationMs} ResponseOrigin={ResponseOrigin} ContentType={ContentType} Server={Server} AzureRef={AzureRef} UpstreamRequestId={UpstreamRequestId} ApiErrorId={ApiErrorId} ErrorId={ErrorId} BodySnippet={BodySnippet}",
+            request.Method.Method,
+            request.RequestUri?.Host,
+            RequestTimingHandler.StepPath(request.RequestUri),
+            statusCode,
+            (long)elapsed.TotalMilliseconds,
+            isNonApi ? "NonApi" : isJson ? "Api" : "NoBody",
+            contentType,
+            GetHeader(response, "Server"),
+            GetHeader(response, "X-Azure-Ref"),
+            GetHeader(response, "x-ms-request-id"),
+            apiErrorId,
+            reference,
+            snippet);
+    }
+
+    /// <summary>
+    /// Buffers the body (so the generated client can still read it) and returns it. A body known to be
+    /// larger than <see cref="MaxBodyBytesToRead"/> is never read. A body of unknown length is read only
+    /// when it is not JSON (gateway pages are often sent without Content-Length): the client cannot parse
+    /// it anyway, so if it turns out too large and buffering fails, nothing the caller needed is lost.
+    /// </summary>
+    private static async Task<string?> TryReadBodyAsync(
+        HttpResponseMessage response,
+        bool allowUnknownLength,
+        CancellationToken cancellationToken)
+    {
+        var length = response.Content.Headers.ContentLength;
+        if (length is 0 or > MaxBodyBytesToRead || (length is null && !allowUnknownLength))
+            return null;
+
+        try
+        {
+            await response.Content.LoadIntoBufferAsync(MaxBodyBytesToRead, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return null; // Larger than the limit.
+        }
+
+        return await response.Content.ReadAsStringAsync(cancellationToken);
+    }
+
+    internal static string? TryReadErrorId(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return null;
+
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, "errorId", StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.String)
+                {
+                    return property.Value.GetString();
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
+    }
+
+    /// <summary>Tags removed, whitespace collapsed, emails masked, cut to <see cref="MaxSnippetLength"/>.</summary>
+    internal static string? ToSnippet(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return null;
+
+        var text = Tags().Replace(body, " ");
+        text = Whitespace().Replace(text, " ").Trim();
+        if (text.Length > MaxSnippetLength)
+            text = text[..MaxSnippetLength];
+
+        return PiiMasking.MaskEmailsInText(text);
+    }
+
+    private static string? GetHeader(HttpResponseMessage response, string name)
+    {
+        if (response.Headers.TryGetValues(name, out var values)
+            || response.Content.Headers.TryGetValues(name, out values))
+        {
+            return string.Join(", ", values);
+        }
+
+        return null;
+    }
+
+    [GeneratedRegex(@"<(script|style)\b[^>]*>.*?</\1>|<[^>]+>", RegexOptions.IgnoreCase | RegexOptions.Singleline, matchTimeoutMilliseconds: 200)]
+    private static partial Regex Tags();
+
+    [GeneratedRegex(@"\s+", RegexOptions.None, matchTimeoutMilliseconds: 200)]
+    private static partial Regex Whitespace();
+}

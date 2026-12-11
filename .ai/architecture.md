@@ -17,7 +17,7 @@ Guards: `src/Tests/GovUK.Dfe.FlexForms.Web.UnitTests/Architecture/CleanArchitect
 
 `Program.cs` requires `PlatformBootstrap:Enabled`. `AddWebLayerServices()` → `AddInfrastructureDependencyGroup()`.
 
-Application Insights: `ReportingTelemetryInitializer` must stay registered **after** `AddApplicationInsightsTelemetry` (SDK initializers run first). See `.ai/integrations.md` (Application Insights).
+Application Insights: `ReportingTelemetryInitializer` must stay registered **after** `AddApplicationInsightsTelemetry` (SDK initializers run first), and `ErrorPreservingSamplingTelemetryProcessor.Register` after the other processors. Both Serilog configurations in `Program.cs` (bootstrap `UseSerilog` and the post-build `Log.Logger` with the Application Insights sink) need `ErrorReferenceLogEnricher` and `PiiMaskingTextFormatter.Create`. Global MVC filters include `ErrorReferenceTempDataFilter`. See `.ai/integrations.md` (Application Insights; Error references).
 
 ## Middleware order (do not casually reorder)
 
@@ -37,7 +37,9 @@ Health: `/health`, `/healthz`, `/liveness` with `.ShortCircuit()` so probes neve
 | Generated client (`Client.g.cs`) | A status the endpoint doesn't declare (for example 403 on most endpoints) throws an **untyped** `ExternalApplicationsException`; the body is only in `Response`, not `Result`. `Message` appends `Status:` and the response body | NSwag only types the declared responses; auth-failure word checks must use the first line of `Message` only |
 | `Filters/ExternalApiExceptionFilter` `IsAuthenticationFailureMessage`, `PermissionsCacheMiddleware.IsAuthenticationFailure` | A 403 whose **first-line** message contains "token", "expired" or "unauthorized" (and some other phrases in the middleware) is treated as a logout. `HttpRequestException` matches on `StatusCode`, not `Message.Contains("401")` | Word matching on API messages; avoid those words in user-facing 403 text |
 | CoreLibs `DistributedCacheAdapter` | A read error is treated as a cache miss | General caches; the session adapter must **not** do this (constraint 7) |
-| `UseStatusCodePages` (`Program.cs`) | A bare 401/403/404/5xx response becomes a redirect to the matching `/Error/*` page | Friendly pages for responses that have no body |
+| `UseStatusCodePages` (`Program.cs`) | A bare 401/403/404/5xx response becomes a redirect to the matching `/Error/*` page; 401/403/5xx via `ErrorReference.RedirectToErrorPage` (adds `?errorReference=`) | Friendly pages for responses that have no body |
+| `Services/UpstreamResponseDiagnosticsHandler` | Logs every failed outbound call (status, headers, non-JSON body snippet) and assigns the error reference; never changes the response or swallows anything | The generated client turns a gateway page into an exception with an empty `Response`; this line is the only record of what answered |
+| `Filters/ExternalApiPageExceptionFilter` (non-API branch) | An exception whose response was not JSON (`UpstreamResponseClassifier.IsNonApiResponse`: gateway / firewall / proxy) becomes `ServiceErrorMessages` (upload, delete, save) or `/Error/ServerError`, **before** the file/write permission branches | A firewall 403 is not a permission problem; it used to show "You do not have permission to upload files" |
 
 ## Caches across replicas
 

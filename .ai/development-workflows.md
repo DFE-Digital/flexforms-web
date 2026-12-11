@@ -28,6 +28,8 @@ The Web project's `BuildDockerImage` target runs `docker compose` after build wh
 
 ### Web integration tests (in-process host)
 
+Console logs (**Verified**, `Telemetry/PiiMaskingTextFormatter.Create`): plain text in Development, one JSON object per line everywhere else (including the integration test host). Set `Logging__Console__Format=text` (or `json`) to override.
+
 `src/Tests/GovUK.Dfe.FlexForms.Web.IntegrationTests` boots the real Web host with `WebApplicationFactory<Program>` (**Verified**). It runs in the normal `dotnet test` step; it needs no Docker, Redis, Service Bus or network.
 
 - `Hosting/FlexFormsWebHost` is the class fixture. It sets the environment to `IntegrationTest` (`Configuration/IntegrationTestEnvironment`) and points `PlatformBootstrap:ApiBaseUrl` at `StubFlexFormsApi`, a WireMock server.

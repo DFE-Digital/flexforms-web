@@ -9,6 +9,7 @@ using GovUK.Dfe.FlexForms.Web.Interfaces;
 using GovUK.Dfe.FlexForms.Web.Pages.FormEngine;
 using GovUK.Dfe.FlexForms.Web.Security;
 using GovUK.Dfe.FlexForms.Web.Services;
+using GovUK.Dfe.FlexForms.Web.Telemetry;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
@@ -253,7 +254,7 @@ public class ExternalApiExceptionFilterTests
 
         var redirect = Assert.IsType<RedirectToPageResult>(executedContext.Result);
         Assert.Equal("/Error/General", redirect.PageName);
-        Assert.Equal("333333", page.TempData["ApiErrorId"]);
+        Assert.Equal("333333", ErrorReference.Get(page.HttpContext));
         Assert.Equal("Too many requests", page.TempData["ErrorMessage"]);
     }
 
@@ -272,7 +273,7 @@ public class ExternalApiExceptionFilterTests
     }
 
     [Fact]
-    public async Task OnPageHandlerExecutionAsync_ShouldRedirectTyped401ToForbidden_WithApiErrorId()
+    public async Task OnPageHandlerExecutionAsync_ShouldRedirectTyped401ToForbidden_WithApiErrorIdAsReference()
     {
         var page = CreatePageModel();
         var executingContext = CreateExecutingContext(page);
@@ -283,7 +284,7 @@ public class ExternalApiExceptionFilterTests
 
         var redirect = Assert.IsType<RedirectToPageResult>(executedContext.Result);
         Assert.Equal("/Error/Forbidden", redirect.PageName);
-        Assert.Equal("555555", page.TempData["ApiErrorId"]);
+        Assert.Equal("555555", ErrorReference.Get(page.HttpContext));
     }
 
     [Fact]
@@ -307,7 +308,8 @@ public class ExternalApiExceptionFilterTests
 
         var redirect = Assert.IsType<RedirectToPageResult>(executedContext.Result);
         Assert.Equal("/Error/Forbidden", redirect.PageName);
-        Assert.Equal("Exchange-401", page.TempData["ApiErrorId"]);
+        // A synthetic id is not a 6-digit reference, so the user gets a new one.
+        Assert.True(ErrorReference.IsValid(ErrorReference.Get(page.HttpContext)));
         Assert.Null(page.TempData["ErrorMessage"]);
     }
 
@@ -478,7 +480,7 @@ public class ExternalApiExceptionFilterTests
 
         var redirect = Assert.IsType<RedirectToPageResult>(executedContext.Result);
         Assert.Equal("/Error/ServerError", redirect.PageName);
-        Assert.Equal("999999", page.TempData["ApiErrorId"]);
+        Assert.Equal("999999", ErrorReference.Get(page.HttpContext));
     }
 
     [Fact]
@@ -498,7 +500,7 @@ public class ExternalApiExceptionFilterTests
 
         var redirect = Assert.IsType<RedirectToPageResult>(executedContext.Result);
         Assert.Equal("/Error/General", redirect.PageName);
-        Assert.Equal("101010", page.TempData["ApiErrorId"]);
+        Assert.Equal("101010", ErrorReference.Get(page.HttpContext));
         Assert.Equal("I am a teapot", page.TempData["ErrorMessage"]);
     }
 
@@ -860,7 +862,7 @@ public class ExternalApiExceptionFilterTests
         {
             StatusCode = statusCode,
             Message = "Access denied",
-            ErrorId = "aaaaaa",
+            ErrorId = "121212",
             ExceptionType = "ForbiddenException"
         };
         var context = CreateExceptionContext(CreateTypedApiException(response));
@@ -871,7 +873,7 @@ public class ExternalApiExceptionFilterTests
         Assert.Equal(statusCode, result.StatusCode);
         var problem = Assert.IsType<ProblemDetails>(result.Value);
         Assert.Equal("Access denied", problem.Title);
-        Assert.Equal("aaaaaa", problem.Extensions["errorId"]);
+        Assert.Equal("121212", problem.Extensions["errorId"]);
         Assert.True(context.ExceptionHandled);
     }
 
@@ -963,6 +965,113 @@ public class ExternalApiExceptionFilterTests
     {
         public ISession Session { get; set; } = Substitute.For<ISession>();
     }
+
+    #region ExternalApiPageExceptionFilter – response not written by the API (gateway / firewall)
+
+    /// <summary>
+    /// The Application Gateway firewall answered an upload with an HTML 403. The generated client could
+    /// not read it as JSON. The user must not be told they lack permission (they do not).
+    /// </summary>
+    [Fact]
+    public async Task OnPageHandlerExecutionAsync_ShowsUploadFailed_NotNoPermission_WhenGatewayBlocksUpload()
+    {
+        const string returnUrl = "/applications/REF-1/t1/p1";
+        var formErrorStore = Substitute.For<IFormErrorStore>();
+        var services = new ServiceCollection();
+        services.AddSingleton(formErrorStore);
+        var page = CreateUploadFilePage(returnUrl, services.BuildServiceProvider());
+        var executingContext = CreateExecutingContext(
+            page,
+            method: "POST",
+            path: "/applications/REF-1/t1/p1/upload-file",
+            form: UploadForm(fieldId: "evidence", returnUrl: returnUrl),
+            handlerMethod: new HandlerMethodDescriptor { Name = "OnPostUploadFileAsync" });
+        var executedContext = CreateExecutedContext(executingContext, CreateNonApiException(403));
+
+        await _pageFilter.OnPageHandlerExecutionAsync(executingContext, () => Task.FromResult(executedContext));
+
+        Assert.True(executedContext.ExceptionHandled);
+        var redirect = Assert.IsType<RedirectResult>(executedContext.Result);
+        Assert.Equal(returnUrl, redirect.Url);
+        var errors = page.ModelState["Error"]!.Errors;
+        Assert.Contains(errors, e => e.ErrorMessage == ServiceErrorMessages.FileUploadFailed);
+        Assert.DoesNotContain(errors, e => e.ErrorMessage == ApplicationAccessMessages.NoFileWritePermission);
+        formErrorStore.Received(1).Save("evidence", page.ModelState, null);
+        Assert.True(ErrorReference.IsValid(ErrorReference.Get(page.HttpContext)));
+    }
+
+    [Fact]
+    public async Task OnPageHandlerExecutionAsync_ShowsChangesNotSaved_WhenGatewayBlocksAnApplicationChange()
+    {
+        var page = CreatePageModel();
+        var executingContext = CreateExecutingContext(page, method: "POST", path: "/applications/REF-1/t1");
+        var executedContext = CreateExecutedContext(executingContext, CreateNonApiException(403));
+
+        await _pageFilter.OnPageHandlerExecutionAsync(executingContext, () => Task.FromResult(executedContext));
+
+        Assert.IsType<PageResult>(executedContext.Result);
+        Assert.Contains(page.ModelState["Error"]!.Errors, e => e.ErrorMessage == ServiceErrorMessages.ChangesNotSaved);
+        Assert.DoesNotContain(page.ModelState["Error"]!.Errors, e => e.ErrorMessage == ApplicationAccessMessages.NoWritePermission);
+    }
+
+    [Theory]
+    [InlineData(403)]
+    [InlineData(502)]
+    public async Task OnPageHandlerExecutionAsync_RedirectsToServerError_WhenGatewayAnswersAPageLoad(int statusCode)
+    {
+        var page = CreatePageModel();
+        var executingContext = CreateExecutingContext(page, method: "GET", path: "/applications/dashboard");
+        var executedContext = CreateExecutedContext(executingContext, CreateNonApiException(statusCode));
+
+        await _pageFilter.OnPageHandlerExecutionAsync(executingContext, () => Task.FromResult(executedContext));
+
+        var redirect = Assert.IsType<RedirectToPageResult>(executedContext.Result);
+        Assert.Equal("/Error/ServerError", redirect.PageName);
+        Assert.True(ErrorReference.IsValid(ErrorReference.Get(page.HttpContext)));
+    }
+
+    [Fact]
+    public async Task OnPageHandlerExecutionAsync_KeepsReferenceAlreadyAssignedEarlierInTheRequest()
+    {
+        var page = CreatePageModel();
+        ErrorReference.GetOrCreate(page.HttpContext, "246810");
+        var executingContext = CreateExecutingContext(page);
+        var response = new ExceptionResponse { StatusCode = 500, Message = "Server error", ErrorId = "999999" };
+        var executedContext = CreateExecutedContext(executingContext, CreateTypedApiException(response));
+
+        await _pageFilter.OnPageHandlerExecutionAsync(executingContext, () => Task.FromResult(executedContext));
+
+        Assert.Equal("246810", ErrorReference.Get(page.HttpContext));
+    }
+
+    #endregion
+
+    [Fact]
+    public void OnException_ReturnsTheApiErrorIdAsTheReference()
+    {
+        var httpContext = CreateHttpContext();
+        var response = new ExceptionResponse { StatusCode = 500, Message = "Boom", ErrorId = "123456" };
+        var context = CreateExceptionContext(CreateTypedApiException(response), httpContext);
+
+        _mvcFilter.OnException(context);
+
+        var result = Assert.IsType<ObjectResult>(context.Result);
+        var problem = Assert.IsType<ProblemDetails>(result.Value);
+        Assert.Equal("123456", problem.Extensions["errorId"]);
+        Assert.Equal("123456", ErrorReference.Get(httpContext));
+    }
+
+    private static ExternalApplicationsException CreateNonApiException(int statusCode) =>
+        new(
+            "Could not deserialize the response body stream as GovUK.Dfe.CoreLibs.Http.Models.ExceptionResponse.",
+            statusCode,
+            string.Empty,
+            new Dictionary<string, IEnumerable<string>>
+            {
+                ["Content-Type"] = ["text/html"],
+                ["Server"] = ["Microsoft-Azure-Application-Gateway/v2"]
+            },
+            null);
 
     private static TestPageModel CreatePageModel(IServiceProvider? requestServices = null)
     {

@@ -38,12 +38,14 @@ ForwardedHeaders → CorrelationId → `UsePlatformTenantConfiguration` (`Tenant
 
 | Page | Use for | TempData it reads |
 |------|---------|-------------------|
-| `/Error/Forbidden` | Access denied (403, and 401 from the filter) | `AccessDeniedReason` (shown instead of `ApplicationAccessMessages.NoAccess`), `ApiErrorId` (error reference). Hides the dashboard link when `ApiErrorId` is the no-membership ID and offers a `/Logout` link instead |
-| `/Error/NotFound` | 404, `ApplicationAccessException`, and 403 on GET application pages (to avoid revealing that the application exists) | none |
-| `/Error/General` | 429 and other API errors with a message | `ErrorMessage`, `ApiErrorId` |
-| `/Error/ServerError` | 5xx and unhandled exceptions | `ApiErrorId` |
+| `/Error/Forbidden` | Access denied (403, and 401 from the filter) | `AccessDeniedReason` (shown instead of `ApplicationAccessMessages.NoAccess`), `ApiErrorId` (now **only** the no-membership marker: hides the dashboard link and offers a `/Logout` link). Always shows a 6-digit reference |
+| `/Error/NotFound` | 404, `ApplicationAccessException`, and 403 on GET application pages (to avoid revealing that the application exists) | Shows a reference only if a failure sent the user here |
+| `/Error/General` | 429 and other API errors with a message | `ErrorMessage`. Always shows a reference |
+| `/Error/ServerError` | 5xx, unhandled exceptions (re-executed by `UseExceptionHandler`, so it has `OnPost` and `[IgnoreAntiforgeryToken]`) and gateway failures | Always shows a reference |
 
-TempData is session-backed (`AddSessionStateTempDataProvider`), so it survives a cookie sign-out. Middleware has no `PageModel`, so it writes TempData through `ITempDataDictionaryFactory` and calls `Save()` (see `PermissionsCacheMiddleware`). Pattern for "sign out and say why": `TenantSessionBindingMiddleware` (cookie sign-out, then Forbidden). No-membership in `PermissionsCacheMiddleware` keeps the cookie and redirects to Forbidden with a `/Logout` link so the user can end the IdP session. User-facing copy lives in `Constants/ApplicationAccessMessages.cs`.
+Every page reads the reference with `ErrorReference.Resolve(HttpContext, TempData)`: the failed request's own, TempData `ErrorReference`, or `?errorReference=`. Never generate a reference that is not tied to the failed request (the old `ServerError` fallback GUID matched no log). Inline errors get theirs from `TagHelpers/ErrorSummaryReferenceTagHelper`. See `.ai/integrations.md` (Error references).
+
+TempData is session-backed (`AddSessionStateTempDataProvider`), so it survives a cookie sign-out. Middleware has no `PageModel`, so it writes TempData through `ITempDataDictionaryFactory` and calls `Save()` (see `PermissionsCacheMiddleware`). Pattern for "sign out and say why": `TenantSessionBindingMiddleware` (cookie sign-out, then Forbidden). No-membership in `PermissionsCacheMiddleware` keeps the cookie and redirects to Forbidden with a `/Logout` link so the user can end the IdP session. User-facing copy lives in `Constants/ApplicationAccessMessages.cs`, and `Constants/ServiceErrorMessages.cs` for failures that are neither the user's input nor a permission problem.
 
 ## API usage
 
