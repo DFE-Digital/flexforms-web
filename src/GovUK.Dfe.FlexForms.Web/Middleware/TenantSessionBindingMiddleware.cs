@@ -1,3 +1,4 @@
+using GovUK.Dfe.FlexForms.Web.Telemetry;
 using GovUK.Dfe.FlexForms.Web.Tenancy;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -26,7 +27,7 @@ public sealed class TenantSessionBindingMiddleware(RequestDelegate next, ILogger
                     resolved);
 
                 await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                context.Response.Redirect("/Error/Forbidden");
+                ErrorReference.RedirectToErrorPage(context, "/Error/Forbidden", logger, "Session tenant does not match hostname tenant");
                 return;
             }
         }

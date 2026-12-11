@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using GovUK.Dfe.FlexForms.Application.Diagnostics;
 using GovUK.Dfe.FlexForms.Web.Constants;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
@@ -68,7 +69,12 @@ public class PermissionsCacheMiddleware(
                 {
                     // Real auth failure on a tenant-scoped page. /Error/* is excluded so a prior
                     // 404/400 redirect cannot reach here via a tenant-less Exchange-401.
-                    context.Response.Redirect("/Error/Forbidden");
+                    ErrorReference.RedirectToErrorPage(
+                        context,
+                        "/Error/Forbidden",
+                        (ILogger?)logger ?? NullLogger.Instance,
+                        "Permissions refresh returned 401",
+                        ErrorReference.FromException(ex));
                     return;
                 }
                 catch (ExternalApplicationsException ex) when (ex.StatusCode == 403 && IsAuthenticationFailure(ex))
@@ -90,7 +96,8 @@ public class PermissionsCacheMiddleware(
                 }
                 catch (HttpRequestException ex) when (IsHttpStatus(ex, System.Net.HttpStatusCode.Unauthorized))
                 {
-                    context.Response.Redirect("/Error/Forbidden");
+                    ErrorReference.RedirectToErrorPage(
+                        context, "/Error/Forbidden", (ILogger?)logger ?? NullLogger.Instance, "Permissions refresh returned 401");
                     return;
                 }
             }
@@ -119,7 +126,8 @@ public class PermissionsCacheMiddleware(
             tempData.Save();
         }
 
-        context.Response.Redirect("/Error/Forbidden");
+        ErrorReference.RedirectToErrorPage(
+            context, "/Error/Forbidden", (ILogger?)logger ?? NullLogger.Instance, "No membership in this tenant");
     }
 
     /// <summary>

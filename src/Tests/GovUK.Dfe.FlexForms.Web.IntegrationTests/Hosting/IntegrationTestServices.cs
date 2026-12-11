@@ -44,7 +44,10 @@ public static class IntegrationTestServices
         RemoveHostedService<TenantConfigurationInvalidator>(services);
 
         // Service Bus: the in-memory MassTransit test harness, with the Web host's consumer.
+        // WaitUntilStarted prevents MassTransitHostedService.StopAsync from racing with startup
+        // (ReceiveEndpoint.Stop NRE) when a fast test class disposes its host.
         services.AddMassTransitTestHarness(x => x.AddConsumer<ScanResultConsumer>());
+        services.Configure<MassTransitHostOptions>(options => options.WaitUntilStarted = true);
 
         // The Web host's own Entra token for the API.
         services.RemoveAll<ITokenAcquisitionService>();

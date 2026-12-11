@@ -77,6 +77,17 @@ public sealed class StubFlexFormsApi : IDisposable
     }
 
     /// <summary>
+    /// Stubs an HTML answer from something in front of the API, such as the Application Gateway firewall:
+    /// the generated client cannot read it as JSON.
+    /// </summary>
+    public void RespondWithGatewayPage(IRequestBuilder request, int status, string html, int priority = 1)
+        => _server.Given(request).AtPriority(priority).RespondWith(Response.Create()
+            .WithStatusCode(status)
+            .WithHeader("Content-Type", "text/html")
+            .WithHeader("Server", "Microsoft-Azure-Application-Gateway/v2")
+            .WithBody(html));
+
+    /// <summary>
     /// Stubs a 200 whose body <paramref name="body"/> makes as each request arrives, for an endpoint that
     /// answers with what the Web host sent it earlier.
     /// </summary>

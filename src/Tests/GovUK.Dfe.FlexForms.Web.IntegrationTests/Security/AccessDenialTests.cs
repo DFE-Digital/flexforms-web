@@ -50,7 +50,7 @@ public sealed class AccessDenialTests(FlexFormsWebHost host) : IClassFixture<Fle
         using var afterwards = await client.GetAsync("/applications/dashboard");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/Error/Forbidden", response.Headers.Location?.OriginalString);
+        AssertRedirectsToForbidden(response);
         Assert.Equal(HttpStatusCode.Redirect, afterwards.StatusCode);
         Assert.StartsWith($"{host.Api.BaseUrl}{IntegrationTestTenant.DfESignInPath}/auth?", afterwards.Headers.Location!.ToString());
     }
@@ -65,17 +65,18 @@ public sealed class AccessDenialTests(FlexFormsWebHost host) : IClassFixture<Fle
         using var response = await client.GetAsync("/applications/dashboard");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/Error/Forbidden", response.Headers.Location?.OriginalString);
+        AssertRedirectsToForbidden(response);
         var forbidden = await HtmlPage.FollowAsync(client, response);
         Assert.Equal("You do not have permission", forbidden.Heading?.TextContent.Trim());
         Assert.Contains("You are not authorised to access this service.", forbidden.Text);
-        Assert.Equal("Exchange-403-NoTenantMembership", forbidden.Query(".govuk-tag--red")?.TextContent.Trim());
+        // The page shows the 6-digit reference from the redirect, which is also in the logs as ErrorId.
+        Assert.Equal(ReferenceFrom(response), forbidden.Query(".govuk-tag--red")?.TextContent.Trim());
         Assert.Contains(forbidden.QueryAll("a"), a => a.GetAttribute("href") == "/Logout" && a.TextContent.Trim() == "sign out");
 
         // Still signed in, so the sign-out link can end the identity provider session; each request is refused again.
         using var afterwards = await client.GetAsync("/applications/dashboard");
         Assert.Equal(HttpStatusCode.Redirect, afterwards.StatusCode);
-        Assert.Equal("/Error/Forbidden", afterwards.Headers.Location?.OriginalString);
+        AssertRedirectsToForbidden(afterwards);
     }
 
     [Fact]
@@ -91,10 +92,11 @@ public sealed class AccessDenialTests(FlexFormsWebHost host) : IClassFixture<Fle
         using var response = await client.SendAsync(ServiceRequest(ServiceApiKey));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/Error/Forbidden", response.Headers.Location?.OriginalString);
+        AssertRedirectsToForbidden(response);
         Assert.NotEmpty(host.Api.Received("POST", "/v1/tokens/exchange").Skip(exchangesBefore));
         var forbidden = await HtmlPage.FollowAsync(client, response);
-        Assert.Equal("Exchange-403-NoTenantMembership", forbidden.Query(".govuk-tag--red")?.TextContent.Trim());
+        // The page shows the 6-digit reference from the redirect, which is also in the logs as ErrorId.
+        Assert.Equal(ReferenceFrom(response), forbidden.Query(".govuk-tag--red")?.TextContent.Trim());
     }
 
     [Fact]
@@ -107,10 +109,11 @@ public sealed class AccessDenialTests(FlexFormsWebHost host) : IClassFixture<Fle
         using var response = await client.SendAsync(ServiceRequest("not-the-key"));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/Error/Forbidden", response.Headers.Location?.OriginalString);
+        AssertRedirectsToForbidden(response);
         Assert.Empty(host.Api.Received("POST", "/v1/tokens/exchange").Skip(exchangesBefore));
         var forbidden = await HtmlPage.FollowAsync(client, response);
-        Assert.Null(forbidden.Query(".govuk-tag--red"));
+        // Every refusal has a reference the caller can quote; it matches the one in the logs.
+        Assert.Equal(ReferenceFrom(response), forbidden.Query(".govuk-tag--red")?.TextContent.Trim());
     }
 
     /// <summary>The tenant's internal service settings: one service caller, and the key its tokens are signed with.</summary>
@@ -155,4 +158,11 @@ public sealed class AccessDenialTests(FlexFormsWebHost host) : IClassFixture<Fle
             new { statusCode = 403, message = $"User is not a member of tenant '{IntegrationTestTenant.Name}'.", exceptionType = "Forbidden" },
             status: 403,
             priority: priority);
+
+    /// <summary>Middleware redirects to error pages carry the request's 6-digit error reference.</summary>
+    private static void AssertRedirectsToForbidden(HttpResponseMessage response) =>
+        Assert.Matches(@"^/Error/Forbidden\?errorReference=\d{6}$", response.Headers.Location?.OriginalString);
+
+    private static string ReferenceFrom(HttpResponseMessage response) =>
+        response.Headers.Location!.OriginalString.Split("errorReference=")[1];
 }

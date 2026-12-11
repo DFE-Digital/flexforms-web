@@ -48,6 +48,26 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.FormEngine
                 CurrentFormState = GetCurrentFormState();
         }
 
+        /// <summary>
+        /// True when the page model has enough state to render its partial view without throwing.
+        /// If a failure occurred before template or page state was resolved, callers should redirect
+        /// to an error page rather than returning <see cref="PageResult"/>.
+        /// </summary>
+        public bool CanRenderForErrorDisplay()
+        {
+            EnsureFormStateForErrorDisplay();
+            if (Template is null)
+                return false;
+
+            return CurrentFormState switch
+            {
+                FormState.FormPage => CurrentPage is not null,
+                FormState.TaskSummary => CurrentTask is not null,
+                FormState.DerivedCollectionFlowSummary or FormState.ApplicationPreview => true,
+                _ => false
+            };
+        }
+
         protected string GetBackLinkUrl() =>
             _formNavigationService.GetBackLinkUrl(CurrentPageId, TaskId, ReferenceNumber);
 

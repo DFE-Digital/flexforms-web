@@ -63,7 +63,10 @@ builder.Host.UseSerilog((context, _, loggerConfiguration) =>
         .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
         .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
         .Enrich.FromLogContext()
-        .WriteTo.Console(new PiiMaskingTextFormatter());
+        // HttpContextAccessor keeps the current context in a static AsyncLocal, so a new instance works
+        // here, before AddHttpContextAccessor has run.
+        .Enrich.With(new ErrorReferenceLogEnricher(new HttpContextAccessor()))
+        .WriteTo.Console(PiiMaskingTextFormatter.Create(context.Configuration, context.HostingEnvironment));
 });
 
 // The bootstrap file points at a deployed platform API. The integration test host supplies its own
@@ -215,6 +218,8 @@ builder.Logging.AddFilter<Microsoft.Extensions.Logging.ApplicationInsights.Appli
 // Filter out health check endpoints from Application Insights telemetry
 builder.Services.AddApplicationInsightsTelemetryProcessor<HealthCheckTelemetryFilter>();
 builder.Services.AddApplicationInsightsTelemetryProcessor<ClientAbortedRequestTelemetryProcessor>();
+// Last processor: replaces SDK adaptive sampling so failures and anything with an ErrorId are never sampled out.
+ErrorPreservingSamplingTelemetryProcessor.Register(builder.Services, configuration);
 // Configure test authentication options
 builder.Services.Configure<TestAuthenticationOptions>(
     configuration.GetSection(TestAuthenticationOptions.SectionName));
@@ -266,6 +271,8 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
 {
     options.Filters.AddService<ExternalApiPageExceptionFilter>();
     options.Filters.Add<RequestTimingResultFilter>();
+    // Carries the 6-digit error reference across redirects and hands it to the next rendered page.
+    options.Filters.Add<ErrorReferenceTempDataFilter>();
 });
 
 // Folder and page access rules live in PageAccessConventions; ExpectedPageSecurity.json pins the result.
@@ -578,10 +585,13 @@ builder.Services.AddTokenRefreshWithOidc(configuration, "DfESignIn", "TokenRefre
 builder.Services.AddHttpClient();
 builder.Services.AddTransient<CorrelationIdForwardingHandler>();
 builder.Services.AddTransient<RequestTimingHandler>();
+builder.Services.AddTransient<UpstreamResponseDiagnosticsHandler>();
 builder.Services.ConfigureHttpClientDefaults(http =>
 {
     http.AddHttpMessageHandler<RequestTimingHandler>();
     http.AddHttpMessageHandler<CorrelationIdForwardingHandler>();
+    // Logs status, headers and a non-JSON body snippet for every failed call (gateway/firewall pages).
+    http.AddHttpMessageHandler<UpstreamResponseDiagnosticsHandler>();
 });
 
 builder.Services.AddTenantAwarePlatformServices(configuration);
@@ -710,7 +720,8 @@ if (telemetryConfig is not null)
         .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
         .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
         .Enrich.FromLogContext()
-        .WriteTo.Console(new PiiMaskingTextFormatter())
+        .Enrich.With(new ErrorReferenceLogEnricher(new HttpContextAccessor()))
+        .WriteTo.Console(PiiMaskingTextFormatter.Create(app.Configuration, app.Environment))
         .WriteTo.ApplicationInsights(telemetryConfig, new ExceptionTrackingTelemetryConverter())
         .CreateLogger();
 }
@@ -778,11 +789,12 @@ app.UseStatusCodePages(ctx =>
     }
 
     var c = ctx.HttpContext.Response.StatusCode;
-    if (c == 401) ctx.HttpContext.Response.Redirect("/Error/Forbidden");
-    else if (c == 403) ctx.HttpContext.Response.Redirect("/Error/Forbidden");
+    var statusPagesLogger = ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+        .CreateLogger("GovUK.Dfe.FlexForms.Web.StatusCodePages");
+    // 401/403/5xx get an error reference (in the query string: no MVC filter runs here). 404 does not.
+    if (c is 401 or 403) ErrorReference.RedirectToErrorPage(ctx.HttpContext, "/Error/Forbidden", statusPagesLogger, $"Bare {c} response");
     else if (c == 404) ctx.HttpContext.Response.Redirect("/Error/NotFound");
-    else if (c == 500) ctx.HttpContext.Response.Redirect("/Error/ServerError");
-    else if (c >= 500 && c < 600) ctx.HttpContext.Response.Redirect("/Error/ServerError"); // All 5xx errors
+    else if (c >= 500 && c < 600) ErrorReference.RedirectToErrorPage(ctx.HttpContext, "/Error/ServerError", statusPagesLogger, $"Bare {c} response");
     return Task.CompletedTask;
 });
 
@@ -861,7 +873,11 @@ public partial class Program
             ?.CreateLogger("OidcAuthentication");
         logger?.LogError(context.Exception, "OIDC authentication failed.");
         context.HandleResponse();
-        context.Response.Redirect("/Error/ServerError");
+        ErrorReference.RedirectToErrorPage(
+            context.HttpContext,
+            "/Error/ServerError",
+            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
+            "OIDC authentication failed");
         return Task.CompletedTask;
     }
 
