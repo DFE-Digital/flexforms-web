@@ -133,16 +133,122 @@ public sealed partial class UpstreamResponseDiagnosticsHandler(
         if (length is 0 or > MaxBodyBytesToRead || (length is null && !allowUnknownLength))
             return null;
 
-        try
+        if (length is not null)
         {
-            await response.Content.LoadIntoBufferAsync(MaxBodyBytesToRead, cancellationToken);
-        }
-        catch (HttpRequestException)
-        {
-            return null; // Larger than the limit.
+            try
+            {
+                await response.Content.LoadIntoBufferAsync(MaxBodyBytesToRead, cancellationToken);
+            }
+            catch (HttpRequestException)
+            {
+                return null; // Larger than the limit.
+            }
+
+            return await response.Content.ReadAsStringAsync(cancellationToken);
         }
 
-        return await response.Content.ReadAsStringAsync(cancellationToken);
+        // Unknown-length (chunked) body: read up to MaxBodyBytesToRead + 1 bytes without losing
+        // any bytes if the response turns out to exceed the cap.
+        var originalContent = response.Content;
+        var stream = await originalContent.ReadAsStreamAsync(cancellationToken);
+        var limit = (int)MaxBodyBytesToRead;
+        var buffer = new byte[limit + 1];
+        var totalRead = 0;
+        while (totalRead < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(totalRead, buffer.Length - totalRead), cancellationToken);
+            if (read == 0)
+                break;
+            totalRead += read;
+        }
+
+        if (totalRead <= limit)
+        {
+            var replayable = new ByteArrayContent(buffer, 0, totalRead);
+            CopyContentHeaders(originalContent, replayable, copyContentLength: false);
+            response.Content = replayable;
+            await stream.DisposeAsync();
+            return await replayable.ReadAsStringAsync(cancellationToken);
+        }
+
+        // Larger than MaxBodyBytesToRead: stitch the already-read prefix back in front of the
+        // remaining stream so the generated client still receives the complete, uncorrupted body.
+        var restored = new StreamContent(new PrefixStream(buffer, totalRead, stream));
+        CopyContentHeaders(originalContent, restored, copyContentLength: false);
+        response.Content = restored;
+        return null;
+    }
+
+    private static void CopyContentHeaders(HttpContent source, HttpContent destination, bool copyContentLength)
+    {
+        foreach (var header in source.Headers)
+        {
+            if (!copyContentLength && string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                continue;
+            destination.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+    }
+
+    private sealed class PrefixStream(byte[] prefix, int prefixLength, Stream remainder) : Stream
+    {
+        private int _prefixOffset;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_prefixOffset < prefixLength)
+            {
+                var toCopy = Math.Min(buffer.Length, prefixLength - _prefixOffset);
+                prefix.AsSpan(_prefixOffset, toCopy).CopyTo(buffer);
+                _prefixOffset += toCopy;
+                return toCopy;
+            }
+
+            return remainder.Read(buffer);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_prefixOffset < prefixLength)
+            {
+                var toCopy = Math.Min(buffer.Length, prefixLength - _prefixOffset);
+                prefix.AsSpan(_prefixOffset, toCopy).CopyTo(buffer.Span);
+                _prefixOffset += toCopy;
+                return ValueTask.FromResult(toCopy);
+            }
+
+            return remainder.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                remainder.Dispose();
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await remainder.DisposeAsync();
+            await base.DisposeAsync();
+        }
     }
 
     internal static string? TryReadErrorId(string? body)

@@ -188,6 +188,23 @@ public class UpstreamResponseDiagnosticsHandlerTests
         Assert.Equal(oversizedBody, await response.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task OversizedChunkedJsonError_PreservesCompleteBody_AndDefersFallbackReference()
+    {
+        var oversizedBody = "{\"errorId\":\"123456\",\"detail\":\"" + new string('a', (int)UpstreamResponseDiagnosticsHandler.MaxBodyBytesToRead + 4096) + "\"}";
+        var content = new StreamContent(new NonSeekableStream(Encoding.UTF8.GetBytes(oversizedBody)));
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        using var client = CreateClient(new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = content });
+
+        using var response = await client.GetAsync("/v1/x");
+
+        var entry = Assert.Single(_logger.Entries);
+        Assert.Null(entry.Properties["ApiErrorId"]);
+        Assert.Null(ErrorReference.Get(_context));
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(oversizedBody, await response.Content.ReadAsStringAsync());
+    }
+
     /// <summary>A body whose length is not known in advance, as a chunked response is.</summary>
     private sealed class NonSeekableStream(byte[] data) : MemoryStream(data)
     {

@@ -873,7 +873,11 @@ public partial class Program
             ?.CreateLogger("OidcAuthentication");
         logger?.LogError(context.Exception, "OIDC authentication failed.");
         context.HandleResponse();
-        context.Response.Redirect("/Error/ServerError");
+        ErrorReference.RedirectToErrorPage(
+            context.HttpContext,
+            "/Error/ServerError",
+            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
+            "OIDC authentication failed");
         return Task.CompletedTask;
     }
 

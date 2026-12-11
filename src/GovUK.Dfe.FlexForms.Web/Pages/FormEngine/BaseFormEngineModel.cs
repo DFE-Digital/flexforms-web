@@ -63,7 +63,8 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.FormEngine
             {
                 FormState.FormPage => CurrentPage is not null,
                 FormState.TaskSummary => CurrentTask is not null,
-                _ => true
+                FormState.DerivedCollectionFlowSummary or FormState.ApplicationPreview => true,
+                _ => false
             };
         }
 

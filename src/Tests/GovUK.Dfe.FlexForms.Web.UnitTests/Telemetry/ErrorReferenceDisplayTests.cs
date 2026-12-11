@@ -181,6 +181,27 @@ public class ErrorSummaryReferenceTagHelperTests
 
         Assert.True(string.IsNullOrEmpty(output.Content.GetContent()));
     }
+
+    [Fact]
+    public async Task RedirectOnOidcAuthenticationFailed_PreservesExistingErrorReferenceInRedirect()
+    {
+        var httpContext = new DefaultHttpContext
+        {
+            RequestServices = Substitute.For<IServiceProvider>()
+        };
+        ErrorReference.GetOrCreate(httpContext, "654321");
+        var authContext = new Microsoft.AspNetCore.Authentication.OpenIdConnect.AuthenticationFailedContext(
+            httpContext,
+            new Microsoft.AspNetCore.Authentication.AuthenticationScheme("oidc", null, typeof(Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectHandler)),
+            new Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions())
+        {
+            Exception = new InvalidOperationException("OIDC failure")
+        };
+
+        await Program.RedirectOnOidcAuthenticationFailed(authContext);
+
+        Assert.Equal("/Error/ServerError?errorReference=654321", httpContext.Response.Headers.Location.ToString());
+    }
 }
 
 public class ErrorPreservingSamplingTelemetryProcessorTests
