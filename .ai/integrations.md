@@ -48,7 +48,7 @@ Configured in bootstrap. Web is a **consumer** of scan results, not the scan pub
 
 ## Application Insights (usage reporting)
 
-**Verified.** SDK 2.23 (`AddApplicationInsightsTelemetry`), `TenantAwareTelemetryChannel` for per-tenant resources, processors `HealthCheckTelemetryFilter` (drops probes) and `ClientAbortedRequestTelemetryProcessor`, and Serilog → `ExceptionTrackingTelemetryConverter` for traces/exceptions. Adaptive sampling is the SDK default (not overridden in repo config).
+**Verified.** SDK 2.23 (`AddApplicationInsightsTelemetry`), `TenantAwareTelemetryChannel` for per-tenant resources, processors `HealthCheckTelemetryFilter` (drops probes) and `ClientAbortedRequestTelemetryProcessor`, and Serilog → `ExceptionTrackingTelemetryConverter` for traces/exceptions. Sampling: `Telemetry/ErrorPreservingSamplingTelemetryProcessor` replaces the SDK's adaptive sampling (registered last, after the filters; skipped when `ApplicationInsights:EnableAdaptiveSampling` is false). Failed requests, failed dependencies and any item with an `ErrorId` bypass the sampler; `Event` and `Exception` are excluded from it; the rest is sampled as before (5 items/s per replica).
 
 `Telemetry/ReportingTelemetryInitializer.cs` (registered in `Program.cs` after `AddApplicationInsightsTelemetry`, so the SDK's `ai_session`/`ai_user`/synthetic initializers run first) adds:
 
@@ -59,3 +59,18 @@ Configured in bootstrap. Web is a **consumer** of scan results, not the scan pub
 `RequestTelemetryEnrichmentMiddleware` puts the same reporting id (not the raw `NameIdentifier`) in the log-scope `UserId`, so traces and exceptions match `user_AuthenticatedId`; `UserEmail` stays masked. Log messages about the signed-in user use `ReportingUserIdGenerator.ForLogging` for `{UserId}`.
 
 The initializer never overwrites existing values and reads only `HttpContext.User`, request path/headers and `ReportingTelemetryItems` (`HttpContext.Items`). Reporting guide and KQL: [`../docs/application-insights-reporting.md`](../docs/application-insights-reporting.md).
+
+## Error references and failed outbound calls
+
+**Verified** (2026-12). One 6-digit reference per failed request, shown to the user and written as `ErrorId` everywhere, so a support ticket's number finds the whole trail. Code: `Telemetry/ErrorReference.cs`.
+
+- **Same number as the API.** When the failure came from the API, the reference *is* the API's CoreLibs `ExceptionResponse.ErrorId` (6 digits by default in CoreLibs `ErrorIdGenerator`), so one search finds Web and API rows. Otherwise Web generates one with the same generator. The API's id is also logged as `ApiErrorId`.
+- **Assigned by** (first wins, kept in `HttpContext.Items`): `Services/UpstreamResponseDiagnosticsHandler` (failed call the user will see: non-JSON body, 403, 5xx, transport failure), `ExternalApiPageExceptionFilter` / `ExternalApiMvcExceptionFilter`, `Telemetry/ErrorReferenceLogEnricher` (any exception logged at Warning or above, so the ~270 catch-and-log blocks need no change; never for client aborts), the error pages, and `ErrorReference.RedirectToErrorPage` (middleware and status code pages).
+- **Written as `ErrorId`** on every later Serilog event of the request (enricher; a message property `ErrorId` wins), and on request/dependency telemetry by `ReportingTelemetryInitializer` (with `AzureRef` = Front Door `X-Azure-Ref`).
+- **Shown** by the error pages, and inline by `TagHelpers/ErrorSummaryReferenceTagHelper`, which appends "quote error reference NNNNNN" to any `<div class="govuk-error-summary">` rendered on a request that has a reference. Ordinary validation errors have no reference, so nothing is added. `<govuk-error-summary>` (the GOV.UK library tag helper, used only on preview pages) is not covered.
+- **Across redirects**: `Filters/ErrorReferenceTempDataFilter` writes TempData `ErrorReference` on any redirect result and consumes it on the next rendered page (only with a session cookie: TempData is session-backed). Middleware redirects use `?errorReference=` instead. A carried reference never outlives the next page.
+
+`UpstreamResponseDiagnosticsHandler` (all `IHttpClientFactory` clients, `ConfigureHttpClientDefaults`) logs one line per failed call: status, duration, host + path (ids collapsed, no query), `ResponseOrigin` (`Api` = JSON, `NonApi` = HTML/text from a gateway, firewall or proxy, `NoBody`), `ContentType`, `Server`, `AzureRef`, `UpstreamRequestId`, `ApiErrorId`, and for non-JSON bodies a 500-character text `BodySnippet` (tags stripped, emails masked). It buffers only bodies with a known length up to 64 KB, so the generated client can still read them. It never changes the response.
+
+Console logs are JSON outside Development (`PiiMaskingTextFormatter.Create`, `Logging:Console:Format` = `json`/`text`), so container console logs carry `ErrorId`, `CorrelationId`, `TenantId`, `ApplicationReference` and `@tr` (trace id = `operation_Id`). Runbook and KQL: [`../docs/application-insights-reporting.md`](../docs/application-insights-reporting.md) (Tracing an error reference). No flexforms-api change is needed for the reference itself.
+

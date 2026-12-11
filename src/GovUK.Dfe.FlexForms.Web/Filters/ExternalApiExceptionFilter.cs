@@ -69,7 +69,12 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
                     : apiException.StatusCode;
                 var message = response?.Message ?? apiException.Message;
 
-                LogApiException(context.HttpContext, response, statusCode, message);
+                // One reference per failed request; the API's own ErrorId when it sent one. The result
+                // filter carries it across the redirects below and the error summary or page shows it.
+                var errorReference = ErrorReference.GetOrCreate(context.HttpContext, response?.ErrorId);
+                var isNonApiResponse = UpstreamResponseClassifier.IsNonApiResponse(apiException);
+
+                LogApiException(context.HttpContext, apiException, response, statusCode, message, errorReference, isNonApiResponse);
 
                 // Signed in but not a member of this tenant: show why, rather than treating it as
                 // a file/write denial or an expired session.
@@ -79,6 +84,15 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
                     page.TempData["ApiErrorId"] = TenantMembershipDenial.ErrorId;
                     page.TempData["AccessDeniedReason"] = ApplicationAccessMessages.NotAuthorisedForTenant;
                     executedContext.Result = new RedirectToPageResult("/Error/Forbidden");
+                    executedContext.ExceptionHandled = true;
+                    return;
+                }
+
+                // A gateway / firewall / proxy page (HTML or text), not the API: never report it as a
+                // permission problem. The WAF 403 on uploads was shown as "no permission to upload".
+                if (isNonApiResponse)
+                {
+                    executedContext.Result = HandleNonApiFailure(context.HttpContext, page);
                     executedContext.ExceptionHandled = true;
                     return;
                 }
@@ -140,7 +154,6 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
 
                 if (statusCode == 429)
                 {
-                    page.TempData["ApiErrorId"] = r.ErrorId;
                     page.TempData["ErrorMessage"] = r.Message;
                     executedContext.Result = new RedirectToPageResult("/Error/General");
                     executedContext.ExceptionHandled = true;
@@ -156,7 +169,6 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
 
                 if (statusCode == 401)
                 {
-                    page.TempData["ApiErrorId"] = r.ErrorId;
                     executedContext.Result = new RedirectToPageResult("/Error/Forbidden");
                     executedContext.ExceptionHandled = true;
                     return;
@@ -164,7 +176,6 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
 
                 if (statusCode == 403)
                 {
-                    page.TempData["ApiErrorId"] = r.ErrorId;
                     if (!string.IsNullOrWhiteSpace(r.Message))
                         page.TempData["AccessDeniedReason"] = r.Message;
 
@@ -191,13 +202,11 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
 
                 if (statusCode >= 500)
                 {
-                    page.TempData["ApiErrorId"] = r.ErrorId;
                     executedContext.Result = new RedirectToPageResult("/Error/ServerError");
                     executedContext.ExceptionHandled = true;
                     return;
                 }
                 
-                page.TempData["ApiErrorId"] = r.ErrorId;
                 page.TempData["ErrorMessage"] = r.Message;
                 executedContext.Result = new RedirectToPageResult("/Error/General");
                 executedContext.ExceptionHandled = true;
@@ -250,9 +259,12 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
 
         private void LogApiException(
             HttpContext httpContext,
+            ExternalApplicationsException apiException,
             ExceptionResponse? response,
             int statusCode,
-            string? message)
+            string? message,
+            string errorReference,
+            bool isNonApiResponse)
         {
             var correlationId = httpContext.Request.Headers.TryGetValue(CorrelationIdForwardingHandler.HeaderName, out var headerValue)
                 ? headerValue.ToString()
@@ -271,13 +283,17 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
                 templateId = contextTemplate.ToString();
             }
             var path = httpContext.Request.Path.Value;
-            var logLevel = statusCode >= 500 ? LogLevel.Error : LogLevel.Warning;
+            var logLevel = statusCode >= 500 || isNonApiResponse ? LogLevel.Error : LogLevel.Warning;
 
             logger.Log(
                 logLevel,
-                "External API error. StatusCode={StatusCode} ErrorId={ErrorId} CorrelationId={CorrelationId} TenantId={TenantId} UserEmail={UserEmail} TemplateId={TemplateId} Path={Path} Message={Message}",
+                "External API error. StatusCode={StatusCode} ErrorId={ErrorId} ApiErrorId={ApiErrorId} ResponseOrigin={ResponseOrigin} ContentType={ContentType} Server={Server} CorrelationId={CorrelationId} TenantId={TenantId} UserEmail={UserEmail} TemplateId={TemplateId} Path={Path} Message={Message}",
                 statusCode,
+                errorReference,
                 response?.ErrorId,
+                isNonApiResponse ? "NonApi" : "Api",
+                UpstreamResponseClassifier.GetHeader(apiException.Headers, "Content-Type"),
+                UpstreamResponseClassifier.GetHeader(apiException.Headers, "Server"),
                 correlationId,
                 tenantId,
                 userEmail,
@@ -621,6 +637,62 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
 
             page.TempData["ErrorMessage"] = message;
             return new RedirectToPageResult("/Error/General");
+        }
+
+        /// <summary>
+        /// Something in front of the API (Application Gateway / Front Door firewall, proxy, platform)
+        /// answered instead of the API. Upload/delete: inline error on the form. Other changes to an
+        /// application: inline error on the page. Anything else: the server error page. Every route
+        /// shows the request's error reference.
+        /// </summary>
+        private static IActionResult HandleNonApiFailure(HttpContext httpContext, PageModel page)
+        {
+            var fileOpInfo = httpContext.Items.TryGetValue("FileOperationInfo", out var storedInfo)
+                ? (ValueTuple<bool, string, string>)storedInfo!
+                : (false, string.Empty, string.Empty);
+
+            if (fileOpInfo.Item1 && fileOpInfo.Item2 is "upload" or "delete")
+            {
+                AddNonFieldError(page, fileOpInfo.Item2 == "upload"
+                    ? ServiceErrorMessages.FileUploadFailed
+                    : ServiceErrorMessages.FileDeleteFailed);
+                return SaveFileErrorAndRedirect(httpContext, page, fileOpInfo.Item3);
+            }
+
+            if (IsApplicationRequest(httpContext.Request.Path) && IsMutatingHttpMethod(httpContext.Request))
+            {
+                AddNonFieldError(page, ServiceErrorMessages.ChangesNotSaved);
+                if (page is BaseFormEngineModel formEnginePage)
+                    formEnginePage.EnsureFormStateForErrorDisplay();
+                return new PageResult();
+            }
+
+            return new RedirectToPageResult("/Error/ServerError");
+        }
+
+        /// <summary>Same post-redirect-get the file validation and access branches use.</summary>
+        private static IActionResult SaveFileErrorAndRedirect(HttpContext httpContext, PageModel page, string fieldId)
+        {
+            var returnUrl = ResolveSafeReturnUrl(httpContext);
+            ApplySafeReturnUrl(page, returnUrl);
+
+            var errorKey = !string.IsNullOrEmpty(fieldId) ? fieldId : "Error";
+            try
+            {
+                var formErrorStore = httpContext.RequestServices.GetService<IFormErrorStore>();
+                formErrorStore?.Save(errorKey, page.ModelState);
+                if (IsSafeLocalUrl(returnUrl))
+                    return new RedirectResult(returnUrl);
+            }
+            catch (Exception)
+            {
+                // Fall through to page result with form state rehydrated when possible.
+            }
+
+            if (page is BaseFormEngineModel formEnginePage)
+                formEnginePage.EnsureFormStateForErrorDisplay();
+
+            return new PageResult();
         }
 
         private static bool IsMutatingHttpMethod(HttpRequest request) =>

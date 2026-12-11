@@ -28,7 +28,12 @@ public sealed class ReportingTelemetryInitializer(
         public const string IsHealthCheck = "IsHealthCheck";
         public const string IsStaticResource = "IsStaticResource";
         public const string IsSyntheticTraffic = "IsSyntheticTraffic";
+        public const string ErrorId = ErrorReference.PropertyName;
+        public const string AzureRef = "AzureRef";
     }
+
+    /// <summary>Front Door's tracking reference, also in <c>FrontDoorAccessLog.trackingReference_s</c>.</summary>
+    internal const string AzureRefHeader = "X-Azure-Ref";
 
     private const string AvailabilityTestHeader = "SyntheticTest-RunId";
 
@@ -49,6 +54,11 @@ public sealed class ReportingTelemetryInitializer(
         var context = httpContextAccessor.HttpContext;
         if (context is null)
             return;
+
+        // The user-facing error reference, so requests and dependencies are found by the 6 digits too.
+        var errorReference = ErrorReference.Get(context);
+        if (errorReference is not null)
+            properties.TryAdd(Keys.ErrorId, errorReference);
 
         var tenantId = ReportingTelemetryItems.GetTenantId(context);
         if (tenantId is Guid id)
@@ -99,6 +109,11 @@ public sealed class ReportingTelemetryInitializer(
         properties.TryAdd(Keys.IsAuthenticated, ToFlag(isAuthenticated));
         properties.TryAdd(Keys.IsHealthCheck, ToFlag(HealthCheckTelemetryFilter.IsHealthCheckPath(path.Value)));
         properties.TryAdd(Keys.IsStaticResource, ToFlag(IsStaticResource(path)));
+
+        // Joins this request row to the Front Door access and firewall logs for the same request.
+        var azureRef = context.Request.Headers[AzureRefHeader].ToString();
+        if (!string.IsNullOrWhiteSpace(azureRef))
+            properties.TryAdd(Keys.AzureRef, azureRef);
 
         // Only ever "true": absence means unknown, not "a person".
         if (!string.IsNullOrEmpty(request.Context.Operation.SyntheticSource)

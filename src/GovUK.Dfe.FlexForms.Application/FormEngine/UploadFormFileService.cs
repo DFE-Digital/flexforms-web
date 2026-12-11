@@ -47,12 +47,18 @@ public sealed partial class UploadFormFileService(
         var context = new FormFileFieldContext(request.ApplicationId, state.FlowId, state.InstanceId);
 
         if (!request.HasFile)
+        {
+            LogUploadOutcome(request, null, "RejectedNoFile");
             return FileRejected(request, context, FormEngineMessages.SelectAFile);
+        }
 
         var fileName = NormaliseUploadFileName(request.FileName);
 
         if (formFileFieldService.ContainsFileName(context, request.FieldId, fileName))
+        {
+            LogUploadOutcome(request, fileName, "RejectedDuplicateName");
             return FileRejected(request, context, FormEngineMessages.DuplicateFileName);
+        }
 
         var maxFiles = UploadFieldFileLimit.Resolve(
             state.Template, request.FieldId, complexFieldConfigurationService, state.TaskId,
@@ -63,16 +69,31 @@ public sealed partial class UploadFormFileService(
                 formFileFieldService.GetFiles(context, request.FieldId).ToList(),
                 request.ApplicationId.ToString());
             if (existingFiles.Count >= maxFiles)
+            {
+                LogUploadOutcome(request, fileName, "RejectedTooManyFiles");
                 return FileRejected(request, context, FormEngineMessages.TooManyFiles(maxFiles));
+            }
         }
 
         var fileParam = new FileParameter(request.Content, fileName, request.ContentType);
-        var uploadedFile = await fileUploadService.UploadFileAsync(
-            request.ApplicationId,
-            fileName,
-            request.UploadDescription,
-            fileParam,
-            cancellationToken);
+        UploadDto uploadedFile;
+        try
+        {
+            uploadedFile = await fileUploadService.UploadFileAsync(
+                request.ApplicationId,
+                fileName,
+                request.UploadDescription,
+                fileParam,
+                cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The exception itself is logged (with the error reference) where it is handled.
+            LogUploadOutcome(request, fileName, "Failed", exception);
+            throw;
+        }
+
+        LogUploadOutcome(request, fileName, "Uploaded");
 
         var currentFieldFiles = formFileFieldService.GetFiles(context, request.FieldId).ToList();
         if (currentFieldFiles.All(cf => cf.Id != uploadedFile.Id))
@@ -113,6 +134,41 @@ public sealed partial class UploadFormFileService(
             errorStoreKeysToClear: keysToClear,
             modelStateKeysToRemove: modelStateKeys,
             notificationContext: $"file-upload|{uploadedFile.Id}");
+    }
+
+    /// <summary>
+    /// One breadcrumb per upload attempt, with metadata only: never the file name or its content,
+    /// which can be personal data. <c>FileNameNormalised</c> says whether
+    /// <see cref="NormaliseUploadFileName"/> changed the name before it was sent.
+    /// </summary>
+    private void LogUploadOutcome(UploadFormFileRequest request, string? sentFileName, string outcome, Exception? failure = null)
+    {
+        var extension = Path.GetExtension(request.FileName ?? string.Empty).ToLowerInvariant();
+        if (extension.Length > 10)
+            extension = extension[..10];
+
+        long? sizeBytes = null;
+        try
+        {
+            if (request.Content is { CanSeek: true })
+                sizeBytes = request.Content.Length;
+        }
+        catch (Exception exception) when (exception is NotSupportedException or ObjectDisposedException)
+        {
+        }
+
+        var statusCode = failure is ExternalApplicationsException apiException ? apiException.StatusCode : (int?)null;
+        logger.Log(
+            failure is null ? LogLevel.Information : LogLevel.Warning,
+            "File upload {UploadOutcome}. FieldId={FieldId} FileExtension={FileExtension} FileSizeBytes={FileSizeBytes} ContentType={UploadContentType} FileNameNormalised={FileNameNormalised} StatusCode={StatusCode} FailureType={FailureType}",
+            outcome,
+            request.FieldId,
+            extension,
+            sizeBytes,
+            request.ContentType,
+            sentFileName is not null && !string.Equals(sentFileName, request.FileName, StringComparison.Ordinal),
+            statusCode,
+            failure?.GetType().Name);
     }
 
     private FormEngineOutcome FileRejected(
