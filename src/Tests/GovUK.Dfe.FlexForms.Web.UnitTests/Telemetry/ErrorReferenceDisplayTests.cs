@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using GovUK.Dfe.FlexForms.Web.Filters;
 using GovUK.Dfe.FlexForms.Web.TagHelpers;
 using GovUK.Dfe.FlexForms.Web.Telemetry;
@@ -325,5 +326,56 @@ public class PiiMaskingTextFormatterFormatTests
         Assert.StartsWith("[", Render(null, Environments.Development));
         Assert.StartsWith("{", Render("json", Environments.Development).TrimStart());
         Assert.StartsWith("[", Render("text", Environments.Production));
+    }
+}
+
+/// <summary>
+/// Builds the real Application Insights processor chain. Sampling must sit after the SDK's metric
+/// extractor and Live Metrics processor, otherwise standard metrics and Live Metrics see sampled data.
+/// </summary>
+public class ErrorPreservingSamplingChainOrderTests
+{
+    private static List<string> BuildChain(bool? enableAdaptiveSampling = null)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["ApplicationInsights:ConnectionString"] = "InstrumentationKey=00000000-0000-0000-0000-000000000000",
+        };
+        if (enableAdaptiveSampling is { } enabled)
+            settings["ApplicationInsights:EnableAdaptiveSampling"] = enabled.ToString();
+
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddApplicationInsightsTelemetry(builder.Configuration);
+        builder.Services.AddApplicationInsightsTelemetryProcessor<ClientAbortedRequestTelemetryProcessor>();
+        ErrorPreservingSamplingTelemetryProcessor.Register(builder.Services, builder.Configuration);
+
+        using var app = builder.Build();
+        var configuration = app.Services.GetRequiredService<TelemetryConfiguration>();
+        return configuration.DefaultTelemetrySink.TelemetryProcessors.Select(p => p.GetType().Name).ToList();
+    }
+
+    [Fact]
+    public void Sampling_RunsAfterMetricsAndLiveMetrics_JustBeforeTransmission()
+    {
+        var chain = BuildChain();
+
+        Assert.Equal(
+            ["ClientAbortedRequestTelemetryProcessor", "AutocollectedMetricsExtractor", "QuickPulseTelemetryProcessor",
+             "ErrorPreservingSamplingTelemetryProcessor", "TransmissionProcessor"],
+            chain);
+    }
+
+    [Fact]
+    public void SdkAdaptiveSampling_IsReplaced_NotDoubled() =>
+        Assert.DoesNotContain("AdaptiveSamplingTelemetryProcessor", BuildChain());
+
+    [Fact]
+    public void SamplingDisabledInConfiguration_NothingIsSampled()
+    {
+        var chain = BuildChain(enableAdaptiveSampling: false);
+
+        Assert.DoesNotContain("ErrorPreservingSamplingTelemetryProcessor", chain);
+        Assert.DoesNotContain("AdaptiveSamplingTelemetryProcessor", chain);
     }
 }

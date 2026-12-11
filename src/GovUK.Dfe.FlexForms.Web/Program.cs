@@ -218,7 +218,8 @@ builder.Logging.AddFilter<Microsoft.Extensions.Logging.ApplicationInsights.Appli
 // Filter out health check endpoints from Application Insights telemetry
 builder.Services.AddApplicationInsightsTelemetryProcessor<HealthCheckTelemetryFilter>();
 builder.Services.AddApplicationInsightsTelemetryProcessor<ClientAbortedRequestTelemetryProcessor>();
-// Last processor: replaces SDK adaptive sampling so failures and anything with an ErrorId are never sampled out.
+// Replaces SDK adaptive sampling so failures and anything with an ErrorId are never sampled out. Appended
+// after the SDK's metrics and Live Metrics processors (not with AddApplicationInsightsTelemetryProcessor).
 ErrorPreservingSamplingTelemetryProcessor.Register(builder.Services, configuration);
 // Configure test authentication options
 builder.Services.Configure<TestAuthenticationOptions>(

@@ -37,8 +37,13 @@ public sealed class ErrorPreservingSamplingTelemetryProcessor : ITelemetryProces
     /// <summary>
     /// Uses this processor in place of the SDK's adaptive sampling, unless
     /// <c>ApplicationInsights:EnableAdaptiveSampling</c> is false (then nothing is sampled, as before).
-    /// Call after <c>AddApplicationInsightsTelemetry</c> and after the filtering processors, so health
-    /// probes and client aborts are dealt with before sampling.
+    /// The processor is appended to the end of the chain the SDK builds, just before transmission, which is
+    /// where the SDK's own sampler sits. It must stay after <c>AutocollectedMetricsExtractor</c> and
+    /// <c>QuickPulseTelemetryProcessor</c>: those count every item as one, so sampling in front of them would
+    /// make standard metrics (request counts, failure rate, response time) and Live Metrics see sampled data.
+    /// <c>AddApplicationInsightsTelemetryProcessor</c> cannot be used here because it puts processors in front
+    /// of the SDK's. Rebuilding the chain is the SDK-documented way to add custom sampling in ASP.NET Core;
+    /// the first chain's processors are left unused and send nothing.
     /// </summary>
     public static void Register(IServiceCollection services, IConfiguration configuration)
     {
@@ -47,7 +52,12 @@ public sealed class ErrorPreservingSamplingTelemetryProcessor : ITelemetryProces
 
         services.PostConfigure<Microsoft.ApplicationInsights.AspNetCore.Extensions.ApplicationInsightsServiceOptions>(
             options => options.EnableAdaptiveSampling = false);
-        services.AddApplicationInsightsTelemetryProcessor<ErrorPreservingSamplingTelemetryProcessor>();
+        services.Configure<TelemetryConfiguration>(telemetryConfiguration =>
+        {
+            var chain = telemetryConfiguration.DefaultTelemetrySink.TelemetryProcessorChainBuilder;
+            chain.Use(next => new ErrorPreservingSamplingTelemetryProcessor(next));
+            chain.Build();
+        });
     }
 
     public void Process(ITelemetry item)
