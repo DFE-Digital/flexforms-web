@@ -62,7 +62,7 @@ Limitations:
 
 ## Sampling
 
-Adaptive sampling is on, through `ErrorPreservingSamplingTelemetryProcessor` (in place of the SDK's own; `ApplicationInsights:EnableAdaptiveSampling=false` turns all sampling off as before). Each replica keeps roughly 5 telemetry items per second of **successful** traffic and drops the rest, keeping or dropping a request together with its dependencies and traces. Each kept row's `itemCount` says how many rows it stands for.
+Adaptive sampling is on, through `ErrorPreservingSamplingTelemetryProcessor` (in place of the SDK's own; `ApplicationInsights:EnableAdaptiveSampling=false` turns all sampling off as before). Each replica keeps roughly 5 telemetry items per second of **successful** traffic and drops the rest, keeping or dropping a request together with its dependencies and traces. Each kept row's `itemCount` says how many rows it stands for. Sampling happens after the standard metrics and Live Metrics are counted, so Metrics Explorer's server request, dependency and failure metrics (and alerts built on them) and Live Metrics cover all traffic, unsampled.
 
 Never sampled: failed requests, failed dependencies, exceptions, custom events, and any row with an `ErrorId`. So support can always find a reported error, but **failure counts are exact while success counts are estimates**: do not divide one by the other without weighting by `itemCount`.
 

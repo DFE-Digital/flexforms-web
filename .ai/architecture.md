@@ -17,7 +17,7 @@ Guards: `src/Tests/GovUK.Dfe.FlexForms.Web.UnitTests/Architecture/CleanArchitect
 
 `Program.cs` requires `PlatformBootstrap:Enabled`. `AddWebLayerServices()` → `AddInfrastructureDependencyGroup()`.
 
-Application Insights: `ReportingTelemetryInitializer` must stay registered **after** `AddApplicationInsightsTelemetry` (SDK initializers run first), and `ErrorPreservingSamplingTelemetryProcessor.Register` after the other processors. Both Serilog configurations in `Program.cs` (bootstrap `UseSerilog` and the post-build `Log.Logger` with the Application Insights sink) need `ErrorReferenceLogEnricher` and `PiiMaskingTextFormatter.Create`. Global MVC filters include `ErrorReferenceTempDataFilter`. See `.ai/integrations.md` (Application Insights; Error references).
+Application Insights: `ReportingTelemetryInitializer` must stay registered **after** `AddApplicationInsightsTelemetry` (SDK initializers run first), and `ErrorPreservingSamplingTelemetryProcessor.Register` after the other processors. Register it through `Register` only, never with `AddApplicationInsightsTelemetryProcessor`, which would put it in front of the metric extractor (known-pitfalls #36; `ErrorPreservingSamplingChainOrderTests` checks the order). Both Serilog configurations in `Program.cs` (bootstrap `UseSerilog` and the post-build `Log.Logger` with the Application Insights sink) need `ErrorReferenceLogEnricher` and `PiiMaskingTextFormatter.Create`. Global MVC filters include `ErrorReferenceTempDataFilter`. See `.ai/integrations.md` (Application Insights; Error references).
 
 ## Middleware order (do not casually reorder)
 
