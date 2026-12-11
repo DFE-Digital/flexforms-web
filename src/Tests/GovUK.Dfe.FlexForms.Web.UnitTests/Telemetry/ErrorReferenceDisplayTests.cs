@@ -126,6 +126,61 @@ public class ErrorSummaryReferenceTagHelperTests
 
         Assert.True(output.PostContent.IsEmptyOrWhiteSpace);
     }
+
+    [Fact]
+    public void GovUkErrorSummary_InjectsReferenceInsideTheSummaryDiv_WhenRequestFailed()
+    {
+        var httpContext = new DefaultHttpContext();
+        ErrorReference.GetOrCreate(httpContext, "123456");
+        var helper = new ErrorSummaryReferenceTagHelper
+        {
+            ViewContext = new ViewContext { HttpContext = httpContext }
+        };
+        var context = new TagHelperContext(
+            "govuk-error-summary",
+            new TagHelperAttributeList(),
+            new Dictionary<object, object>(),
+            "id");
+        var output = new TagHelperOutput(
+            "govuk-error-summary",
+            new TagHelperAttributeList(),
+            (_, _) => Task.FromResult<TagHelperContent>(new DefaultTagHelperContent()));
+        output.TagName = null;
+        output.Content.SetHtmlContent(
+            "<div class=\"govuk-error-summary\"><div role=\"alert\"><div class=\"govuk-error-summary__body\"><ul><li>Error</li></ul></div></div></div>");
+
+        helper.Process(context, output);
+
+        var html = output.Content.GetContent();
+        Assert.Contains("data-error-reference=\"123456\"", html);
+        Assert.EndsWith("</div>", html);
+        Assert.True(html.IndexOf("data-error-reference=\"123456\"", StringComparison.Ordinal) < html.LastIndexOf("</div>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GovUkErrorSummary_DoesNothing_WhenSuppressed()
+    {
+        var httpContext = new DefaultHttpContext();
+        ErrorReference.GetOrCreate(httpContext, "123456");
+        var helper = new ErrorSummaryReferenceTagHelper
+        {
+            ViewContext = new ViewContext { HttpContext = httpContext }
+        };
+        var context = new TagHelperContext(
+            "govuk-error-summary",
+            new TagHelperAttributeList(),
+            new Dictionary<object, object>(),
+            "id");
+        var output = new TagHelperOutput(
+            "govuk-error-summary",
+            new TagHelperAttributeList(),
+            (_, _) => Task.FromResult<TagHelperContent>(new DefaultTagHelperContent()));
+        output.SuppressOutput();
+
+        helper.Process(context, output);
+
+        Assert.True(string.IsNullOrEmpty(output.Content.GetContent()));
+    }
 }
 
 public class ErrorPreservingSamplingTelemetryProcessorTests

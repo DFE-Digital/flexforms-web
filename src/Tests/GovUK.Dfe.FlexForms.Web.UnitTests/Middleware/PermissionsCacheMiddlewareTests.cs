@@ -160,6 +160,21 @@ public sealed class PermissionsCacheMiddlewareTests
         await _authentication.DidNotReceiveWithAnyArgs().SignOutAsync(default!, default, default);
     }
 
+    [Fact]
+    public async Task Unauthorised_WithApiErrorId_PreservesThatReferenceInRedirect()
+    {
+        var context = CreateContext(SignedIn());
+        var response = new ExceptionResponse { StatusCode = 401, ErrorId = "246810", Message = "Unauthorized" };
+        _usersClient.GetMyPermissionsAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ExternalApplicationsException<ExceptionResponse>("Unauthorized", 401, "", NoHeaders, response, null));
+
+        await InvokeAsync(context);
+
+        Assert.False(_nextCalled);
+        Assert.Equal("/Error/Forbidden?errorReference=246810", context.Response.Headers.Location.ToString());
+        Assert.Equal("246810", ErrorReference.Get(context));
+    }
+
     [Theory]
     [InlineData("Invalid TOKEN")]
     [InlineData("Session expired")]

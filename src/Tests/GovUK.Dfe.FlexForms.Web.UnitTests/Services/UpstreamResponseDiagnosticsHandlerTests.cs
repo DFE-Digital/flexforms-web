@@ -143,7 +143,22 @@ public class UpstreamResponseDiagnosticsHandlerTests
     }
 
     [Fact]
-    public async Task JsonWithoutContentLength_IsNotRead()
+    public async Task ApiJson401_UsesTheApiErrorIdAsTheReference()
+    {
+        using var client = CreateClient(Json(HttpStatusCode.Unauthorized,
+            "{\"errorId\":\"246810\",\"statusCode\":401,\"message\":\"Unauthorized\"}"));
+
+        using var response = await client.GetAsync("/v1/users/me/permissions");
+
+        var entry = Assert.Single(_logger.Entries);
+        Assert.Equal("Api", entry.Properties["ResponseOrigin"]);
+        Assert.Equal("246810", entry.Properties["ApiErrorId"]);
+        Assert.Equal("246810", ErrorReference.Get(_context));
+        Assert.Equal("246810", entry.Properties["ErrorId"]);
+    }
+
+    [Fact]
+    public async Task JsonWithoutContentLength_ReadsApiErrorId_AndStaysReadable()
     {
         const string body = "{\"errorId\":\"123456\",\"statusCode\":500}";
         var content = new StreamContent(new NonSeekableStream(Encoding.UTF8.GetBytes(body)));
@@ -153,8 +168,24 @@ public class UpstreamResponseDiagnosticsHandlerTests
         using var response = await client.GetAsync("/v1/x");
 
         var entry = Assert.Single(_logger.Entries);
-        Assert.Null(entry.Properties["ApiErrorId"]);
+        Assert.Equal("123456", entry.Properties["ApiErrorId"]);
+        Assert.Equal("123456", ErrorReference.Get(_context));
+        Assert.Equal("123456", entry.Properties["ErrorId"]);
         Assert.Equal(body, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task OversizedJsonError_DefersFallbackReferenceToDownstream()
+    {
+        var oversizedBody = "{\"errorId\":\"123456\",\"detail\":\"" + new string('a', (int)UpstreamResponseDiagnosticsHandler.MaxBodyBytesToRead + 100) + "\"}";
+        using var client = CreateClient(Json(HttpStatusCode.InternalServerError, oversizedBody));
+
+        using var response = await client.GetAsync("/v1/x");
+
+        var entry = Assert.Single(_logger.Entries);
+        Assert.Null(entry.Properties["ApiErrorId"]);
+        Assert.Null(ErrorReference.Get(_context));
+        Assert.Equal(oversizedBody, await response.Content.ReadAsStringAsync());
     }
 
     /// <summary>A body whose length is not known in advance, as a chunked response is.</summary>
@@ -179,8 +210,20 @@ public class UpstreamResponseDiagnosticsHandlerTests
             "<p>contact ada.lovelace@education.gov.uk</p>" + new string('x', 2000));
 
         Assert.NotNull(snippet);
-        Assert.True(snippet!.Length <= UpstreamResponseDiagnosticsHandler.MaxSnippetLength + 10);
+        Assert.True(snippet!.Length <= UpstreamResponseDiagnosticsHandler.MaxSnippetLength);
         Assert.DoesNotContain("ada.lovelace@education.gov.uk", snippet);
+    }
+
+    [Fact]
+    public void ToSnippet_MasksEmailsBeforeTruncating()
+    {
+        var prefix = new string('x', UpstreamResponseDiagnosticsHandler.MaxSnippetLength - 15);
+        var snippet = UpstreamResponseDiagnosticsHandler.ToSnippet(
+            $"<p>{prefix} ada.lovelace@education.gov.uk</p>");
+
+        Assert.NotNull(snippet);
+        Assert.True(snippet!.Length <= UpstreamResponseDiagnosticsHandler.MaxSnippetLength);
+        Assert.DoesNotContain("ada.lovelace", snippet);
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

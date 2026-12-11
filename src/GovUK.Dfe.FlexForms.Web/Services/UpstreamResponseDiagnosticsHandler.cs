@@ -11,7 +11,7 @@ namespace GovUK.Dfe.FlexForms.Web.Services;
 /// path (ids collapsed, no query string), the response's Content-Type, Server, X-Azure-Ref and
 /// x-ms-request-id headers, the API's ErrorId when the body is JSON, and a short text snippet when
 /// the body is not JSON: that is a gateway, firewall or proxy page, never the API.
-/// A failure the user will see (non-API body, 403, 5xx, transport error) gets the request's
+/// A failure the user will see (non-API body, 401, 403, 5xx, transport error) gets the request's
 /// <see cref="ErrorReference"/>; when the API sent an ErrorId, that becomes the reference.
 /// Registered for every IHttpClientFactory client in <c>Program.cs</c>.
 /// </summary>
@@ -80,15 +80,21 @@ public sealed partial class UpstreamResponseDiagnosticsHandler(
                       || (response.Content.Headers.ContentLength is null && contentType is not null);
         var isNonApi = hasBody && !isJson && contentType is not null;
 
-        var body = await TryReadBodyAsync(response, allowUnknownLength: isNonApi, cancellationToken);
+        var body = await TryReadBodyAsync(response, allowUnknownLength: isNonApi || isJson, cancellationToken);
         var apiErrorId = isJson ? TryReadErrorId(body) : null;
         var snippet = isNonApi ? ToSnippet(body) : null;
 
         var context = httpContextAccessor.HttpContext;
-        var userFacing = isNonApi || statusCode == 403 || statusCode >= 500;
+        var userFacing = isNonApi || statusCode is 401 or 403 || statusCode >= 500;
+        // If a JSON error body could not be read (for example larger than MaxBodyBytesToRead),
+        // defer assigning a fallback reference so downstream exception filters can still adopt
+        // the API's own ErrorId after the generated client parses the body.
+        var skippedJsonBody = isJson && hasBody && body is null;
         var reference = context is null
             ? null
-            : userFacing ? ErrorReference.GetOrCreate(context, apiErrorId) : ErrorReference.Get(context);
+            : userFacing && !skippedJsonBody
+                ? ErrorReference.GetOrCreate(context, apiErrorId)
+                : ErrorReference.Get(context);
 
         var level = isNonApi || statusCode >= 500
             ? LogLevel.Error
@@ -114,9 +120,9 @@ public sealed partial class UpstreamResponseDiagnosticsHandler(
 
     /// <summary>
     /// Buffers the body (so the generated client can still read it) and returns it. A body known to be
-    /// larger than <see cref="MaxBodyBytesToRead"/> is never read. A body of unknown length is read only
-    /// when it is not JSON (gateway pages are often sent without Content-Length): the client cannot parse
-    /// it anyway, so if it turns out too large and buffering fails, nothing the caller needed is lost.
+    /// larger than <see cref="MaxBodyBytesToRead"/> is never read. Unknown-length (chunked) error
+    /// responses are buffered up to <see cref="MaxBodyBytesToRead"/> so both gateway pages and chunked
+    /// JSON API errors (carrying <c>errorId</c>) are inspected before any fallback reference is minted.
     /// </summary>
     private static async Task<string?> TryReadBodyAsync(
         HttpResponseMessage response,
@@ -174,10 +180,11 @@ public sealed partial class UpstreamResponseDiagnosticsHandler(
 
         var text = Tags().Replace(body, " ");
         text = Whitespace().Replace(text, " ").Trim();
+        text = PiiMasking.MaskEmailsInText(text);
         if (text.Length > MaxSnippetLength)
             text = text[..MaxSnippetLength];
 
-        return PiiMasking.MaskEmailsInText(text);
+        return text;
     }
 
     private static string? GetHeader(HttpResponseMessage response, string name)

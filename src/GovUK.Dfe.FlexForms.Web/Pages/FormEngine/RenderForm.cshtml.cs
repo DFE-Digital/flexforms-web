@@ -158,8 +158,15 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.FormEngine
             }
 
             var state = CaptureWorkState();
-            var outcome = await _completeFormTask.ExecuteAsync(state);
-            ApplyWorkState(state);
+            FormEngineOutcome outcome;
+            try
+            {
+                outcome = await _completeFormTask.ExecuteAsync(state);
+            }
+            finally
+            {
+                ApplyWorkState(state);
+            }
             return MapOutcome(outcome);
         }
 
@@ -176,8 +183,15 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.FormEngine
 
             var state = CaptureWorkState();
             state.IsEditable = IsApplicationEditable();
-            var outcome = await _submitFormApplication.ExecuteAsync(state);
-            ApplyWorkState(state);
+            FormEngineOutcome outcome;
+            try
+            {
+                outcome = await _submitFormApplication.ExecuteAsync(state);
+            }
+            finally
+            {
+                ApplyWorkState(state);
+            }
             return MapOutcome(outcome);
         }
 
@@ -200,12 +214,20 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.FormEngine
 
             var state = CaptureWorkState();
             FormEngineOutcome outcome;
-            using (RequestTimings.Measure("save page"))
-                outcome = await _saveFormPage.ExecuteAsync(
-                    state,
-                    Request.Form.ToPostedFields(),
-                    Request.Form["IsTaskCompleted"].ToString());
-            ApplyWorkState(state);
+            try
+            {
+                using (RequestTimings.Measure("save page"))
+                    outcome = await _saveFormPage.ExecuteAsync(
+                        state,
+                        Request.Form.ToPostedFields(),
+                        Request.Form["IsTaskCompleted"].ToString());
+            }
+            finally
+            {
+                // Preserve resolved page/task state and posted answers so exception filters
+                // can re-render the form with an inline error if the API or gateway fails.
+                ApplyWorkState(state);
+            }
             return MapOutcome(outcome);
         }
 

@@ -42,6 +42,38 @@ public sealed partial class ErrorReferenceJourneyTests(FlexFormsWebHost host) : 
         Assert.Null(reloaded.Query("[data-error-reference]"));
     }
 
+    [Fact]
+    public async Task ASaveBlockedByTheGatewayFirewall_ReRendersTheFormWithChangesNotSavedAndErrorReference()
+    {
+        var applicant = TestUser.NewApplicant("gateway.blocked.save@alpha.example");
+        var reference = AllFeaturesTemplate.StubApplication(host.Api, applicant);
+        using var client = await host.SignInAsync(applicant);
+        var journey = await FormJourney.OpenAsync(client, reference, "conditional-navigation", "notes-question-page");
+        await journey.ChooseAndContinueAsync("Yes");
+        journey.ExpectPage("notes-page");
+
+        host.Api.RespondWithGatewayPage(
+            StubFlexFormsApi.Request("POST", "/v1/applications/*/responses", applicant),
+            403,
+            GatewayBlockPage,
+            priority: 0);
+
+        var form = journey.Page.FormWith("Data[notes]");
+        using var response = await journey.Page.SubmitAsync(
+            client,
+            form,
+            [new("Data[notes]", "My unsaved draft answer")]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var page = await HtmlPage.ParseAsync(journey.Page.Path, response);
+        Assert.Contains("Your changes could not be saved. Try again.", page.Text);
+        Assert.DoesNotContain("permission", page.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("My unsaved draft answer", page.Document.DocumentElement.OuterHtml);
+        var summaryRef = page.Query(".govuk-error-summary [data-error-reference]")?.GetAttribute("data-error-reference");
+        Assert.Matches(SixDigits(), summaryRef);
+        Assert.Contains($"quote error reference {summaryRef}", page.Text);
+    }
+
     /// <summary>Posts the upload form as a browser does: multipart, with its hidden fields and the file.</summary>
     private static Task<HttpResponseMessage> PostFileAsync(HttpClient client, IHtmlFormElement form, string fileName)
     {

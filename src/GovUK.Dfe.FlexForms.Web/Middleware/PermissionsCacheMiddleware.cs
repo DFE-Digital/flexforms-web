@@ -70,7 +70,11 @@ public class PermissionsCacheMiddleware(
                     // Real auth failure on a tenant-scoped page. /Error/* is excluded so a prior
                     // 404/400 redirect cannot reach here via a tenant-less Exchange-401.
                     ErrorReference.RedirectToErrorPage(
-                        context, "/Error/Forbidden", (ILogger?)logger ?? NullLogger.Instance, "Permissions refresh returned 401");
+                        context,
+                        "/Error/Forbidden",
+                        (ILogger?)logger ?? NullLogger.Instance,
+                        "Permissions refresh returned 401",
+                        ErrorReference.FromException(ex));
                     return;
                 }
                 catch (ExternalApplicationsException ex) when (ex.StatusCode == 403 && IsAuthenticationFailure(ex))

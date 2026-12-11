@@ -90,9 +90,14 @@ public static class ErrorReference
     /// Redirects to an <c>/Error/*</c> page from middleware, where no MVC result filter runs to carry the
     /// reference in TempData: the reference goes in the query string instead, and one log line records it.
     /// </summary>
-    public static string RedirectToErrorPage(HttpContext context, string errorPagePath, ILogger logger, string reason)
+    public static string RedirectToErrorPage(
+        HttpContext context,
+        string errorPagePath,
+        ILogger logger,
+        string reason,
+        string? preferred = null)
     {
-        var reference = GetOrCreate(context);
+        var reference = GetOrCreate(context, preferred);
         logger.LogWarning(
             "Redirecting to error page {ErrorPage}. ErrorId={ErrorId} Reason={Reason} Path={Path}",
             errorPagePath,

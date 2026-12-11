@@ -661,9 +661,10 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
 
             if (IsApplicationRequest(httpContext.Request.Path) && IsMutatingHttpMethod(httpContext.Request))
             {
+                if (page is BaseFormEngineModel formEnginePage && !formEnginePage.CanRenderForErrorDisplay())
+                    return new RedirectToPageResult("/Error/ServerError");
+
                 AddNonFieldError(page, ServiceErrorMessages.ChangesNotSaved);
-                if (page is BaseFormEngineModel formEnginePage)
-                    formEnginePage.EnsureFormStateForErrorDisplay();
                 return new PageResult();
             }
 
@@ -689,8 +690,8 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
                 // Fall through to page result with form state rehydrated when possible.
             }
 
-            if (page is BaseFormEngineModel formEnginePage)
-                formEnginePage.EnsureFormStateForErrorDisplay();
+            if (page is BaseFormEngineModel formEnginePage && !formEnginePage.CanRenderForErrorDisplay())
+                return new RedirectToPageResult("/Error/ServerError");
 
             return new PageResult();
         }
