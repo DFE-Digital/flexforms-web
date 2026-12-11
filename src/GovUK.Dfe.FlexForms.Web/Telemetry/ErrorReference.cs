@@ -72,6 +72,12 @@ public static class ErrorReference
             return current;
         }
 
+        if (context.Request.Query.TryGetValue(QueryKey, out var fromQuery) && IsValid(fromQuery.ToString()))
+        {
+            tempData?.Remove(TempDataKey);
+            return GetOrCreate(context, fromQuery.ToString());
+        }
+
         if (tempData is not null && tempData.ContainsKey(TempDataKey))
         {
             var carried = tempData[TempDataKey] as string;
@@ -79,9 +85,6 @@ public static class ErrorReference
             if (IsValid(carried))
                 return GetOrCreate(context, carried);
         }
-
-        if (context.Request.Query.TryGetValue(QueryKey, out var fromQuery) && IsValid(fromQuery.ToString()))
-            return GetOrCreate(context, fromQuery.ToString());
 
         return null;
     }

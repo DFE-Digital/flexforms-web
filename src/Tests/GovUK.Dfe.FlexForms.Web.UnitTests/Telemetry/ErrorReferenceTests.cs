@@ -101,6 +101,23 @@ public class ErrorReferenceTests
     }
 
     [Fact]
+    public void Resolve_PrefersQueryReferenceOverStaleTempData_AndDiscardsTempData()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?errorReference=222222");
+        var tempData = new TempDataDictionary(context, Substitute.For<ITempDataProvider>())
+        {
+            [ErrorReference.TempDataKey] = "111111"
+        };
+
+        var resolved = ErrorReference.Resolve(context, tempData);
+
+        Assert.Equal("222222", resolved);
+        Assert.Equal("222222", ErrorReference.Get(context));
+        Assert.False(tempData.ContainsKey(ErrorReference.TempDataKey));
+    }
+
+    [Fact]
     public void FromException_FindsTheApiErrorId_InAnInnerException()
     {
         var api = new ExternalApplicationsException<ExceptionResponse>(
