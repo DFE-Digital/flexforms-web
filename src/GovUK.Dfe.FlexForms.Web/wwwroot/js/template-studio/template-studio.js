@@ -2165,7 +2165,7 @@
                 value: task.autocompleteTaskWhenAllRequiredFieldsAnswered === true ? 'yes'
                     : task.autocompleteTaskWhenAllRequiredFieldsAnswered === false ? 'no' : 'inherit',
                 items: [
-                    { value: 'inherit', label: 'Use the template setting' },
+                    { value: 'inherit', label: 'Use the template setting (' + (doc.root.autocompleteTaskWhenAllRequiredFieldsAnswered === true ? 'Yes' : 'No') + ')' },
                     { value: 'yes', label: 'Yes' },
                     { value: 'no', label: 'No' }
                 ],
