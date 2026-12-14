@@ -1575,7 +1575,10 @@
                 key: options.key(item, index),
                 value: options.value(item, index),
                 actions: [
-                    { text: 'Change', hidden: name, onClick: function () { startEditing(options.editKey, index, options.firstInputId); } },
+                    { text: 'Change', hidden: name, onClick: function () {
+                        var draft = options.cloneOnEdit ? options.clone(item) : undefined;
+                        startEditing(options.editKey, index, options.firstInputId, draft);
+                    } },
                     index > 0 ? { text: 'Move up', hidden: name, onClick: function () { items.splice(index - 1, 0, items.splice(index, 1)[0]); moved(); } } : null,
                     index < items.length - 1 ? { text: 'Move down', hidden: name, onClick: function () { items.splice(index + 1, 0, items.splice(index, 1)[0]); moved(); } } : null,
                     { text: 'Remove', hidden: name, onClick: function () { items.splice(index, 1); moved(); } }
@@ -1599,7 +1602,8 @@
                         return;
                     }
                     if (draft) {
-                        items.push(draft);
+                        if (editing.isNewDraft) items.push(draft);
+                        else items[editing.index] = draft;
                         if (options.renumber) options.renumber();
                         markDirty();
                     }
@@ -1609,7 +1613,7 @@
         } else if (!options.max || items.length < options.max) {
             parts.push(button(options.addText, function () {
                 if (options.addOnDone) {
-                    startEditing(options.editKey, items.length, options.firstInputId, options.create());
+                    startEditing(options.editKey, items.length, options.firstInputId, options.create(), true);
                     return;
                 }
                 items.push(options.create());
@@ -1666,6 +1670,12 @@
                 addId: 'tpl-add-column',
                 addText: 'Add a column',
                 addOnDone: true,
+                cloneOnEdit: true,
+                clone: function (column) {
+                    return Object.assign({}, column, {
+                        collectionFields: Array.isArray(column.collectionFields) ? column.collectionFields.slice() : undefined
+                    });
+                },
                 validate: function (column) {
                     if (isFieldColumn(column) && !column.fieldId) return 'Choose an answer.';
                     if (Array.isArray(column.collectionFields) && !column.collectionFields.length) {
@@ -2552,8 +2562,8 @@
         return items;
     }
 
-    function startEditing(key, index, focusId, draft) {
-        editing = { key: key, index: index, draft: draft };
+    function startEditing(key, index, focusId, draft, isNewDraft) {
+        editing = { key: key, index: index, draft: draft, isNewDraft: !!isNewDraft };
         renderInspector();
         focusById(focusId);
     }

@@ -99,7 +99,7 @@ public sealed class DashboardApplicationsService(
                 .ToList()
             : [];
 
-        var templatesByVersion = new Dictionary<Guid, FormTemplate?>();
+        var templatesByVersion = new Dictionary<Guid, FormTemplate>();
         var applications = result.Items
             .Select(app =>
             {
@@ -113,17 +113,23 @@ public sealed class DashboardApplicationsService(
                     FormTemplate? version = null;
                     if (includeSchema && !string.IsNullOrWhiteSpace(app.TemplateSchema?.JsonSchema))
                     {
-                        if (!templatesByVersion.TryGetValue(app.TemplateVersionId, out version))
+                        if (app.TemplateVersionId != Guid.Empty
+                            && templatesByVersion.TryGetValue(app.TemplateVersionId, out var cachedVersion))
+                        {
+                            version = cachedVersion;
+                        }
+                        else
                         {
                             try
                             {
                                 version = JsonSerializer.Deserialize<FormTemplate>(app.TemplateSchema.JsonSchema);
+                                if (version is not null && app.TemplateVersionId != Guid.Empty)
+                                    templatesByVersion[app.TemplateVersionId] = version;
                             }
                             catch (JsonException ex)
                             {
                                 logger.LogWarning(ex, "Unable to read dashboard template version {TemplateVersionId}", app.TemplateVersionId);
                             }
-                            templatesByVersion[app.TemplateVersionId] = version;
                         }
                     }
                     customValues = fieldColumns.Where(c => c.CollectionTaskId is null).ToDictionary(

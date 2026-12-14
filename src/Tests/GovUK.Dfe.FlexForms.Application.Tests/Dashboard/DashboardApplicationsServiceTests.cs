@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Enums;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Request;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
@@ -153,6 +154,116 @@ public class DashboardApplicationsServiceTests
             Arg.Any<DateTime?>(),
             Arg.Any<ApplicationStatus?>(),
             Arg.Any<CancellationToken>());
+    }
+
+    private static ApplicationDto CreateCollectionApplication(
+        Guid templateId, Guid versionId, string versionNumber, string schemaFieldId, string answer)
+    {
+        var schema = $$"""
+            {
+              "templateId": "{{templateId}}",
+              "templateName": "Test",
+              "description": "Test",
+              "taskGroups": [{
+                "groupId": "contacts-group",
+                "groupName": "Contacts",
+                "groupOrder": 1,
+                "groupStatus": "NotStarted",
+                "tasks": [{
+                  "taskId": "contacts-task",
+                  "taskName": "Contacts",
+                  "taskOrder": 1,
+                  "taskStatus": "NotStarted",
+                  "summary": {
+                    "mode": "multiCollectionFlow",
+                    "flows": [{
+                      "fieldId": "contacts",
+                      "pages": [{
+                        "pageId": "contacts-page",
+                        "slug": "contacts",
+                        "title": "Contacts",
+                        "description": "",
+                        "pageOrder": 1,
+                        "fields": [{
+                          "fieldId": "{{schemaFieldId}}",
+                          "type": "text",
+                          "label": { "value": "Contact name" },
+                          "order": 1
+                        }]
+                      }]
+                    }]
+                  }
+                }]
+              }]
+            }
+            """;
+        var responseBody = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["contacts"] = new
+            {
+                value = JsonSerializer.Serialize(new[]
+                {
+                    new Dictionary<string, object> { ["contactName"] = new { value = answer } }
+                })
+            }
+        });
+        return new ApplicationDto
+        {
+            ApplicationId = Guid.NewGuid(),
+            ApplicationReference = $"REF-{versionNumber}",
+            TemplateVersionId = versionId,
+            TemplateSchema = new TemplateSchemaDto
+            {
+                TemplateId = templateId,
+                TemplateVersionId = versionId,
+                VersionNumber = versionNumber,
+                JsonSchema = schema
+            },
+            LatestResponse = new ApplicationResponseDetailsDto { ResponseBody = responseBody }
+        };
+    }
+
+    [Fact]
+    public async Task ListAsync_ShouldUseEachApplicationsSavedTemplateVersionForCollectionAnswers()
+    {
+        var templateId = Guid.NewGuid();
+        var firstVersionId = Guid.NewGuid();
+        var secondVersionId = Guid.NewGuid();
+        var apps = new[]
+        {
+            CreateCollectionApplication(templateId, firstVersionId, "1.0", "oldContactName", "Oak"),
+            CreateCollectionApplication(templateId, secondVersionId, "2.0", "contactName", "Elm")
+        };
+        _applications.GetMyApplicationsAsync(
+                Arg.Any<Guid?>(), Arg.Any<bool?>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<string>(),
+                Arg.Any<DateTime?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(),
+                Arg.Any<ApplicationStatus?>(), Arg.Any<CancellationToken>())
+            .Returns(new PagedResultOfApplicationDto { Items = apps, TotalPages = 1 });
+
+        var column = new DashboardColumn(
+            "collection:contacts:1", "Contacts", DashboardColumnKind.Field, "contacts", 10)
+        {
+            CollectionTaskId = "contacts-task",
+            CollectionFields = [new DashboardCollectionField("contactName", "contacts-page")]
+        };
+        var result = await _service.ListAsync(new DashboardApplicationListQuery
+        {
+            TemplateId = templateId,
+            Scope = DashboardApplicationListScope.Mine,
+            IncludeCustomColumns = true,
+            Columns = [column]
+        });
+
+        var firstApplication = Assert.Single(
+            result.Applications, app => app.Application.TemplateVersionId == firstVersionId);
+        var secondApplication = Assert.Single(
+            result.Applications, app => app.Application.TemplateVersionId == secondVersionId);
+        Assert.Empty(firstApplication.CollectionColumnValues[column.Key]);
+        Assert.Equal(["Elm"], secondApplication.CollectionColumnValues[column.Key]);
+        await _applications.Received(1).GetMyApplicationsAsync(
+            templateId, true, Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<string>(),
+            Arg.Any<DateTime?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(),
+            Arg.Any<ApplicationStatus?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
