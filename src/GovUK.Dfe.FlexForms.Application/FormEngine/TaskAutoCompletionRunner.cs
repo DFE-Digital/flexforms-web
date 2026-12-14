@@ -113,11 +113,17 @@ public sealed class TaskAutoCompletionRunner(
         }
     }
 
-    private static bool HasLinkedAutoCompletingTask(Domain.Models.FormTemplate template, IReadOnlySet<string> savedIds) =>
-        savedIds.Count > 0
-        && template.TaskGroups.SelectMany(g => g.Tasks).Any(task =>
+    private static bool HasLinkedAutoCompletingTask(Domain.Models.FormTemplate template, IReadOnlySet<string> savedIds)
+    {
+        if (savedIds.Count == 0)
+            return false;
+
+        var triggeredConditionalRule = Services.TaskAutoCompletionService.AnyConditionalRuleTriggered(template, savedIds);
+        return template.TaskGroups.SelectMany(g => g.Tasks).Any(task =>
             task.IsAutoCompleteEnabled(template)
-            && task.Summary?.DerivedFlows?.Any(f => savedIds.Contains(f.SourceFieldId)) == true);
+            && (triggeredConditionalRule
+                || task.Summary?.DerivedFlows?.Any(f => savedIds.Contains(f.SourceFieldId)) == true));
+    }
 
     private static List<DomainTask> FindTasksOwningFields(Domain.Models.FormTemplate template, IReadOnlySet<string> fieldIds)
     {

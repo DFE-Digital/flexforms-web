@@ -24,7 +24,7 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// <summary>
     /// Gets all required fields for a task
     /// </summary>
-    public List<string> GetRequiredFieldsForTask(Task task, FormTemplate template, Func<string, bool>? isFieldHidden = null)
+    public List<string> GetRequiredFieldsForTask(Task task, FormTemplate template, Func<string, bool>? isFieldHidden = null, Func<string, bool>? isPageHidden = null)
     {
         var requiredFields = new List<string>();
 
@@ -36,6 +36,7 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
         foreach (var page in task.Pages)
         {
             if (page?.Fields == null) continue;
+            if (isPageHidden != null && isPageHidden(page.PageId)) continue;
 
             foreach (var field in page.Fields)
             {
@@ -63,11 +64,11 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// <summary>
     /// Validates that all required fields in a task have values
     /// </summary>
-    public List<string> GetMissingRequiredFields(Task task, FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null)
+    public List<string> GetMissingRequiredFields(Task task, FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null, Func<string, bool>? isPageHidden = null)
     {
         var missingFields = new List<string>();
         
-        var requiredFields = GetRequiredFieldsForTask(task, template, isFieldHidden);
+        var requiredFields = GetRequiredFieldsForTask(task, template, isFieldHidden, isPageHidden);
 
         foreach (var fieldId in requiredFields)
         {
@@ -83,7 +84,7 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// <summary>
     /// Validates that all required fields in a task have values and returns custom error messages
     /// </summary>
-    public Dictionary<string, string> GetMissingRequiredFieldsWithMessages(Task task, FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null)
+    public Dictionary<string, string> GetMissingRequiredFieldsWithMessages(Task task, FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null, Func<string, bool>? isPageHidden = null)
     {
         var missingFieldsWithMessages = new Dictionary<string, string>();
         
@@ -95,6 +96,7 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
         foreach (var page in task.Pages)
         {
             if (page?.Fields == null) continue;
+            if (isPageHidden != null && isPageHidden(page.PageId)) continue;
 
             foreach (var field in page.Fields)
             {

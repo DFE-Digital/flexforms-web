@@ -26,7 +26,8 @@ public static class TaskCompletionCriteria
             task,
             template,
             formData,
-            visibility.IsFieldHidden);
+            visibility.IsFieldHidden,
+            visibility.IsPageHidden);
 
         errorLines.AddRange(missingFieldsWithMessages.Values);
 
@@ -60,24 +61,25 @@ public static class TaskCompletionCriteria
 
             foreach (var item in items)
             {
-                var requiredFieldIds = flow.Pages
-                    .Where(p => p?.Fields != null)
+                var visiblePages = flow.Pages
+                    .Where(page => page?.Fields != null && !visibility.IsPageHiddenForItem(page.PageId, item))
+                    .ToList();
+
+                var requiredFieldIds = visiblePages
                     .SelectMany(p => p.Fields)
                     .Where(f => fieldRequirementService.IsFieldRequired(f, template))
                     .Select(f => f.FieldId)
                     .ToList();
                 visibility.EnsureItemFieldVisibility(item, requiredFieldIds);
 
-                var itemHasMissingFields = flow.Pages
-                    .Where(page => page?.Fields != null)
+                var itemHasMissingFields = visiblePages
                     .SelectMany(page => page.Fields)
                     .Where(field => fieldRequirementService.IsFieldRequired(field, template))
                     .Where(field => !visibility.IsFieldHiddenForItem(field.FieldId, item))
                     .Any(field =>
                     {
                         var hasValue = item.TryGetValue(field.FieldId, out var val)
-                                       && val != null
-                                       && !string.IsNullOrWhiteSpace(val.ToString());
+                                       && TaskDataPresence.HasValue(val);
                         return !hasValue;
                     });
 

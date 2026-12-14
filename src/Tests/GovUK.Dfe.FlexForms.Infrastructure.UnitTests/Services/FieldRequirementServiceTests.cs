@@ -180,6 +180,32 @@ public class FieldRequirementServiceTests
         Assert.Empty(missing);
     }
 
+    [Fact]
+    public void GetMissingRequiredFieldsWithMessages_skips_hidden_pages()
+    {
+        var task = new TaskModel
+        {
+            TaskId = "t1",
+            TaskName = "T",
+            TaskOrder = 1,
+            TaskStatusString = "NotStarted",
+            Pages =
+            [
+                Page("visible-page", [Field("f1", required: true)]),
+                Page("hidden-page", [Field("f2", required: true)])
+            ]
+        };
+
+        var missing = _service.GetMissingRequiredFieldsWithMessages(
+            task,
+            Template("optional"),
+            new Dictionary<string, object> { ["f1"] = "answered" },
+            isFieldHidden: null,
+            isPageHidden: pageId => pageId == "hidden-page");
+
+        Assert.Empty(missing);
+    }
+
     private static FormTemplate Template(string policy) =>
         new()
         {

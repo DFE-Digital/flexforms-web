@@ -15,7 +15,7 @@ public class TaskCompletionCriteriaTests
     public TaskCompletionCriteriaTests()
     {
         _requirements.GetMissingRequiredFieldsWithMessages(
-                Arg.Any<TaskModel>(), Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>())
+                Arg.Any<TaskModel>(), Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>(), Arg.Any<Func<string, bool>?>())
             .Returns(new Dictionary<string, string>());
         _requirements.IsFieldRequired(Arg.Any<Field>(), Arg.Any<FormTemplate>()).Returns(true);
     }
@@ -70,7 +70,7 @@ public class TaskCompletionCriteriaTests
     public void Returns_message_for_missing_required_field()
     {
         var task = NewTask();
-        _requirements.GetMissingRequiredFieldsWithMessages(task, Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>())
+        _requirements.GetMissingRequiredFieldsWithMessages(task, Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>(), Arg.Any<Func<string, bool>?>())
             .Returns(new Dictionary<string, string> { ["f1"] = "Enter f1" });
 
         var errors = Collect(task, new());
@@ -79,19 +79,34 @@ public class TaskCompletionCriteriaTests
     }
 
     [Fact]
-    public void Passes_visibility_predicate_that_treats_hidden_fields_as_hidden()
+    public void Passes_visibility_predicates_that_treat_hidden_fields_and_pages_as_hidden()
     {
         var task = NewTask();
-        Func<string, bool>? captured = null;
-        _requirements.GetMissingRequiredFieldsWithMessages(task, Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Do<Func<string, bool>?>(f => captured = f))
+        Func<string, bool>? capturedField = null;
+        Func<string, bool>? capturedPage = null;
+        _requirements.GetMissingRequiredFieldsWithMessages(
+                task,
+                Arg.Any<FormTemplate>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Do<Func<string, bool>?>(f => capturedField = f),
+                Arg.Do<Func<string, bool>?>(p => capturedPage = p))
             .Returns(new Dictionary<string, string>());
-        var state = new FormConditionalState { FieldVisibility = { ["hidden"] = false, ["shown"] = true } };
+        var state = new FormConditionalState
+        {
+            FieldVisibility = { ["hidden"] = false, ["shown"] = true },
+            PageVisibility = { ["hidden-page"] = false, ["shown-page"] = true },
+            SkippedPages = { "skipped-page" }
+        };
 
         Collect(task, new(), state);
 
-        Assert.NotNull(captured);
-        Assert.True(captured!("hidden"));
-        Assert.False(captured("shown"));
+        Assert.NotNull(capturedField);
+        Assert.True(capturedField!("hidden"));
+        Assert.False(capturedField("shown"));
+        Assert.NotNull(capturedPage);
+        Assert.True(capturedPage!("hidden-page"));
+        Assert.True(capturedPage("skipped-page"));
+        Assert.False(capturedPage("shown-page"));
     }
 
     [Fact]
@@ -128,6 +143,53 @@ public class TaskCompletionCriteriaTests
         var data = new Dictionary<string, object> { ["people"] = """[{"name":"A"}]""" };
 
         var errors = Collect(NewTask(MultiFlow()), data);
+
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    public void Returns_error_when_item_required_field_is_empty_json_container(string emptyJson)
+    {
+        var data = new Dictionary<string, object> { ["people"] = $$"""[{"name":"{{emptyJson}}"}]""" };
+
+        var errors = Collect(NewTask(MultiFlow()), data);
+
+        Assert.Equal(["Complete all required questions for each item in People"], errors);
+    }
+
+    [Fact]
+    public void Ignores_required_fields_on_item_hidden_collection_page()
+    {
+        var summary = MultiFlow();
+        summary.Flows![0].Pages.Add(new Page
+        {
+            PageId = "fp2", Title = "Hidden", Slug = "fp2", Description = "d", PageOrder = 2,
+            Fields = [new Field { FieldId = "extra", Type = "text", Label = new Label { Value = "Extra" }, Order = 1 }]
+        });
+        var task = NewTask(summary);
+        var template = NewTemplate(task);
+        template.ConditionalLogic =
+        [
+            new ConditionalLogic
+            {
+                Id = "r1",
+                Enabled = true,
+                ConditionGroup = new ConditionGroup
+                {
+                    LogicalOperator = "AND",
+                    Conditions = [new Condition { TriggerField = "name", Operator = "equals", Value = "show" }]
+                },
+                AffectedElements = [new AffectedElement { ElementId = "fp2", ElementType = "page", Action = "show" }]
+            }
+        ];
+        _conditional.ApplyConditionalLogicAsync(template, Arg.Any<Dictionary<string, object>>(), Arg.Any<ConditionalLogicContext?>())
+            .Returns(new FormConditionalState { PageVisibility = { ["fp2"] = false } });
+        var visibility = new FormEngineVisibilityEvaluator(template, new FormConditionalState(), _conditional, "p1", "t1", NullLogger.Instance);
+        var data = new Dictionary<string, object> { ["people"] = """[{"name":"A"}]""" };
+
+        var errors = TaskCompletionCriteria.CollectErrors(task, template, data, visibility, _requirements, NullLogger.Instance);
 
         Assert.Empty(errors);
     }

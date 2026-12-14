@@ -51,15 +51,22 @@ public sealed class TaskAutoCompletionService(
         if (savedIds.Count == 0)
             return;
 
+        var triggeredConditionalRule = AnyConditionalRuleTriggered(template, savedIds);
         foreach (var task in template.TaskGroups.SelectMany(g => g.Tasks))
         {
             var linked = task.Summary?.DerivedFlows?.Any(f => savedIds.Contains(f.SourceFieldId)) == true;
-            if (!linked)
+            if (!linked && !triggeredConditionalRule)
                 continue;
 
             await EvaluateAsync(applicationId, task, template, formData, applicationStatus, visibilityForTask(task), cancellationToken);
         }
     }
+
+    internal static bool AnyConditionalRuleTriggered(FormTemplate template, IReadOnlySet<string> savedIds) =>
+        savedIds.Count > 0
+        && template.ConditionalLogic?.Any(rule =>
+            rule.Enabled
+            && rule.ConditionGroup?.Conditions?.Any(c => savedIds.Contains(c.TriggerField)) == true) == true;
 
     private bool IsTaskComplete(
         DomainTask task,

@@ -106,7 +106,7 @@ public sealed class DraftFormPreviewService(
         var problems = new List<string>();
 
         if (task.Pages is { Count: > 0 })
-            problems.AddRange(fieldRequirementService.GetMissingRequiredFieldsWithMessages(task, template, data, visibility.IsFieldHidden).Values);
+            problems.AddRange(fieldRequirementService.GetMissingRequiredFieldsWithMessages(task, template, data, visibility.IsFieldHidden, visibility.IsPageHidden).Values);
 
         var taskTitle = string.IsNullOrWhiteSpace(task.TaskName) ? "this section" : task.TaskName;
         foreach (var flow in task.Summary?.Flows ?? [])
@@ -117,16 +117,17 @@ public sealed class DraftFormPreviewService(
             if (items.Count < requiredMin)
                 problems.Add($"Add at least {requiredMin} item(s) to {flowTitle}");
 
-            var requiredFields = (flow.Pages ?? [])
-                .SelectMany(flowPage => flowPage.Fields ?? [])
-                .Where(field => fieldRequirementService.IsFieldRequired(field, template))
-                .ToList();
             var incomplete = items.Any(item =>
             {
+                var requiredFields = (flow.Pages ?? [])
+                    .Where(flowPage => flowPage?.Fields != null && !visibility.IsPageHiddenForItem(flowPage.PageId, item))
+                    .SelectMany(flowPage => flowPage.Fields)
+                    .Where(field => fieldRequirementService.IsFieldRequired(field, template))
+                    .ToList();
                 visibility.EnsureItemFieldVisibility(item, requiredFields.Select(field => field.FieldId));
                 return requiredFields
                     .Where(field => !visibility.IsFieldHiddenForItem(field.FieldId, item))
-                    .Any(field => !item.TryGetValue(field.FieldId, out var value) || string.IsNullOrWhiteSpace(value?.ToString()));
+                    .Any(field => !item.TryGetValue(field.FieldId, out var value) || !TaskDataPresence.HasValue(value));
             });
             if (incomplete)
                 problems.Add($"Complete all required questions for each item in {flowTitle}");

@@ -53,7 +53,7 @@ public class TaskAutoCompletionServiceTests
     private void Arrange(TaskModel task, FormTemplate template, TaskStatusModel current, List<string> required, List<string> missing)
     {
         _requirements.GetRequiredFieldsForTask(task, template, Arg.Any<Func<string, bool>?>()).Returns(required);
-        _requirements.GetMissingRequiredFieldsWithMessages(task, template, Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>()).Returns(missing.ToDictionary(m => m, m => "missing " + m));
+        _requirements.GetMissingRequiredFieldsWithMessages(task, template, Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>(), Arg.Any<Func<string, bool>?>()).Returns(missing.ToDictionary(m => m, m => "missing " + m));
         _state.CalculateTaskStatus(task.TaskId, template, Arg.Any<Dictionary<string, object>>(), AppId, Arg.Any<string?>()).Returns(current);
     }
 
@@ -268,5 +268,35 @@ public class TaskAutoCompletionServiceTests
         Assert.Same(linked, passedToFactory);
         await _state.Received(1).SaveTaskStatusAsync(AppId, "t1", Arg.Any<TaskStatusModel>());
         await _state.DidNotReceive().SaveTaskStatusAsync(AppId, "t2", Arg.Any<TaskStatusModel>());
+    }
+
+    [Fact]
+    public async Task EvaluateLinkedTasksAsync_evaluates_tasks_when_saved_field_triggers_conditional_rule()
+    {
+        var taskA = NewTask(true);
+        taskA.TaskId = "t1";
+        var taskB = NewTask(true);
+        taskB.TaskId = "t2";
+        var template = NewTemplate(null, taskA, taskB);
+        template.ConditionalLogic =
+        [
+            new ConditionalLogic
+            {
+                Id = "r1",
+                Enabled = true,
+                ConditionGroup = new ConditionGroup
+                {
+                    LogicalOperator = "AND",
+                    Conditions = [new Condition { TriggerField = "trigger", Operator = "equals", Value = "yes" }]
+                },
+                AffectedElements = [new AffectedElement { ElementId = "f1", ElementType = "field", Action = "show" }]
+            }
+        ];
+        Arrange(taskA, template, TaskStatusModel.InProgress, ["f1"], []);
+        Arrange(taskB, template, TaskStatusModel.Completed, ["f1"], ["f1"]);
+
+        await _service.EvaluateLinkedTasksAsync(AppId, template, new() { ["f1"] = "a" }, ["trigger"], "InProgress", _ => Visibility);
+
+        await _state.Received(1).SaveTaskStatusAsync(AppId, "t2", TaskStatusModel.InProgress);
     }
 }
