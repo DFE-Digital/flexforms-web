@@ -200,7 +200,7 @@ The applications dashboard shows default columns until you choose your own.
 1. Select **Choose the columns**. The default columns are added so you can change them.
 2. Use **Change**, **Move up**, **Move down** and **Remove** on each column.
 3. Select **Add a column** to add one, then choose:
-   - **An answer**: pick the answer and give the column a heading; or
+   - **An answer**: pick one answer (or select **Add another answer** if the column can come from different conditional questions, such as different organisation types in a repeatable list) and give the column a heading. When an application has multiple values for that column, the dashboard shows them as a bullet list; a single value is shown as plain text; or
    - **Something built in**: reference, date started, date submitted, status or action. **Lead applicant name** and **Lead applicant email** are also available. They are not added when you select **Choose the columns**.
 4. Select **Done**.
 

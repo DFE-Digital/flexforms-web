@@ -167,6 +167,45 @@ public class DashboardColumnResolverTests
         Assert.All(columns, c => Assert.Equal(DashboardColumnKind.System, c.Kind));
     }
 
+    [Fact]
+    public void Resolve_SupportsMultipleFieldIds_AndInfersFieldKind()
+    {
+        var template = CreateTemplate(new DashboardConfiguration
+        {
+            Columns =
+            [
+                new DashboardColumnDefinition { Type = "system", Id = "reference", Order = 10 },
+                new DashboardColumnDefinition
+                {
+                    Header = "Organisation",
+                    FieldIds =
+                    [
+                        "visitOrganisations.incomingTrustsSearch-field-flow",
+                        "visitOrganisations.academiesSearch",
+                        " visitOrganisations.academiesSearch ",
+                        "visitOrganisations.organisation-other-type-field"
+                    ],
+                    Order = 20
+                },
+                new DashboardColumnDefinition { Type = "system", Id = "action", Order = 30 }
+            ]
+        });
+
+        var columns = DashboardColumnResolver.Resolve(template);
+
+        var orgCol = columns[1];
+        Assert.Equal(DashboardColumnKind.Field, orgCol.Kind);
+        Assert.Equal("Organisation", orgCol.Header);
+        Assert.Equal("visitOrganisations.incomingTrustsSearch-field-flow", orgCol.FieldId);
+        Assert.Equal(
+            [
+                "visitOrganisations.incomingTrustsSearch-field-flow",
+                "visitOrganisations.academiesSearch",
+                "visitOrganisations.organisation-other-type-field"
+            ],
+            orgCol.ResolvedFieldIds);
+    }
+
     private static FormTemplate CreateTemplate(DashboardConfiguration? dashboard) =>
         new()
         {

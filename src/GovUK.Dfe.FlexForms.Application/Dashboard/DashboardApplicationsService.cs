@@ -97,13 +97,21 @@ public sealed class DashboardApplicationsService(
             {
                 IReadOnlyDictionary<string, string> customValues =
                     new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                IReadOnlyDictionary<string, IReadOnlyList<string>> customValueLists =
+                    new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
                 if (fieldColumns.Count > 0)
                 {
                     var formData = DashboardAnswerReader.ParseFormData(app.LatestResponse?.ResponseBody);
-                    customValues = fieldColumns.ToDictionary(
+                    var valueLists = fieldColumns.ToDictionary(
                         c => c.Key,
-                        c => DashboardAnswerReader.GetDisplayValue(c.FieldId!, formData),
+                        c => DashboardAnswerReader.GetDisplayValues(c.ResolvedFieldIds, formData),
+                        StringComparer.OrdinalIgnoreCase);
+
+                    customValueLists = valueLists;
+                    customValues = valueLists.ToDictionary(
+                        kvp => kvp.Key,
+                        kvp => string.Join(", ", kvp.Value),
                         StringComparer.OrdinalIgnoreCase);
                 }
 
@@ -114,7 +122,8 @@ public sealed class DashboardApplicationsService(
                         app,
                         query.CustomStatuses,
                         logger),
-                    CustomColumnValues = customValues
+                    CustomColumnValues = customValues,
+                    CustomColumnValueLists = customValueLists
                 };
             })
             .OrderByDescending(a => a.DateCreated)
