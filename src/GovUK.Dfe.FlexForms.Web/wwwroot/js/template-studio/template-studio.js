@@ -1591,8 +1591,26 @@
         return parts;
     }
 
+    function columnFieldIds(column) {
+        if (Array.isArray(column.fieldIds) && column.fieldIds.length) {
+            return column.fieldIds.slice();
+        }
+        return column.fieldId ? [column.fieldId] : [];
+    }
+
+    function setColumnFieldIds(column, ids) {
+        if (ids.length <= 1) {
+            column.fieldId = ids[0] || '';
+            delete column.fieldIds;
+        } else {
+            column.fieldIds = ids;
+            delete column.fieldId;
+        }
+    }
+
     function isFieldColumn(column) {
-        return column.type === 'field' || (!column.type && !!column.fieldId);
+        return column.type === 'field'
+            || (!column.type && (!!column.fieldId || (Array.isArray(column.fieldIds) && column.fieldIds.length > 0)));
     }
 
     function startCustomising(text, buttonText, id, start) {
@@ -1638,16 +1656,24 @@
                 emptyText: 'There are no columns.',
                 renumber: function () { columns.forEach(function (column, index) { column.order = (index + 1) * 10; }); },
                 key: function (column) {
-                    return column.header || (isFieldColumn(column) ? column.fieldId || 'Answer not chosen' : choiceLabel(BUILT_IN_COLUMNS, column.id));
+                    var ids = isFieldColumn(column) ? columnFieldIds(column).filter(Boolean) : [];
+                    return column.header || (isFieldColumn(column) ? ids[0] || 'Answer not chosen' : choiceLabel(BUILT_IN_COLUMNS, column.id));
                 },
                 value: function (column) {
                     if (!isFieldColumn(column)) return 'Built in: ' + choiceLabel(BUILT_IN_COLUMNS, column.id);
-                    if (listTitleFor(column.fieldId)) return 'The whole list "' + listTitleFor(column.fieldId) + '": choose a question in it';
-                    return 'Answer: ' + (column.fieldId ? choiceLabel(choices, column.fieldId) : 'not chosen');
+                    var ids = columnFieldIds(column).filter(Boolean);
+                    if (!ids.length) return 'Answer: not chosen';
+                    var wholeList = ids.find(function (id) { return !!listTitleFor(id); });
+                    if (wholeList) return 'The whole list "' + listTitleFor(wholeList) + '": choose a question in it';
+                    var labels = ids.map(function (id) { return choiceLabel(choices, id); });
+                    return (labels.length > 1 ? 'Answers: ' : 'Answer: ') + labels.join(', ');
                 },
                 create: function () { return { type: 'field', fieldId: '', header: '', order: 0 }; },
                 form: function (column) {
                     var showsAnswer = isFieldColumn(column);
+                    var ids = showsAnswer ? columnFieldIds(column) : [];
+                    if (showsAnswer && !ids.length) ids = [''];
+                    var wholeListId = showsAnswer ? ids.find(function (id) { return !!listTitleFor(id); }) : null;
                     return [
                         radios({
                             name: 'tpl-column-type', legend: 'What does the column show?', inline: true, value: showsAnswer ? 'field' : 'system',
@@ -1656,23 +1682,60 @@
                                 column.type = value;
                                 if (value === 'system') {
                                     delete column.fieldId;
+                                    delete column.fieldIds;
                                     column.id = column.id || 'reference';
                                 } else {
                                     delete column.id;
-                                    column.fieldId = column.fieldId || '';
+                                    if (!columnFieldIds(column).length) column.fieldId = '';
                                 }
                                 markDirty();
                                 renderInspector();
                             }
                         }),
-                        showsAnswer && listTitleFor(column.fieldId) ? wholeListWarning(column.fieldId) : null,
+                        wholeListId ? wholeListWarning(wholeListId) : null,
                         showsAnswer
-                            ? groupedSelect({
-                                id: 'tpl-column-field', label: 'Answer', value: listTitleFor(column.fieldId) ? '' : column.fieldId,
-                                hint: 'Questions are grouped by task, and by the repeatable list they are in.',
-                                items: [{ value: '', label: 'Choose an answer' }].concat(choices),
-                                onChange: function (value) { column.fieldId = value; markDirty(); renderInspector(); }
-                            })
+                            ? h('div', { class: 'govuk-form-group' },
+                                ids.map(function (fieldId, idx) {
+                                    return h('div', { class: 'govuk-!-margin-bottom-2' }, [
+                                        groupedSelect({
+                                            id: idx === 0 ? 'tpl-column-field' : 'tpl-column-field-' + idx,
+                                            label: ids.length > 1 ? 'Answer ' + (idx + 1) : 'Answer',
+                                            value: listTitleFor(fieldId) ? '' : fieldId,
+                                            hint: idx === 0
+                                                ? 'Questions are grouped by task, and by the repeatable list they are in. Add more than one answer when the column can come from different conditional questions; multiple values show as a bullet list.'
+                                                : null,
+                                            items: [{ value: '', label: 'Choose an answer' }].concat(choices),
+                                            onChange: function (value) {
+                                                var next = ids.slice();
+                                                next[idx] = value;
+                                                setColumnFieldIds(column, next);
+                                                markDirty();
+                                                renderInspector();
+                                            }
+                                        }),
+                                        ids.length > 1
+                                            ? h('p', { class: 'govuk-body-s govuk-!-margin-top-1 govuk-!-margin-bottom-2' }, actionLink({
+                                                text: 'Remove answer ' + (idx + 1),
+                                                onClick: function () {
+                                                    var next = ids.slice();
+                                                    next.splice(idx, 1);
+                                                    setColumnFieldIds(column, next);
+                                                    markDirty();
+                                                    renderInspector();
+                                                }
+                                            }))
+                                            : null
+                                    ]);
+                                }).concat([
+                                    button('Add another answer', function () {
+                                        var next = ids.slice();
+                                        next.push('');
+                                        setColumnFieldIds(column, next);
+                                        markDirty();
+                                        renderInspector();
+                                    }, 'secondary', 'tpl-column-add-field')
+                                ])
+                            )
                             : selectInput({
                                 id: 'tpl-column-system', label: 'Built-in column', value: column.id, items: BUILT_IN_COLUMNS,
                                 onChange: function (value) { column.id = value; markDirty(); }

@@ -202,10 +202,11 @@ The applications dashboard always uses column **headings** from the **latest pub
 | Property | Purpose |
 |----------|---------|
 | `columns` | Ordered list of columns. When omitted, the default system columns are used. |
-| `type` | `"system"` or `"field"`. If omitted and `fieldId` is set, treated as `"field"`. |
+| `type` | `"system"` or `"field"`. If omitted and `fieldId` or `fieldIds` is set, treated as `"field"`. |
 | `id` | System column id: `reference`, `dateStarted`, `dateSubmitted`, `status`, `action`. Optional, and not in the default set: `leadApplicantName`, `leadApplicantEmail`. |
 | `fieldId` | Stable answer key for a field column. **Do not rename casually** — it is the contract across versions. |
-| `header` | Column heading. Required for field columns (falls back to `fieldId` if blank). Optional override for system columns. |
+| `fieldIds` | Optional array of stable answer keys for a field column when the value can come from more than one conditional question (for example, different organisation-type fields inside a repeatable list). Takes precedence over `fieldId` when non-empty. |
+| `header` | Column heading. Required for field columns (falls back to the first `fieldId` if blank). Optional override for system columns. |
 | `order` | Lower first. If omitted, array order is used (`10`, `20`, …). |
 
 **Rules**
@@ -222,9 +223,24 @@ Answers inside a `multiCollectionFlow` are stored under the **flow** `fieldId` a
 
 | `fieldId` | Result |
 |-----------|--------|
-| `incomingTrustsSearch-field-flow` | Finds that field in each collection item; complex search JSON uses `.name` (or title/label) for display. Multiple items are joined with `, `. |
+| `incomingTrustsSearch-field-flow` | Finds that field in each collection item; complex search JSON uses `.name` (or title/label) for display. A single item renders as plain text; multiple items render as a bullet list on the dashboard. |
 | `incomingTrustsSearch-field-flow.name` | Same, but forces a nested property (same pattern as `itemTitleBinding`). Use this for any child of a complex/autocomplete object (`ukprn`, `companiesHouseNumber`, etc.). |
 | `detailsOfIncomingTrust.incomingTrustsSearch-field-flow` | Explicit path: collection → nested field. |
+
+When a repeatable list has mutually exclusive conditional fields (for example, different organisation-name questions depending on organisation type), use `fieldIds` with each candidate path under the same collection. Each item in the list contributes its first non-empty matching field, rendered as plain text for one item or a bullet list for multiple items:
+
+```json
+{
+  "type": "field",
+  "header": "Organisation",
+  "fieldIds": [
+    "visitOrganisations.incomingTrustsSearch-field-flow",
+    "visitOrganisations.academiesSearch",
+    "visitOrganisations.organisation-other-type-field"
+  ],
+  "order": 40
+}
+```
 
 Example (trust search inside “Trust details” flow):
 
