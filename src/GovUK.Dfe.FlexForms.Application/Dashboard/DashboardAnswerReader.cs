@@ -248,14 +248,10 @@ public static class DashboardAnswerReader
 
         if (raw is string s)
         {
-            var trimmed = NormalizeJsonText(s);
-            if (!trimmed.StartsWith('['))
-                return false;
-
             try
             {
-                using var doc = JsonDocument.Parse(trimmed);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                using var doc = ParseCollectionJson(s, '[');
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array)
                     return false;
 
                 items = ParseItemArray(doc.RootElement);
@@ -346,14 +342,10 @@ public static class DashboardAnswerReader
 
         if (raw is string s)
         {
-            var trimmed = NormalizeJsonText(s);
-            if (!trimmed.StartsWith('{'))
-                return false;
-
             try
             {
-                using var doc = JsonDocument.Parse(trimmed);
-                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                using var doc = ParseCollectionJson(s, '{');
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object)
                     return false;
 
                 item = JsonElementToDictionary(doc.RootElement);
@@ -366,6 +358,29 @@ public static class DashboardAnswerReader
         }
 
         return false;
+    }
+
+    public static IReadOnlyList<IReadOnlyDictionary<string, object>> GetCollectionItems(
+        string fieldId, IReadOnlyDictionary<string, object> formData) =>
+        formData.TryGetValue(fieldId, out var raw) && TryGetCollectionItems(raw, out var items) ? items : [];
+
+    private static JsonDocument? ParseCollectionJson(string value, char openingCharacter)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.StartsWith(openingCharacter))
+        {
+            try
+            {
+                return JsonDocument.Parse(trimmed);
+            }
+            catch (JsonException)
+            {
+                // Some stored collections need HTML decoding before they can be parsed.
+            }
+        }
+
+        var normalized = NormalizeJsonText(trimmed);
+        return normalized.StartsWith(openingCharacter) ? JsonDocument.Parse(normalized) : null;
     }
 
     private static Dictionary<string, object> JsonElementToDictionary(JsonElement element)

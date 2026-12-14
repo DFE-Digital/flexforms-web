@@ -1497,7 +1497,7 @@
     // Questions that can be picked as an answer. With a scope, the questions inside lists and repeated pages are
     // limited to the one list (or repeated pages) the caller sits in: they are stored inside that list, so nothing
     // outside it can read them. Without a scope every question is offered.
-    function answerChoices(scope) {
+    function answerChoices(scope, includeCollectionChoices) {
         var choices = [];
         function addQuestions(pages, group) {
             (pages || []).forEach(function (page) {
@@ -1507,13 +1507,22 @@
                 });
             });
         }
+        if (scope && scope.onlyFlow) {
+            addQuestions(scope.flow.pages);
+            return choices;
+        }
         doc.eachTask(function (task) {
             var taskName = task.taskName || task.taskId;
             var summary = task.summary || {};
             addQuestions(task.pages, taskName);
             (summary.flows || []).forEach(function (flow) {
                 if (scope && flow !== scope.flow) return;
-                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)');
+                var group = taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)';
+                var start = choices.length;
+                addQuestions(flow.pages, group);
+                if (includeCollectionChoices && flow.fieldId && choices.length > start) {
+                    choices.push({ value: 'collection:' + flow.fieldId, label: 'Select multiple', group: group, flow: flow });
+                }
             });
             (summary.derivedFlows || []).forEach(function (flow) {
                 if (scope && flow !== scope.flow) return;
@@ -1574,14 +1583,35 @@
             };
         });
         var parts = [items.length ? summaryList(rows) : h('p', { class: 'govuk-body', text: options.emptyText })];
-        if (isEditing(options.editKey) && items[editing.index]) {
+        var draft = isEditing(options.editKey) && editing.draft;
+        if (isEditing(options.editKey) && (draft || items[editing.index])) {
+            var currentItem = draft || items[editing.index];
             parts.push(h('fieldset', { class: 'govuk-fieldset' }, [
                 h('legend', { class: 'govuk-fieldset__legend govuk-fieldset__legend--m', text: options.noun.charAt(0).toUpperCase() + options.noun.slice(1) + ' ' + (editing.index + 1) }),
-                options.form(items[editing.index], editing.index),
-                button('Done', function () { stopEditing(options.addId); }, 'secondary', options.editKey + '-done')
+                editing.error ? h('p', { id: options.editKey + '-error', class: 'govuk-error-message', tabindex: '-1', text: editing.error }) : null,
+                options.form(currentItem, editing.index, draft ? function () {} : markDirty),
+                button('Done', function () {
+                    var error = options.validate && options.validate(currentItem);
+                    if (error) {
+                        editing.error = error;
+                        renderInspector();
+                        focusById(options.editKey + '-error');
+                        return;
+                    }
+                    if (draft) {
+                        items.push(draft);
+                        if (options.renumber) options.renumber();
+                        markDirty();
+                    }
+                    stopEditing(options.addId);
+                }, 'secondary', options.editKey + '-done')
             ]));
         } else if (!options.max || items.length < options.max) {
             parts.push(button(options.addText, function () {
+                if (options.addOnDone) {
+                    startEditing(options.editKey, items.length, options.firstInputId, options.create());
+                    return;
+                }
                 items.push(options.create());
                 if (options.renumber) options.renumber();
                 markDirty();
@@ -1623,7 +1653,7 @@
             );
         }
 
-        var choices = answerChoices();
+        var choices = answerChoices(null, true);
         var answerColumns = columns.filter(isFieldColumn).length;
         return [
             h('p', { class: 'govuk-body', text: 'Columns on the applications dashboard, in order. Up to 3 can show answers.' }),
@@ -1635,6 +1665,14 @@
                 firstInputId: 'tpl-column-type-0',
                 addId: 'tpl-add-column',
                 addText: 'Add a column',
+                addOnDone: true,
+                validate: function (column) {
+                    if (isFieldColumn(column) && !column.fieldId) return 'Choose an answer.';
+                    if (Array.isArray(column.collectionFields) && !column.collectionFields.length) {
+                        return 'Select at least one answer from this list.';
+                    }
+                    return null;
+                },
                 emptyText: 'There are no columns.',
                 renumber: function () { columns.forEach(function (column, index) { column.order = (index + 1) * 10; }); },
                 key: function (column) {
@@ -1642,12 +1680,16 @@
                 },
                 value: function (column) {
                     if (!isFieldColumn(column)) return 'Built in: ' + choiceLabel(BUILT_IN_COLUMNS, column.id);
-                    if (listTitleFor(column.fieldId)) return 'The whole list "' + listTitleFor(column.fieldId) + '": choose a question in it';
+                    if (Array.isArray(column.collectionFields)) return 'Repeatable list: ' + listTitleFor(column.fieldId);
+                    if (listTitleFor(column.fieldId)) return 'The whole list "' + listTitleFor(column.fieldId) + '": choose answers for it';
                     return 'Answer: ' + (column.fieldId ? choiceLabel(choices, column.fieldId) : 'not chosen');
                 },
                 create: function () { return { type: 'field', fieldId: '', header: '', order: 0 }; },
-                form: function (column) {
+                form: function (column, index, answerChanged) {
                     var showsAnswer = isFieldColumn(column);
+                    var collection = Array.isArray(column.collectionFields)
+                        ? choices.find(function (choice) { return choice.flow && choice.flow.fieldId === column.fieldId; })
+                        : null;
                     return [
                         radios({
                             name: 'tpl-column-type', legend: 'What does the column show?', inline: true, value: showsAnswer ? 'field' : 'system',
@@ -1656,30 +1698,52 @@
                                 column.type = value;
                                 if (value === 'system') {
                                     delete column.fieldId;
+                                    delete column.collectionFields;
                                     column.id = column.id || 'reference';
                                 } else {
                                     delete column.id;
                                     column.fieldId = column.fieldId || '';
                                 }
-                                markDirty();
+                                answerChanged();
                                 renderInspector();
                             }
                         }),
-                        showsAnswer && listTitleFor(column.fieldId) ? wholeListWarning(column.fieldId) : null,
                         showsAnswer
                             ? groupedSelect({
-                                id: 'tpl-column-field', label: 'Answer', value: listTitleFor(column.fieldId) ? '' : column.fieldId,
-                                hint: 'Questions are grouped by task, and by the repeatable list they are in.',
+                                id: 'tpl-column-field', label: 'Answer',
+                                value: collection ? collection.value : (listTitleFor(column.fieldId) ? '' : column.fieldId),
+                                hint: 'Choose one question, or choose Select multiple under a repeatable list.',
                                 items: [{ value: '', label: 'Choose an answer' }].concat(choices),
-                                onChange: function (value) { column.fieldId = value; markDirty(); renderInspector(); }
+                                onChange: function (value) {
+                                    var selected = choices.find(function (choice) { return choice.value === value; });
+                                    column.fieldId = selected && selected.flow ? selected.flow.fieldId : value;
+                                    if (selected && selected.flow) {
+                                        column.collectionFields = [];
+                                    } else {
+                                        delete column.collectionFields;
+                                    }
+                                    answerChanged();
+                                    renderInspector();
+                                }
                             })
                             : selectInput({
                                 id: 'tpl-column-system', label: 'Built-in column', value: column.id, items: BUILT_IN_COLUMNS,
-                                onChange: function (value) { column.id = value; markDirty(); }
+                                onChange: function (value) { column.id = value; answerChanged(); }
                             }),
+                        collection ? checkboxGroup({
+                            name: 'tpl-column-collection-fields',
+                            legend: 'Answers to show from this list',
+                            items: answerChoices({ flow: collection.flow, onlyFlow: true }),
+                            values: column.collectionFields,
+                            onChange: function (value, checked) {
+                                column.collectionFields = column.collectionFields.filter(function (id) { return id !== value; });
+                                if (checked) column.collectionFields.push(value);
+                                answerChanged();
+                            }
+                        }) : null,
                         textInput({
                             id: 'tpl-column-header', label: showsAnswer ? 'Column heading' : 'Column heading (optional)', value: column.header, width: 20,
-                            onInput: function (value) { column.header = value || undefined; if (!value) delete column.header; markDirty(); }
+                            onInput: function (value) { column.header = value || undefined; if (!value) delete column.header; answerChanged(); }
                         })
                     ];
                 }
@@ -2488,8 +2552,8 @@
         return items;
     }
 
-    function startEditing(key, index, focusId) {
-        editing = { key: key, index: index };
+    function startEditing(key, index, focusId, draft) {
+        editing = { key: key, index: index, draft: draft };
         renderInspector();
         focusById(focusId);
     }

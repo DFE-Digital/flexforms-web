@@ -48,6 +48,11 @@ public class DashboardColumnDefinition
     [JsonPropertyName("fieldId")]
     public string? FieldId { get; set; }
 
+    /// <summary>Selected question IDs when FieldId identifies a repeatable list.</summary>
+    [JsonPropertyName("collectionFields")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? CollectionFields { get; set; }
+
     /// <summary>
     /// Column heading for field columns (and optional override for system columns).
     /// </summary>

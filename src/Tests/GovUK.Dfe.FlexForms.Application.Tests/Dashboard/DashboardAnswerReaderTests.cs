@@ -6,6 +6,27 @@ namespace GovUK.Dfe.FlexForms.Application.Tests.Dashboard;
 
 public class DashboardAnswerReaderTests
 {
+    [Theory]
+    [InlineData("organisations")]
+    [InlineData("representatives")]
+    public void GetCollectionItems_ReadsOnlyTheSelectedListAndPreservesSavedOrder(string collectionId)
+    {
+        var collection = """
+            [{"first":{"name":"Oak"}},{"second":"{&quot;name&quot;:&quot;Elm&quot;}"}]
+            """;
+        var response = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            [collectionId] = new { value = collection },
+            ["otherList"] = new[] { new { first = "Unrelated" } }
+        });
+
+        var items = DashboardAnswerReader.GetCollectionItems(collectionId, DashboardAnswerReader.ParseFormData(response));
+
+        Assert.Collection(items,
+            item => Assert.Equal("Oak", DashboardAnswerReader.GetDisplayValue("first", item)),
+            item => Assert.Equal("Elm", DashboardAnswerReader.GetDisplayValue("second", item)));
+    }
+
     // ---------------------------------------------------------------------
     // ParseFormData
     // ---------------------------------------------------------------------

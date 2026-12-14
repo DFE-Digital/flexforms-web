@@ -16,6 +16,8 @@ Under `Domain/Models/`: `FormTemplate`, `Task`, `Page`, `Field`, conditional-log
 
 `Domain/FormEngine/`: `FormRouteParser`, `FormStepPolicy`, `CheckboxValueNormalizer`.
 
+Dashboard layout (**Verified**, `DashboardConfiguration`): `dashboard.columns[]` can use `fieldId` for a single answer or pair the repeatable-list field ID with `collectionFields[]` question IDs. Collection columns use the latest template for their layout; each application's saved template version determines whether a selected collection answer is visible.
+
 Session keys: `Domain/Caching/FormSessionKeys.cs` — includes `CurrentAccumulatedApplicationId`. Accumulated answers historically used a **single session key** for the browser session, not per application.
 
 ## Response envelope

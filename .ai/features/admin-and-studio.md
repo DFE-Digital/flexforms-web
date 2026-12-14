@@ -21,6 +21,8 @@ Text blocks (**Verified**): each page lists **Questions** and **Text blocks** se
 
 Cache invalidation after admin changes (**Verified**) reaches every replica: settings pages call `ITenantConfigurationInvalidator` (in-memory tenant config, broadcast over Redis); templates and custom status labels use the two-level cache (memory, then Redis), so template saves (Template Manager, Template Studio), both **Clear all** handlers and status-label saves call `ITwoLevelCache.RemoveAsync` (templates via `ITemplateCacheInvalidator`), which deletes the Redis copy and drops the memory copy on every replica. **Clear All Sessions & Caches** clears only the admin's own session plus the selected template's cache entry. See `.ai/known-pitfalls.md` items 23–24.
 
+Dashboard answer columns can select a repeatable list and questions within it. Studio requires at least one selected question before adding the column and saves the list's `fieldId` with the selected `collectionFields`. `DashboardColumnResolver` uses the latest template for the layout. For collection columns, `DashboardApplicationsService` requests the saved template schema with the application listing and uses that version's per-item visibility rules to supply the answers that `Dashboard.cshtml` renders as bullets. If the saved schema is missing or unreadable, the collection cell is blank.
+
 ## 4. Other repos
 
 API templates, users, roles, tenant admin, reporting export proxy to Prism.

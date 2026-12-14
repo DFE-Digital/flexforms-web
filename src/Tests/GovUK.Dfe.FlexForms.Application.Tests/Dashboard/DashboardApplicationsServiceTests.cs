@@ -26,7 +26,8 @@ public class DashboardApplicationsServiceTests
             _templates,
             _contributors,
             new TemplateCopyContext(),
-            NullLogger<DashboardApplicationsService>.Instance);
+            NullLogger<DashboardApplicationsService>.Instance,
+            Substitute.For<IConditionalLogicOrchestrator>());
     }
 
     [Fact]

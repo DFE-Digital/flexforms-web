@@ -323,6 +323,57 @@ test.describe('details on the task list', () => {
     });
 });
 
+test.describe('dashboard columns', () => {
+    test('adds selected repeatable-list answers on Done and keeps single-answer columns working', async () => {
+        const template = studioTemplate();
+        template.taskGroups[0].tasks[1].summary.flows[0].pages[0].fields.push({
+            fieldId: 'contactEmail', type: 'text', order: 2, label: { value: 'Contact email' }
+        });
+        const studio = open({}, template);
+        studio.selectInStructure('Studio template');
+        studio.click('tpl-dashboard-customise');
+        studio.click('tpl-add-column');
+
+        const answerChoices = studio.byId('tpl-column-field');
+        const listGroup = [...answerChoices.querySelectorAll('optgroup')]
+            .find((group) => group.label === 'Studio contacts: Contacts (repeatable list)');
+        assert.ok(listGroup, 'The repeatable-list choices are not grouped by list');
+        assert.deepEqual([...listGroup.querySelectorAll('option')].map((option) => option.value), [
+            'contactName', 'contactEmail', 'collection:contacts'
+        ]);
+        assert.equal(answerChoices.querySelector('option[value="hasTrust"]'), null);
+
+        studio.click('tpl-column-done');
+        assert.match(studio.text('tpl-inspector'), /Choose an answer\./);
+        assert.deepEqual((await studio.savedJson()).dashboard.columns, []);
+
+        studio.choose('tpl-column-field', 'Select multiple');
+        assert.deepEqual(
+            [...studio.byId('tpl-inspector').querySelectorAll('input[name="tpl-column-collection-fields"]')]
+                .map((input) => input.value),
+            ['contactName', 'contactEmail']);
+        studio.tick('Contact name (contactName)', 'tpl-inspector');
+        studio.tick('Contact email (contactEmail)', 'tpl-inspector');
+        studio.fill('tpl-column-header', 'Contact details');
+        studio.click('tpl-column-done');
+
+        let dashboardColumns = (await studio.savedJson()).dashboard.columns;
+        assert.equal(dashboardColumns.length, 1);
+        assert.equal(dashboardColumns[0].fieldId, 'contacts');
+        assert.deepEqual(dashboardColumns[0].collectionFields, ['contactName', 'contactEmail']);
+        assert.equal(dashboardColumns[0].header, 'Contact details');
+
+        studio.click('tpl-add-column');
+        studio.choose('tpl-column-field', 'Trust name (trustName)');
+        studio.click('tpl-column-done');
+        dashboardColumns = (await studio.savedJson()).dashboard.columns;
+        assert.equal(dashboardColumns.length, 2);
+        assert.equal(dashboardColumns[1].fieldId, 'trustName');
+        assert.equal(Object.hasOwn(dashboardColumns[1], 'collectionFields'), false);
+        noScriptErrors(studio);
+    });
+});
+
 test.describe('deleting a question', () => {
     function startDeleting(studio, question) {
         studio.selectInStructure(question);

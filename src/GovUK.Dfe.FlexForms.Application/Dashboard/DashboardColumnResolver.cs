@@ -10,7 +10,13 @@ public sealed record DashboardColumn(
     string Header,
     DashboardColumnKind Kind,
     string? FieldId,
-    int Order);
+    int Order)
+{
+    public IReadOnlyList<DashboardCollectionField> CollectionFields { get; init; } = [];
+    public string? CollectionTaskId { get; init; }
+}
+
+public sealed record DashboardCollectionField(string FieldId, string PageId);
 
 public enum DashboardColumnKind
 {
@@ -82,7 +88,32 @@ public static class DashboardColumnResolver
                     continue;
 
                 var fieldId = definition.FieldId.Trim();
-                var fieldKey = $"field:{fieldId}";
+                var collectionFields = new List<DashboardCollectionField>();
+                string? collectionTaskId = null;
+                if (definition.CollectionFields is not null)
+                {
+                    var collection = template!.TaskGroups.SelectMany(group => group.Tasks)
+                        .SelectMany(task => (task.Summary?.Flows ?? []).Select(flow => (task.TaskId, Flow: flow)))
+                        .FirstOrDefault(entry => string.Equals(entry.Flow.FieldId, fieldId, StringComparison.OrdinalIgnoreCase));
+                    if (collection.Flow is null)
+                        continue;
+
+                    collectionTaskId = collection.TaskId;
+                    var availableFields = collection.Flow.Pages
+                        .SelectMany(page => page.Fields.Where(field => !FormFieldTypes.IsDisplayOnly(field.Type))
+                            .Select(field => new DashboardCollectionField(field.FieldId, page.PageId)))
+                        .DistinctBy(field => field.FieldId, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(field => field.FieldId, StringComparer.OrdinalIgnoreCase);
+                    foreach (var id in definition.CollectionFields.Distinct(StringComparer.OrdinalIgnoreCase))
+                    {
+                        if (!string.IsNullOrWhiteSpace(id) && availableFields.TryGetValue(id, out var field))
+                            collectionFields.Add(field);
+                    }
+                    if (collectionFields.Count == 0)
+                        continue;
+                }
+
+                var fieldKey = collectionTaskId is null ? $"field:{fieldId}" : $"collection:{fieldId}:{index}";
                 if (!seenKeys.Add(fieldKey))
                     continue;
 
@@ -96,7 +127,11 @@ public static class DashboardColumnResolver
                     Header: header,
                     Kind: DashboardColumnKind.Field,
                     FieldId: fieldId,
-                    Order: order));
+                    Order: order)
+                {
+                    CollectionFields = collectionFields,
+                    CollectionTaskId = collectionTaskId
+                });
                 continue;
             }
 

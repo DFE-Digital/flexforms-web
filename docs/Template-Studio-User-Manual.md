@@ -202,9 +202,9 @@ The applications dashboard shows default columns until you choose your own.
 3. Select **Add a column** to add one, then choose:
    - **An answer**: pick the answer and give the column a heading; or
    - **Something built in**: reference, date started, date submitted, status or action. **Lead applicant name** and **Lead applicant email** are also available. They are not added when you select **Choose the columns**.
-4. Select **Done**.
+4. Select **Done** to add the new column to the list.
 
-Answers are grouped by task, in the order applicants see them. Each repeatable list has its own group with the questions inside it. You can't choose a whole list, because it would show as raw data. If a column already shows a whole list, Template Studio warns you; choose one of the list's questions instead.
+Answers are grouped by task and repeatable list. To show several questions from one list, choose **Select multiple** under that list, tick the questions to show, and enter a heading. The dashboard shows the selected visible answers as bullets in one cell, in the order items were added.
 
 ![Dashboard columns, with a column that shows an answer being changed](images/ts-04-dashboard-columns.png)
 
