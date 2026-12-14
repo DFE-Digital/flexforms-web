@@ -324,6 +324,10 @@ test.describe('details on the task list', () => {
 });
 
 test.describe('dashboard columns', () => {
+    async function answerColumns(studio) {
+        return (await studio.savedJson()).dashboard.columns.filter((column) => column.type === 'field');
+    }
+
     test('adds selected repeatable-list answers on Done and keeps single-answer columns working', async () => {
         const template = studioTemplate();
         template.dashboard = { columns: [{ type: 'system', id: 'reference', order: 10 }] };
@@ -343,8 +347,9 @@ test.describe('dashboard columns', () => {
         ]);
         assert.equal(listGroup.querySelector('option[value="hasTrust"]'), null);
 
-        studio.button('Done', 'tpl-inspector').click();
+        studio.click('column-done');
         assert.match(studio.text('tpl-inspector'), /Choose an answer\./);
+        assert.doesNotMatch(studio.text('tpl-inspector'), /Change column 6/);
 
         studio.choose('tpl-column-field', 'Select multiple');
         assert.deepEqual(
@@ -357,19 +362,22 @@ test.describe('dashboard columns', () => {
         studio.tick('Contact name (contactName)', 'tpl-inspector');
         studio.tick('Contact email (contactEmail)', 'tpl-inspector');
         studio.fill('tpl-column-header', 'Contact details');
-        studio.button('Done', 'tpl-inspector').click();
+        studio.click('column-done');
 
+        let dashboardColumns = await answerColumns(studio);
+        assert.equal(dashboardColumns.length, 1);
+        assert.equal(dashboardColumns[0].fieldId, 'contacts');
+        assert.deepEqual(dashboardColumns[0].collectionFields, ['contactName', 'contactEmail']);
+        assert.equal(dashboardColumns[0].header, 'Contact details');
+
+        await studio.openTab('Design');
         studio.click('tpl-add-column');
         studio.choose('tpl-column-field', 'Trust name (trustName)');
-        studio.button('Done', 'tpl-inspector').click();
-        const dashboardColumns = (await studio.savedJson()).dashboard.columns;
-        assert.equal(dashboardColumns.length, 3);
-        assert.equal(dashboardColumns[0].id, 'reference');
-        assert.equal(dashboardColumns[1].fieldId, 'contacts');
-        assert.deepEqual(dashboardColumns[1].collectionFields, ['contactName', 'contactEmail']);
-        assert.equal(dashboardColumns[1].header, 'Contact details');
-        assert.equal(dashboardColumns[2].fieldId, 'trustName');
-        assert.equal(Object.hasOwn(dashboardColumns[2], 'collectionFields'), false);
+        studio.click('column-done');
+        dashboardColumns = await answerColumns(studio);
+        assert.equal(dashboardColumns.length, 2);
+        assert.equal(dashboardColumns[1].fieldId, 'trustName');
+        assert.equal(Object.hasOwn(dashboardColumns[1], 'collectionFields'), false);
         noScriptErrors(studio);
     });
 
