@@ -197,7 +197,9 @@ public partial class RenderFormModel
             IncludePreviewQuery = Request.Query.ContainsKey("preview"),
             EnsureItemFieldVisibility = EnsureItemFieldVisibility,
             IsFieldHiddenForItem = IsFieldHiddenForItem,
-            IsFieldHidden = IsFieldHidden
+            IsFieldHidden = IsFieldHidden,
+            IsPageHiddenForItem = IsPageHiddenForItem,
+            IsPageHidden = IsPageHidden
         };
     }
 
@@ -235,6 +237,9 @@ public partial class RenderFormModel
 
     public bool IsFieldHiddenForItem(string fieldId, Dictionary<string, object> itemData) =>
         Visibility.IsFieldHiddenForItem(fieldId, itemData);
+
+    public bool IsPageHiddenForItem(string pageId, Dictionary<string, object> itemData) =>
+        Visibility.IsPageHiddenForItem(pageId, itemData);
 
     private async Task TryNotifyFileOperationAsync(FormEngineOutcome outcome)
     {

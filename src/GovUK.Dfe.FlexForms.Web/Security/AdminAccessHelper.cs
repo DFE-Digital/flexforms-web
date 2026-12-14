@@ -52,10 +52,11 @@ public static class AdminAccessHelper
         || HasAnyManageClaim(user, "Template");
 
     /// <summary>
-    /// True when the user may work in a template they can see. Template managers see every template,
-    /// so for them this needs a Read or Write grant on that template or a tenant-wide Template Read/Write
-    /// grant (<c>Template:*:Manage</c> alone does not count). Other users only see templates the API
-    /// already filtered for them, which they may use; Caseworkers, for example, have no Template grants.
+    /// True when the user may work in a template they can see. Template managers and user managers
+    /// see every template in the tenant catalogue, so for them this needs a Read or Write grant on
+    /// that template or a tenant-wide Template Read/Write grant (<c>Template:*:Manage</c> or
+    /// <c>User:*:Manage</c> alone does not count). Other users only see templates the API already
+    /// filtered for them, which they may use; Caseworkers, for example, have no Template grants.
     /// </summary>
     public static bool HasTemplateAccess(ClaimsPrincipal? user, Guid templateId)
     {
@@ -65,7 +66,7 @@ public static class AdminAccessHelper
         if (user is null || templateId == Guid.Empty)
             return false;
 
-        if (!HasAnyManageClaim(user, "Template"))
+        if (!HasAnyManageClaim(user, "Template") && !HasAnyManageClaim(user, "User"))
             return true;
 
         return HasPermissionClaim(user, $"Template:{templateId}:Read")

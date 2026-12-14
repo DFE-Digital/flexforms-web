@@ -340,6 +340,8 @@ jobs:
       version: ${{ needs.set-env.outputs.mode == 'promote' && needs.set-env.outputs.release-version || needs.gitversion.outputs.version }}
       target-sha: ${{ needs.set-env.outputs.checked-out-sha }}
       production: ${{ needs.set-env.outputs.environment-lower == 'production' }}
+    secrets:
+      TEAMS_RELEASE_WEBHOOK_URL: ${{ secrets.TEAMS_RELEASE_WEBHOOK_URL }}
 
   playwright-tests:
     name: Playwright tests → ${{ needs.set-env.outputs.environment }}

@@ -758,7 +758,7 @@ Show a GOV.UK notification banner on **every page** (for example “This is a te
 |-------|---------|
 | **Enabled** | Tick to show the banner |
 | **Heading** | For example `Important` or `Warning` |
-| **Message** | The body text |
+| **Message** | The body text. Supports Markdown (normal body font by default, plus `**bold**`, headings, bullet lists, and `https` or `mailto:` links) |
 
 ![Banner under the header on the dashboard](images/14-notification-banner.png)
 

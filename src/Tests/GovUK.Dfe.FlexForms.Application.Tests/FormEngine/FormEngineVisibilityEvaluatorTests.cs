@@ -456,6 +456,61 @@ public class FormEngineVisibilityEvaluatorTests
                 [current, later]));
     }
 
+    [Fact]
+    public void IsPageHiddenForItem_ShouldReturnFalse_WhenNoConditionalLogicOrNoPageRule()
+    {
+        var template = Dummy();
+        var evaluator = Evaluator(template, null);
+        var item = new Dictionary<string, object>();
+
+        Assert.False(evaluator.IsPageHiddenForItem("p2", item));
+
+        template.ConditionalLogic = [HideFieldRule("f1")];
+        Assert.False(evaluator.IsPageHiddenForItem("p2", item));
+    }
+
+    [Fact]
+    public void IsPageHiddenForItem_ShouldRespectSkippedPagesAndPageVisibility_AndCachePerItem()
+    {
+        var template = Dummy();
+        template.ConditionalLogic = [HidePageRule("p2"), HidePageRule("p3"), HidePageRule("p4")];
+        var orchestrator = Substitute.For<IConditionalLogicOrchestrator>();
+        var item = new Dictionary<string, object> { ["answer"] = "no" };
+
+        orchestrator.ApplyConditionalLogicAsync(template, item, Arg.Any<ConditionalLogicContext>())
+            .Returns(new FormConditionalState
+            {
+                SkippedPages = ["p2"],
+                PageVisibility = new Dictionary<string, bool> { ["p3"] = true, ["p4"] = false }
+            });
+
+        var evaluator = new FormEngineVisibilityEvaluator(template, null, orchestrator, "p1", "t1", NullLogger.Instance);
+
+        Assert.True(evaluator.IsPageHiddenForItem("p2", item));
+        Assert.False(evaluator.IsPageHiddenForItem("p3", item));
+        Assert.True(evaluator.IsPageHiddenForItem("p4", item));
+        orchestrator.Received(1).ApplyConditionalLogicAsync(template, item, Arg.Any<ConditionalLogicContext>());
+    }
+
+    [Fact]
+    public void IsPageHiddenForItem_ShouldReturnTrue_WhenPageNotInResult_AndFalse_WhenOrchestratorThrows()
+    {
+        var template = Dummy();
+        template.ConditionalLogic = [HidePageRule("p2")];
+
+        var emptyOrchestrator = Substitute.For<IConditionalLogicOrchestrator>();
+        emptyOrchestrator.ApplyConditionalLogicAsync(template, Arg.Any<Dictionary<string, object>>(), Arg.Any<ConditionalLogicContext>())
+            .Returns(new FormConditionalState());
+        var evaluator = new FormEngineVisibilityEvaluator(template, null, emptyOrchestrator, "p1", "t1", NullLogger.Instance);
+        Assert.True(evaluator.IsPageHiddenForItem("p2", new Dictionary<string, object>()));
+
+        var throwingOrchestrator = Substitute.For<IConditionalLogicOrchestrator>();
+        throwingOrchestrator.ApplyConditionalLogicAsync(template, Arg.Any<Dictionary<string, object>>(), Arg.Any<ConditionalLogicContext>())
+            .Returns<FormConditionalState>(_ => throw new InvalidOperationException("boom"));
+        var throwingEvaluator = new FormEngineVisibilityEvaluator(template, null, throwingOrchestrator, "p1", "t1", NullLogger.Instance);
+        Assert.False(throwingEvaluator.IsPageHiddenForItem("p2", new Dictionary<string, object>()));
+    }
+
     private static FormEngineVisibilityEvaluator Evaluator(FormTemplate template, FormConditionalState? conditionalState) =>
         new(template, conditionalState, Substitute.For<IConditionalLogicOrchestrator>(), "p1", "t1", NullLogger.Instance);
 

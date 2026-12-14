@@ -135,7 +135,7 @@ public sealed class AdminAccessHelperTests
     [InlineData(Persona.User, true, true)] // sees only what the API filtered for them
     [InlineData(Persona.Caseworker, true, true)]
     [InlineData(Persona.TemplateManager, true, false)] // sees every template, needs a grant to work in one
-    [InlineData(Persona.UserManager, true, true)]
+    [InlineData(Persona.UserManager, false, false)] // sees every template for user assignment, needs a grant to work in one
     [InlineData(Persona.Admin, true, true)]
     [InlineData(Persona.SuperAdmin, true, true)]
     public void HasTemplateAccess(Persona persona, bool granted, bool other)
@@ -151,7 +151,7 @@ public sealed class AdminAccessHelperTests
     [InlineData(Persona.User, true)]
     [InlineData(Persona.Caseworker, true)]
     [InlineData(Persona.TemplateManager, false)]
-    [InlineData(Persona.UserManager, true)]
+    [InlineData(Persona.UserManager, false)]
     [InlineData(Persona.Admin, true)]
     [InlineData(Persona.SuperAdmin, true)]
     public void CanOpenTemplate_WithoutAGrantOnIt(Persona persona, bool expected) =>

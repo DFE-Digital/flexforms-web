@@ -171,6 +171,20 @@ public class UserManagerAddAdminServiceTests
     }
 
     [Fact]
+    public async Task LoadAsync_ShouldFallBackWithoutError_WhenRolesApiReturns403()
+    {
+        _roles.ListAsync(Arg.Any<CancellationToken>())
+            .Throws(new ExternalApplicationsException("Forbidden", 403, string.Empty, new Dictionary<string, IEnumerable<string>>(), null));
+        _state.Role = string.Empty;
+
+        await _service.LoadAsync(_state);
+
+        Assert.Empty(_state.Errors);
+        Assert.Equal(["User"], _state.AssignableRoles);
+        Assert.Equal("User", _state.Role);
+    }
+
+    [Fact]
     public async Task AddAsync_ShouldRedirect_WhenCaseworkerHasNoTemplates()
     {
         _state.Role = "Caseworker";
@@ -204,6 +218,30 @@ public class UserManagerAddAdminServiceTests
 
         Assert.Equal(AdminPageOutcomeKind.StayOnPage, result.Kind);
         Assert.Contains(result.Errors, e => e.Message.Contains(UserManagerAddMessages.AddFailed));
+    }
+
+    [Fact]
+    public async Task LoadAsync_WhenRolesReturn403_ShouldPreserveSelectedCustomRoleSoAddAsyncRejectsIt()
+    {
+        _templates.GetAccessibleTemplatesAsync(Arg.Any<CancellationToken>())
+            .Returns(new System.Collections.ObjectModel.ObservableCollection<TemplateDto>());
+        _roles.ListAsync(Arg.Any<CancellationToken>())
+            .Throws(new ExternalApplicationsException("Forbidden", 403, string.Empty, null, null));
+
+        _state.Role = "CustomRole";
+
+        await _service.LoadAsync(_state);
+
+        Assert.Equal("CustomRole", _state.Role);
+
+        var result = await _service.AddAsync(_state);
+
+        Assert.Equal(AdminPageOutcomeKind.StayOnPage, result.Kind);
+        Assert.Contains(result.Errors, e => e.Message == UserManagerAddMessages.InvalidRole);
+        await _users.DidNotReceive().AssignUserRoleAsync(
+            Arg.Any<AssignUserRoleRequest>(),
+            Arg.Any<bool?>(),
+            Arg.Any<CancellationToken>());
     }
 
     private static PagedResultOfTenantUserDto EmptyPage() => Page();

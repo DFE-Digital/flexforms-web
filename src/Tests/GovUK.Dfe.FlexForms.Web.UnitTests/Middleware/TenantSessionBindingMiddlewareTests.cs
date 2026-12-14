@@ -78,7 +78,7 @@ public sealed class TenantSessionBindingMiddlewareTests
 
         Assert.False(_nextCalled);
         Assert.Equal(StatusCodes.Status302Found, context.Response.StatusCode);
-        Assert.Equal("/Error/Forbidden", context.Response.Headers.Location.ToString());
+        Assert.Matches(@"^/Error/Forbidden\?errorReference=\d{6}$", context.Response.Headers.Location.ToString());
         await _authentication.Received(1).SignOutAsync(
             context,
             CookieAuthenticationDefaults.AuthenticationScheme,

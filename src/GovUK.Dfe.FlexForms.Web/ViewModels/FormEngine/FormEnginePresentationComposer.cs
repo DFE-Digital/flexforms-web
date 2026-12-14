@@ -140,6 +140,9 @@ public sealed class FormEnginePresentationComposer(
 
                 foreach (var page in (derivedFlow.Pages ?? []).OrderBy(p => p.PageOrder))
                 {
+                    if (context.IsPageHiddenForItem(page.PageId, placeholderData))
+                        continue;
+
                     foreach (var field in page.Fields.OrderBy(f => f.Order))
                     {
                         if (FormFieldTypes.IsDisplayOnly(field.Type)
@@ -307,6 +310,9 @@ public sealed class FormEnginePresentationComposer(
                 var placeholderData = MergePlaceholderData(context.FormData, expandedItem);
                 foreach (var page in (flow.Pages ?? []).OrderBy(p => p.PageOrder))
                 {
+                    if (context.IsPageHiddenForItem(page.PageId, item))
+                        continue;
+
                     foreach (var field in page.Fields.OrderBy(f => f.Order))
                     {
                         if (context.IsFieldHiddenForItem(field.FieldId, item))
@@ -369,7 +375,7 @@ public sealed class FormEnginePresentationComposer(
         TaskModel task)
     {
         var rows = new List<SummaryRowViewModel>();
-        foreach (var page in (task.Pages ?? []).OrderBy(p => p.PageOrder))
+        foreach (var page in (task.Pages ?? []).OrderBy(p => p.PageOrder).Where(p => !context.IsPageHidden(p.PageId)))
         {
             foreach (var field in page.Fields.OrderBy(f => f.Order).Where(f => !context.IsFieldHidden(f.FieldId)))
             {

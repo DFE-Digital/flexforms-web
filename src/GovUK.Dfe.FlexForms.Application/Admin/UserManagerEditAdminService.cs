@@ -41,15 +41,7 @@ public sealed class UserManagerEditAdminService(
             state.UserEmail = user.Email;
             state.Role = user.Role;
 
-            if (!state.AssignableRoles.Contains(state.Role, StringComparer.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(state.Role))
-            {
-                state.AssignableRoles = state.AssignableRoles
-                    .Append(state.Role)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(r => r)
-                    .ToList();
-            }
+            EnsureCurrentRoleAssignable(state, user.Role);
 
             if (state.SelectedTemplateIds.Count == 0)
                 state.SelectedTemplateIds = user.Templates.Select(t => t.TemplateId).ToList();
@@ -77,8 +69,22 @@ public sealed class UserManagerEditAdminService(
 
         state.UserName = user.Name;
         state.UserEmail = user.Email;
+        EnsureCurrentRoleAssignable(state, user.Role);
         state.Errors = errors;
         return AdminPageOutcome.Stay(errors: errors);
+    }
+
+    private static void EnsureCurrentRoleAssignable(UserManagerEditWorkState state, string? currentRole)
+    {
+        if (!string.IsNullOrWhiteSpace(currentRole)
+            && !state.AssignableRoles.Contains(currentRole, StringComparer.OrdinalIgnoreCase))
+        {
+            state.AssignableRoles = state.AssignableRoles
+                .Append(currentRole)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(r => r)
+                .ToList();
+        }
     }
 
     public async Task<AdminPageOutcome> UpdateAsync(
@@ -159,6 +165,12 @@ public sealed class UserManagerEditAdminService(
             state.AssignableRoles = UserManagerAssignableRoles.Resolve(
                 roles?.Select(r => (r.Name, r.IsSystem)),
                 state.IncludeTenantAdmin);
+        }
+        catch (ExternalApplicationsException ex) when (ex.StatusCode == 403)
+        {
+            // Delegated user managers (User:Manage) can edit users, but role listing is Admin-only.
+            logger.LogInformation("Tenant roles not available to this user when editing a user; falling back to default assignable roles");
+            state.AssignableRoles = UserManagerAssignableRoles.Resolve(null, state.IncludeTenantAdmin);
         }
         catch (Exception ex)
         {

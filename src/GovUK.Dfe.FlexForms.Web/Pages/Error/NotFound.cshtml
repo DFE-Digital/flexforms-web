@@ -18,6 +18,14 @@
             if you need to speak to someone about your @AppTerminology.Singular.
         </p>
         
+        @if (!string.IsNullOrEmpty(Model.ErrorId))
+        {
+            <p class="govuk-body">If you contact the support team, quote this error reference:</p>
+            <p class="govuk-body">
+                <strong class="govuk-tag govuk-tag--red">@Model.ErrorId</strong>
+            </p>
+        }
+
         <p class="govuk-body">
             <a class="govuk-link" href="/applications/dashboard">Go to your @AppTerminology.Plural dashboard</a>
         </p>

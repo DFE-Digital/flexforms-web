@@ -251,6 +251,39 @@ public class UserManagerEditAdminServiceTests
     }
 
     [Fact]
+    public async Task LoadForUpdateAsync_ShouldPreserveExistingCustomRoleWithoutError_WhenRolesApiReturns403()
+    {
+        _roles.ListAsync(Arg.Any<CancellationToken>())
+            .Throws(new ExternalApplicationsException("Forbidden", 403, string.Empty, new Dictionary<string, IEnumerable<string>>(), null));
+        _users.GetTenantUsersAsync(
+                Arg.Any<int?>(),
+                Arg.Any<int?>(),
+                Arg.Any<Guid?>(),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Page(new TenantUserDto
+            {
+                UserId = _userId,
+                Name = "Ada Lovelace",
+                Email = "ada@example.com",
+                Role = "Caseworker"
+            }));
+        _state.AssignableRoles = [];
+
+        var loadResult = await _service.LoadForUpdateAsync(_state);
+        Assert.Equal(AdminPageOutcomeKind.StayOnPage, loadResult.Kind);
+        Assert.Empty(_state.Errors);
+        Assert.Contains("User", _state.AssignableRoles);
+        Assert.Contains("Caseworker", _state.AssignableRoles);
+
+        var updateResult = await _service.UpdateAsync(_state);
+        Assert.Equal(AdminPageOutcomeKind.RedirectToPage, updateResult.Kind);
+        Assert.Equal(UserManagerEditMessages.Updated, updateResult.SuccessMessage);
+    }
+
+    [Fact]
     public async Task LoadForUpdateAsync_ShouldRedirect_WhenUserIsMissing()
     {
         _users.GetTenantUsersAsync(

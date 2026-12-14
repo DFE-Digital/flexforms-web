@@ -81,6 +81,25 @@ Run **Deploy to environment** from the tag of the previous release (e.g. `v2.2.0
 - **Deployments:** the repository's **Deployments → production** page shows history and approvals.
 - **Compare:** `git log v2.2.0..v2.3.0 --oneline` shows what changed between two releases.
 
+## Release notes in Teams
+
+Each release candidate and production release posts its release notes to a Teams channel:
+
+| When | Card |
+|------|------|
+| A release is cut (`rc.1` deployed to test) | Release candidate cut and deployed to Test |
+| A later candidate is deployed to test (a backport, revert or hotfix merged into `release/X.Y`) | Release candidate updated on Test |
+| A release candidate is promoted to production | Released to Production |
+| An existing release is deployed to production again (rollback or re-run) | Redeployed to Production |
+
+- The card shows the same notes as the GitHub release: every pull request merged since the last production release. A later candidate lists all of them, not only what changed since the previous candidate.
+- Notes are built from pull requests, so commits pushed straight to `main` don't appear in them.
+- Long notes are cut short, with a link to the full release notes.
+- Re-running the deployment of a candidate that already exists doesn't post again.
+- If Teams is down or slow, the notification is skipped after at most 2 minutes and the deployment still succeeds.
+
+The card title starts with the repository name, so `flexforms-web` and `flexforms-api` can share a channel.
+
 ## Coordinating with flexforms-api
 
 The two repos are released separately with their own versions. Leave **required_api_release** blank unless Web actually needs the new API.
@@ -97,3 +116,4 @@ When a feature spans both:
 - Protect `main` and `release/**` with branch rules: PRs only, required checks and reviews.
 - Configure the **production** environment with required reviewers.
 - Optionally, add a `BACKPORT_TOKEN` secret (a GitHub App token or fine-grained PAT with contents and pull-requests write). Without it, backport PRs are opened by `GITHUB_TOKEN` and their CI checks don't start automatically. Close and reopen the PR to trigger them.
+- Add a `TEAMS_RELEASE_WEBHOOK_URL` repository secret (not an environment secret: the release job doesn't run in an environment) to post release notes to Teams. Create it in Teams with Workflows ("post to a channel when a webhook request is received"), as for the Playwright results. Without it, nothing is posted.

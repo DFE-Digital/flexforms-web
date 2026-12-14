@@ -20,6 +20,8 @@ public sealed class FormEngineVisibilityEvaluator(
     private HashSet<string>? _fieldsWithConditionalVisibility;
     private readonly Dictionary<object, FormConditionalState> _itemConditionalStateCache =
         new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, FormConditionalState> _itemPageConditionalStateCache =
+        new(ReferenceEqualityComparer.Instance);
 
     public bool IsFieldHidden(string fieldId)
     {
@@ -237,6 +239,48 @@ public sealed class FormEngineVisibilityEvaluator(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error checking field visibility for collection item, field {FieldId}", fieldId);
+            return false;
+        }
+    }
+
+    public bool IsPageHiddenForItem(string pageIdToCheck, Dictionary<string, object> itemData)
+    {
+        try
+        {
+            if (template?.ConditionalLogic == null || !template.ConditionalLogic.Any())
+                return false;
+
+            if (!HasPageConditionalLogic(pageIdToCheck))
+                return false;
+
+            if (!_itemPageConditionalStateCache.TryGetValue(itemData, out var itemConditionalState))
+            {
+                var context = new ConditionalLogicContext
+                {
+                    CurrentPageId = pageId,
+                    CurrentTaskId = taskId,
+                    IsClientSide = false,
+                    Trigger = "load"
+                };
+
+                itemConditionalState = conditionalLogicOrchestrator
+                    .ApplyConditionalLogicAsync(template, itemData, context)
+                    .GetAwaiter()
+                    .GetResult();
+                _itemPageConditionalStateCache[itemData] = itemConditionalState;
+            }
+
+            if (itemConditionalState.SkippedPages.Contains(pageIdToCheck))
+                return true;
+
+            if (itemConditionalState.PageVisibility.TryGetValue(pageIdToCheck, out var isVisible))
+                return !isVisible;
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error checking page visibility for collection item, page {PageId}", pageIdToCheck);
             return false;
         }
     }

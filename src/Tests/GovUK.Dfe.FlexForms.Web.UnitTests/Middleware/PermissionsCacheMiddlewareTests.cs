@@ -122,7 +122,7 @@ public sealed class PermissionsCacheMiddlewareTests
         await InvokeAsync(context);
 
         Assert.False(_nextCalled);
-        Assert.Equal("/Error/Forbidden", context.Response.Headers.Location.ToString());
+        Assert.Matches(@"^/Error/Forbidden\?errorReference=\d{6}$", context.Response.Headers.Location.ToString());
         // Cookie stays so /Logout can end the IdP session; Forbidden offers that link.
         await _authentication.DidNotReceiveWithAnyArgs().SignOutAsync(default!, default, default);
         _tempDataProvider.Received(1).SaveTempData(
@@ -156,8 +156,23 @@ public sealed class PermissionsCacheMiddlewareTests
         await InvokeAsync(context);
 
         Assert.False(_nextCalled);
-        Assert.Equal("/Error/Forbidden", context.Response.Headers.Location.ToString());
+        Assert.Matches(@"^/Error/Forbidden\?errorReference=\d{6}$", context.Response.Headers.Location.ToString());
         await _authentication.DidNotReceiveWithAnyArgs().SignOutAsync(default!, default, default);
+    }
+
+    [Fact]
+    public async Task Unauthorised_WithApiErrorId_PreservesThatReferenceInRedirect()
+    {
+        var context = CreateContext(SignedIn());
+        var response = new ExceptionResponse { StatusCode = 401, ErrorId = "246810", Message = "Unauthorized" };
+        _usersClient.GetMyPermissionsAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ExternalApplicationsException<ExceptionResponse>("Unauthorized", 401, "", NoHeaders, response, null));
+
+        await InvokeAsync(context);
+
+        Assert.False(_nextCalled);
+        Assert.Equal("/Error/Forbidden?errorReference=246810", context.Response.Headers.Location.ToString());
+        Assert.Equal("246810", ErrorReference.Get(context));
     }
 
     [Theory]
@@ -209,7 +224,12 @@ public sealed class PermissionsCacheMiddlewareTests
         await InvokeAsync(context);
 
         Assert.False(_nextCalled);
-        Assert.Equal(expectedLocation, context.Response.Headers.Location.ToString());
+        // Error pages get the 6-digit reference in the query string; Logout does not.
+        var location = context.Response.Headers.Location.ToString();
+        if (expectedLocation.StartsWith("/Error/", StringComparison.Ordinal))
+            Assert.Matches($"^{System.Text.RegularExpressions.Regex.Escape(expectedLocation)}\\?errorReference=\\d{{6}}$", location);
+        else
+            Assert.Equal(expectedLocation, location);
     }
 
     [Fact]

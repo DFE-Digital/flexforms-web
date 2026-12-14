@@ -18,6 +18,7 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
             }
 
             var r = ex.Result;
+            var errorReference = ErrorReference.GetOrCreate(context.HttpContext, r.ErrorId);
 
             string? templateId = context.HttpContext.Session.GetString("TemplateId");
             if (r.Context is not null
@@ -28,8 +29,9 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
             }
 
             logger.LogWarning(
-                "API exception for MVC action. StatusCode={StatusCode} ErrorId={ErrorId} CorrelationId={CorrelationId} TenantId={TenantId} UserEmail={UserEmail} TemplateId={TemplateId} ExceptionType={ExceptionType} Message={Message}",
+                "API exception for MVC action. StatusCode={StatusCode} ErrorId={ErrorId} ApiErrorId={ApiErrorId} CorrelationId={CorrelationId} TenantId={TenantId} UserEmail={UserEmail} TemplateId={TemplateId} ExceptionType={ExceptionType} Message={Message}",
                 r.StatusCode,
+                errorReference,
                 r.ErrorId,
                 context.HttpContext.Request.Headers.TryGetValue(CorrelationIdForwardingHandler.HeaderName, out var correlationHeader)
                     ? correlationHeader.ToString()
@@ -47,7 +49,8 @@ namespace GovUK.Dfe.FlexForms.Web.Filters
                     : r.Message,
                 Status = r.StatusCode,
             };
-            problem.Extensions["errorId"] = r.ErrorId;
+            // The 6-digit reference to show the user; the API's ErrorId when it sent a valid one.
+            problem.Extensions["errorId"] = errorReference;
             problem.Extensions["exceptionType"] = r.ExceptionType;
 
             if (r.StatusCode is 401 or 403)
