@@ -1706,7 +1706,11 @@
                                             hint: idx === 0
                                                 ? 'Questions are grouped by task, and by the repeatable list they are in. Add more than one answer when the column can come from different conditional questions; multiple values show as a bullet list.'
                                                 : null,
-                                            items: [{ value: '', label: 'Choose an answer' }].concat(choices),
+                                            items: [{ value: '', label: 'Choose an answer' }].concat(
+                                                choices,
+                                                fieldId && !listTitleFor(fieldId) && !choices.some(function (choice) { return choice.value === fieldId; })
+                                                    ? [{ value: fieldId, label: fieldId, group: 'Current answer' }]
+                                                    : []),
                                             onChange: function (value) {
                                                 var next = ids.slice();
                                                 next[idx] = value;
