@@ -18,39 +18,13 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// Determines if a field is required based on the template's default policy,
     /// field's Required property, and field's validation rules
     /// </summary>
-    public bool IsFieldRequired(Field field, FormTemplate template)
-    {
-        if (FormFieldTypes.IsDisplayOnly(field.Type))
-            return false;
-
-        // Priority 1: Check if field has explicit validation rule with type="required"
-        if (field.Validations != null)
-        {
-            foreach (var validation in field.Validations)
-            {
-                if (string.Equals(validation.Type, "required", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-        }
-
-        // Priority 2: Check field's Required property
-        if (field.Required.HasValue)
-        {
-            return field.Required.Value;
-        }
-
-        // Priority 3: Use template's default policy
-        var defaultPolicy = template.DefaultFieldRequirementPolicy;
-
-        return string.Equals(defaultPolicy, PolicyRequired, StringComparison.OrdinalIgnoreCase);
-    }
+    public bool IsFieldRequired(Field field, FormTemplate template) =>
+        FieldRequirementPolicy.IsRequired(field, template);
 
     /// <summary>
     /// Gets all required fields for a task
     /// </summary>
-    public List<string> GetRequiredFieldsForTask(Task task, FormTemplate template, Func<string, bool>? isFieldHidden = null)
+    public List<string> GetRequiredFieldsForTask(Task task, FormTemplate template, Func<string, bool>? isFieldHidden = null, Func<string, bool>? isPageHidden = null)
     {
         var requiredFields = new List<string>();
 
@@ -62,6 +36,7 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
         foreach (var page in task.Pages)
         {
             if (page?.Fields == null) continue;
+            if (isPageHidden != null && isPageHidden(page.PageId)) continue;
 
             foreach (var field in page.Fields)
             {
@@ -89,11 +64,11 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// <summary>
     /// Validates that all required fields in a task have values
     /// </summary>
-    public List<string> GetMissingRequiredFields(Task task, FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null)
+    public List<string> GetMissingRequiredFields(Task task, FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null, Func<string, bool>? isPageHidden = null)
     {
         var missingFields = new List<string>();
         
-        var requiredFields = GetRequiredFieldsForTask(task, template, isFieldHidden);
+        var requiredFields = GetRequiredFieldsForTask(task, template, isFieldHidden, isPageHidden);
 
         foreach (var fieldId in requiredFields)
         {
@@ -109,7 +84,7 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
     /// <summary>
     /// Validates that all required fields in a task have values and returns custom error messages
     /// </summary>
-    public Dictionary<string, string> GetMissingRequiredFieldsWithMessages(Task task, FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null)
+    public Dictionary<string, string> GetMissingRequiredFieldsWithMessages(Task task, FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null, Func<string, bool>? isPageHidden = null)
     {
         var missingFieldsWithMessages = new Dictionary<string, string>();
         
@@ -121,6 +96,7 @@ public class FieldRequirementService(ILogger<FieldRequirementService> logger) : 
         foreach (var page in task.Pages)
         {
             if (page?.Fields == null) continue;
+            if (isPageHidden != null && isPageHidden(page.PageId)) continue;
 
             foreach (var field in page.Fields)
             {

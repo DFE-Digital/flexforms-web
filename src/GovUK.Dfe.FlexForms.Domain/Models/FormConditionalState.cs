@@ -57,6 +57,16 @@ public class FormConditionalState
     /// Timestamp when this state was calculated
     /// </summary>
     public DateTime CalculatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>True only when the state explicitly hides the field.</summary>
+    public static bool HidesField(FormConditionalState? state, string fieldId) =>
+        state?.FieldVisibility.TryGetValue(fieldId, out var visible) == true && !visible;
+
+    /// <summary>True only when the state explicitly skips or hides the page.</summary>
+    public static bool HidesPage(FormConditionalState? state, string pageId) =>
+        state != null
+        && (state.SkippedPages.Contains(pageId)
+            || (state.PageVisibility.TryGetValue(pageId, out var visible) && !visible));
 }
 
 /// <summary>

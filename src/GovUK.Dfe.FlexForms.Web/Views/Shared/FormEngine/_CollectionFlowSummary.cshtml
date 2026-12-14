@@ -81,6 +81,14 @@
                 <input type="hidden" asp-for="TaskId" />
                 <input type="hidden" asp-for="ReferenceNumber" />
                 
+                @if (Model.IsAutoCompleteEnabled)
+                {
+                    <div class="govuk-!-margin-top-6">
+                        <div class="govuk-inset-text"><p class="govuk-body">This section is marked as complete automatically once all required questions are answered.</p></div>
+                    </div>
+                }
+                else
+                {
                 <div class="govuk-checkboxes govuk-!-margin-top-6" data-module="govuk-checkboxes">
                     <div class="govuk-checkboxes__item">
                         <input class="govuk-checkboxes__input" id="IsTaskCompleted" name="IsTaskCompleted" type="checkbox" value="true" @(Model.IsTaskCompleted ? "checked" : "")>
@@ -89,6 +97,7 @@
                         </label>
                     </div>
                 </div>
+                }
 
                 <div class="govuk-button-group govuk-!-margin-top-6">
                     <govuk-button type="submit" id="save-task-summary-button">Save and continue</govuk-button>

@@ -102,6 +102,9 @@ public partial class TemplateStudioPreviewModel(
 
     public bool IsCompleted(string taskId) => _state?.Completed.Contains(taskId) == true;
 
+    public bool IsAutoCompleteEnabled => TaskModel.IsAutoCompletionApplicable(
+        Task, Template, Visibility is null ? null : Visibility.IsFieldHidden, Visibility is null ? null : Visibility.IsPageHidden);
+
     public IActionResult OnPost()
     {
         Schema = TemplateStudioSchemaTransport.Decode(Schema);
@@ -195,18 +198,18 @@ public partial class TemplateStudioPreviewModel(
         }
 
         if (List is not null)
-            return SaveListItem(outcome);
+            return await AfterAnswersChangedAsync(SaveListItem(outcome));
         if (Derived is not null)
-            return SaveDerivedItem(outcome);
+            return await AfterAnswersChangedAsync(SaveDerivedItem(outcome));
 
         _state!.Answers = outcome.Data;
         SaveState(_state);
-        return outcome.NextPageId is null
+        return await AfterAnswersChangedAsync(outcome.NextPageId is null
             ? RedirectToPage(new { task = Task.TaskId })
-            : RedirectToPage(new { task = Task.TaskId, pageId = outcome.NextPageId });
+            : RedirectToPage(new { task = Task.TaskId, pageId = outcome.NextPageId }));
     }
 
-    public IActionResult OnPostRemove()
+    public async Task<IActionResult> OnPostRemoveAsync()
     {
         if (!LoadState())
             return Page();
@@ -222,9 +225,44 @@ public partial class TemplateStudioPreviewModel(
             _state.Answers[List.FieldId] = JsonSerializer.Serialize(items);
             SaveState(_state);
             Message = DisplayHelpers.GenerateSuccessMessage(List.DeleteItemMessage, "delete", Displayable(removed), List.Title);
+            await RefreshAutoCompletionAsync();
         }
 
         return RedirectToPage(new { task = Task.TaskId });
+    }
+
+    private async Task<IActionResult> AfterAnswersChangedAsync(IActionResult result)
+    {
+        await RefreshAutoCompletionAsync();
+        return result;
+    }
+
+    // Mirrors live auto-completion in the session-only preview: complete when criteria pass and the task
+    // holds data, reopen when they stop passing. Every auto-completing task is re-checked so linked
+    // (derived) tasks follow changes to their source answers. Nothing is persisted outside the preview session.
+    private async System.Threading.Tasks.Task RefreshAutoCompletionAsync()
+    {
+        if (Template is null || _state is null)
+            return;
+
+        var changed = false;
+        foreach (var task in Template.TaskGroups.SelectMany(g => g.Tasks))
+        {
+            if (!TaskModel.IsAutoCompleteEnabled(task, Template))
+                continue;
+
+            var conditional = await draftFormPreview.EvaluateAsync(Template, _state.Answers, task.TaskId, string.Empty);
+            var visibility = draftFormPreview.Visibility(Template, conditional, task.TaskId, string.Empty);
+            if (!TaskModel.IsAutoCompletionApplicable(task, Template, visibility.IsFieldHidden, visibility.IsPageHidden))
+                continue;
+
+            var problems = await draftFormPreview.CompletionProblemsAsync(Template, task, _state.Answers, conditional);
+            var shouldComplete = problems.Count == 0 && TaskDataPresence.HasAnyData(task, _state.Answers);
+            changed |= shouldComplete ? _state.Completed.Add(task.TaskId) : _state.Completed.Remove(task.TaskId);
+        }
+
+        if (changed)
+            SaveState(_state);
     }
 
     public async Task<IActionResult> OnPostCompleteAsync()

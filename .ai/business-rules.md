@@ -12,6 +12,14 @@ API enforces persistence rules. Web enforces **navigation and UX** rules.
 - `branch` goes to a page this page's answers reveal; if none, to the summary. `linear` goes to the next visible page in the task.
 - The last visible page in a task always returns to the summary, whatever these settings say.
 
+## Task auto-completion
+
+**Verified.** Effective setting: task `autocompleteTaskWhenAllRequiredFieldsAnswered` ?? template setting ?? false (`Task.IsAutoCompleteEnabled`, static null-safe overload for callers that may lack task/template). Criteria are shared with manual completion (`TaskCompletionCriteria`: visible required fields, collection minimums, required item fields; derived items must be signed). Transition rule is `TaskAutoCompletionPolicy.DecideStatus`: criteria met → Completed; Completed that no longer meets criteria → InProgress (or NotStarted when no data); otherwise no change.
+
+Runs after a successful page save, a confirmed collection item removal and a confirmed file deletion (decorators in `AutoCompletingDecorators.cs`), plus linked derived tasks whose source field was saved and any auto-completing tasks when a saved field triggers an enabled conditional rule. Auto-completion never persists status on HTTP GET (avoiding overwriting newer session answers from another tab/contributor). When auto-completion is on, the summary hides the "mark as complete" checkbox, so manual completion paths check `FormEngineWorkState.IsAutoCompleteEnabled`: a posted-without-checkbox summary must not revert a completed task.
+
+Auto-completion only applies when the task has at least one visible required question, or a required collection/derived flow matching `Summary.Mode` (`Task.IsAutoCompletionApplicable`, `FieldRequirementPolicy`). Hidden required questions are ignored; with none visible the normal "mark as complete" checkbox is shown instead. Template Studio warns on save (non-blocking confirm) when an auto-completing task has no required questions. On collection/derived item routes, item-local `state.Data` is never merged over root data. Unticking a completed task uses `TaskDataPresence` too, so a task with only empty collections (`[]`, `{}`) reverts to Not started, otherwise In progress. `TaskAutoCompletionRunner` short-circuits before evaluating conditional logic when neither the target tasks nor any linked derived task has auto-completion enabled.
+
 ## Live templates
 
 Saving a template version in admin does not change in-flight applications. Users only see live templates they can access. Admins can preview non-live. Template managers see every template but can only choose the ones they have been given; the rest are greyed out (see `.ai/features/admin-and-studio.md`).

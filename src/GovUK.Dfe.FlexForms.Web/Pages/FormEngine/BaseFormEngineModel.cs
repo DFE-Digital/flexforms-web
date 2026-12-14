@@ -30,6 +30,15 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.FormEngine
         public Domain.Models.Task CurrentTask { get; set; }
         public Domain.Models.Page CurrentPage { get; set; }
 
+        public bool IsAutoCompleteEnabled => Domain.Models.Task.IsAutoCompletionApplicable(
+            CurrentTask,
+            Template,
+            id => FormConditionalState.HidesField(CurrentConditionalState, id),
+            id => FormConditionalState.HidesPage(CurrentConditionalState, id));
+
+        /// <summary>Conditional state used to decide which required questions are visible.</summary>
+        protected virtual FormConditionalState? CurrentConditionalState => null;
+
         [BindProperty(SupportsGet = true, Name = "taskId")] public string TaskId { get; set; } = string.Empty;
         [BindProperty(SupportsGet = true, Name = "pageId")] public string CurrentPageId { get; set; } = string.Empty;
         [BindProperty(SupportsGet = true, Name = "flowId")] public string? FlowId { get; set; }

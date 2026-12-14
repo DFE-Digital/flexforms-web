@@ -146,6 +146,27 @@ public class CompleteFormTaskServiceTests
             Domain.Models.TaskStatus.InProgress);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_ShouldNotChangeStatus_WhenTaskAutoCompletes(bool isTaskCompleted)
+    {
+        var task = CreateTask("t1");
+        task.AutocompleteTaskWhenAllRequiredFieldsAnswered = true;
+        task.Pages[0].Fields = [new Field { FieldId = "name", Type = "text", Label = new Label { Value = "Name" }, Order = 1, Required = true }];
+        var state = State(task, isTaskCompleted);
+        _applicationState.CalculateTaskStatus(default!, default!, default!, default, default)
+            .ReturnsForAnyArgs(Domain.Models.TaskStatus.Completed);
+        _fieldRequirements.GetMissingRequiredFieldsWithMessages(default!, default!, default!, default)
+            .ReturnsForAnyArgs(new Dictionary<string, string> { ["name"] = "Enter a name" });
+
+        var result = await _service.ExecuteAsync(state);
+
+        Assert.Equal(FormEngineOutcomeKind.Redirect, result.Kind);
+        Assert.Equal("/applications/REF-1", result.RedirectUrl);
+        await _applicationState.DidNotReceiveWithAnyArgs().SaveTaskStatusAsync(default, default!, default);
+    }
+
     [Fact]
     public async Task ExecuteAsync_ShouldRedirectToTaskList_WhenTaskCanBeCompleted()
     {
@@ -206,7 +227,7 @@ public class SubmitFormApplicationServiceUseCaseTests
     {
         _applicationState.AreAllTasksCompleted(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Guid?>(), Arg.Any<string>())
             .Returns(true);
-        _applicationState.ValidateAllRequiredFieldsForSubmission(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>())
+        _applicationState.ValidateAllRequiredFieldsForSubmission(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>(), Arg.Any<Func<string, bool>?>())
             .Returns(new Dictionary<string, List<string>>());
         _applicationsClient.GetFileValidationGateAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(new FileValidationGateDto { CanSubmit = true, BlockingFiles = [] });

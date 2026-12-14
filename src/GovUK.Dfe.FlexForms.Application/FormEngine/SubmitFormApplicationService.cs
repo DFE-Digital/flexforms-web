@@ -44,9 +44,14 @@ public sealed class SubmitFormApplicationService(
                 errors: [new FormValidationError(string.Empty, FormEngineMessages.AllSectionsMustBeCompleted)]);
         }
 
+        var conditionalState = state.Template?.ConditionalLogic?.Any() == true
+            ? await conditionalLogicOrchestrator.ApplyConditionalLogicAsync(state.Template, state.FormData)
+            : state.ConditionalState;
+        state.ConditionalState = conditionalState;
+
         var visibility = new FormEngineVisibilityEvaluator(
             state.Template,
-            state.ConditionalState,
+            conditionalState,
             conditionalLogicOrchestrator,
             state.CurrentPageId,
             state.TaskId,
@@ -54,7 +59,8 @@ public sealed class SubmitFormApplicationService(
         var tasksWithMissingFields = applicationStateService.ValidateAllRequiredFieldsForSubmission(
             state.Template!,
             state.FormData,
-            visibility.IsFieldHidden);
+            visibility.IsFieldHidden,
+            visibility.IsPageHidden);
         if (tasksWithMissingFields.Count > 0)
         {
             logger.LogWarning(

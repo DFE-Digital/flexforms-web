@@ -64,7 +64,7 @@ public class RenderFormModelCharacterizationTests
         _applicationState.GetApplicationStatus(Arg.Any<Guid?>()).Returns("InProgress");
         _applicationState.AreAllTasksCompleted(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Guid?>(), Arg.Any<string>())
             .Returns(true);
-        _applicationState.ValidateAllRequiredFieldsForSubmission(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>())
+        _applicationState.ValidateAllRequiredFieldsForSubmission(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>(), Arg.Any<Func<string, bool>?>())
             .Returns(new Dictionary<string, List<string>>());
         _fixture.Register(() => _applicationState);
 
@@ -679,4 +679,73 @@ public class RenderFormModelCharacterizationTests
             Description = "tpl",
             TaskGroups = []
         };
+
+    [Theory]
+    [InlineData(true, null, true)]
+    [InlineData(null, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(null, null, false)]
+    public void IsAutoCompleteEnabled_follows_task_then_template_setting(bool? taskSetting, bool? templateSetting, bool expected)
+    {
+        var template = EmptyTemplate();
+        template.AutocompleteTaskWhenAllRequiredFieldsAnswered = templateSetting;
+        _model.Template = template;
+        _model.CurrentTask = new TaskModel
+        {
+            TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted",
+            AutocompleteTaskWhenAllRequiredFieldsAnswered = taskSetting,
+            Pages = [RequiredQuestionPage()]
+        };
+
+        Assert.Equal(expected, _model.IsAutoCompleteEnabled);
+    }
+
+    private static PageModel RequiredQuestionPage() => new()
+    {
+        PageId = "p1", Title = "P", Slug = "p1", Description = "d", PageOrder = 1,
+        Fields = [new Field { FieldId = "name", Type = "text", Label = new Label { Value = "Name" }, Order = 1, Required = true }]
+    };
+
+    [Fact]
+    public void IsAutoCompleteEnabled_false_when_task_has_no_required_questions()
+    {
+        _model.Template = EmptyTemplate();
+        _model.CurrentTask = new TaskModel
+        {
+            TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted",
+            AutocompleteTaskWhenAllRequiredFieldsAnswered = true,
+            Pages = [new PageModel { PageId = "p1", Title = "P", Slug = "p1", Description = "d", PageOrder = 1, Fields = [] }]
+        };
+
+        Assert.False(_model.IsAutoCompleteEnabled);
+    }
+
+    [Fact]
+    public void IsAutoCompleteEnabled_false_when_every_required_question_is_hidden()
+    {
+        _model.Template = EmptyTemplate();
+        _model.CurrentTask = new TaskModel
+        {
+            TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted",
+            AutocompleteTaskWhenAllRequiredFieldsAnswered = true,
+            Pages = [RequiredQuestionPage()]
+        };
+        _model.ConditionalState = new FormConditionalState { FieldVisibility = { ["name"] = false } };
+
+        Assert.False(_model.IsAutoCompleteEnabled);
+    }
+
+    [Fact]
+    public void IsAutoCompleteEnabled_false_when_task_or_template_missing()
+    {
+        var template = EmptyTemplate();
+        template.AutocompleteTaskWhenAllRequiredFieldsAnswered = true;
+        _model.Template = template;
+        _model.CurrentTask = null!;
+        Assert.False(_model.IsAutoCompleteEnabled);
+
+        _model.Template = null!;
+        _model.CurrentTask = new TaskModel { TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted", AutocompleteTaskWhenAllRequiredFieldsAnswered = true };
+        Assert.False(_model.IsAutoCompleteEnabled);
+    }
 }

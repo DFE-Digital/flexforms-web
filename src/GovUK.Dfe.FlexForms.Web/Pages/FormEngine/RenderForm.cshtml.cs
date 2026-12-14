@@ -102,6 +102,8 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.FormEngine
 
         public FormConditionalState? ConditionalState { get; set; }
 
+        protected override FormConditionalState? CurrentConditionalState => ConditionalState;
+
         public async Task<IActionResult> OnGetAsync()
         {
             UseApplicationsListBackLink = ShouldUseApplicationsListBackLink();

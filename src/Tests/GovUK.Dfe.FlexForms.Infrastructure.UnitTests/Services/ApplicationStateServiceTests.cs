@@ -182,16 +182,19 @@ public class ApplicationStateServiceTests
                 Arg.Any<Domain.Models.Task>(),
                 template,
                 Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<Func<string, bool>?>(),
                 Arg.Any<Func<string, bool>?>())
             .Returns(["missing-field"]);
 
         var service = CreateService(CreateSessionStore());
         var hidden = new Func<string, bool>(fieldId => fieldId == "hidden-field");
+        var hiddenPage = new Func<string, bool>(pageId => pageId == "hidden-page");
 
         var missing = service.ValidateAllRequiredFieldsForSubmission(
             template,
             [],
-            hidden);
+            hidden,
+            hiddenPage);
 
         Assert.True(missing.ContainsKey("task-1"));
         Assert.Equal(["missing-field"], missing["task-1"]);
@@ -199,7 +202,8 @@ public class ApplicationStateServiceTests
             Arg.Is<Domain.Models.Task>(t => t.TaskId == "task-1"),
             template,
             Arg.Any<Dictionary<string, object>>(),
-            hidden);
+            hidden,
+            hiddenPage);
     }
 
     [Fact]
@@ -264,6 +268,33 @@ public class ApplicationStateServiceTests
             "InProgress");
 
         Assert.Equal(Domain.Models.TaskStatus.InProgress, status);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("  ")]
+    public void CalculateTaskStatus_ReturnsNotStarted_WhenTaskFieldIsEmpty(string value)
+    {
+        var template = CreateTemplateWithField("task-1", "field-1");
+        var service = CreateService(CreateSessionStore());
+
+        var status = service.CalculateTaskStatus(
+            "task-1", template, new Dictionary<string, object> { ["field-1"] = value }, null, "InProgress");
+
+        Assert.Equal(Domain.Models.TaskStatus.NotStarted, status);
+    }
+
+    [Fact]
+    public void CalculateTaskStatus_IgnoresAnotherFieldThatSharesThePrefix()
+    {
+        var template = CreateTemplateWithField("task-1", "contact");
+        var service = CreateService(CreateSessionStore());
+
+        var status = service.CalculateTaskStatus(
+            "task-1", template, new Dictionary<string, object> { ["contact_email"] = "a@b.c" }, null, "InProgress");
+
+        Assert.Equal(Domain.Models.TaskStatus.NotStarted, status);
     }
 
     [Fact]

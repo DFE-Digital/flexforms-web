@@ -559,6 +559,9 @@ public sealed class SaveFormPageService(
         string? isTaskCompletedValue,
         CancellationToken cancellationToken)
     {
+        if (state.IsAutoCompleteEnabled)
+            return FormEngineOutcome.RedirectToPage("/FormEngine/RenderForm", new { referenceNumber = state.ReferenceNumber });
+
         var isCompleted = ParseCompleted(isTaskCompletedValue);
         if (isCompleted)
         {
@@ -716,6 +719,9 @@ public sealed class SaveFormPageService(
         string? isTaskCompletedValue,
         CancellationToken cancellationToken)
     {
+        if (state.IsAutoCompleteEnabled)
+            return FormEngineOutcome.Redirect(formNavigationService.GetTaskListUrl(state.ReferenceNumber));
+
         var isCompleted = ParseCompleted(isTaskCompletedValue);
         if (isCompleted)
         {

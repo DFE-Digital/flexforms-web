@@ -134,10 +134,13 @@ public class UploadFileModel(
             return string.IsNullOrEmpty(ReturnUrl) ? Page() : Redirect(LocalRedirects.OrFallback(ReturnUrl));
         }
 
-        await applicationStateService.EnsureApplicationIdAsync(ReferenceNumber);
+        var (_, application) = await applicationStateService.EnsureApplicationIdAsync(ReferenceNumber);
 
+        var state = CaptureWorkState();
+        state.ApplicationId = appId;
+        state.Template = await TryLoadTemplateAsync(application);
         var outcome = await deleteFormFile.ExecuteAsync(
-            CaptureWorkState(),
+            state,
             new DeleteFormFileRequest(appId, fileId, FieldId, ReturnUrl, Confirmed: true));
         await TryNotifyFileOperationAsync(outcome);
         return MapOutcome(outcome);

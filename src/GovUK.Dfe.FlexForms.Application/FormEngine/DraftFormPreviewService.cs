@@ -46,7 +46,11 @@ public interface IDraftFormPreview
     /// <summary>
     /// Why the task can't be marked as complete yet, in the words the form engine uses. Empty when it can.
     /// </summary>
-    Task<IReadOnlyList<string>> CompletionProblemsAsync(FormTemplate template, TaskModel task, Dictionary<string, object> data);
+    Task<IReadOnlyList<string>> CompletionProblemsAsync(
+        FormTemplate template,
+        TaskModel task,
+        Dictionary<string, object> data,
+        FormConditionalState? conditionalState = null);
 }
 
 public sealed class DraftFormPreviewService(
@@ -90,15 +94,19 @@ public sealed class DraftFormPreviewService(
         return new DraftPageOutcome(pageData, [], conditionalState, nextPageId);
     }
 
-    public async Task<IReadOnlyList<string>> CompletionProblemsAsync(FormTemplate template, TaskModel task, Dictionary<string, object> data)
+    public async Task<IReadOnlyList<string>> CompletionProblemsAsync(
+        FormTemplate template,
+        TaskModel task,
+        Dictionary<string, object> data,
+        FormConditionalState? conditionalState = null)
     {
-        var conditionalState = await FormEngineConditionalLogic.ApplyAsync(
+        conditionalState ??= await FormEngineConditionalLogic.ApplyAsync(
             template, new Dictionary<string, object>(data), data, conditionalLogicOrchestrator, string.Empty, task.TaskId, "task_summary_validation", logger);
         var visibility = Visibility(template, conditionalState, task.TaskId, string.Empty);
         var problems = new List<string>();
 
         if (task.Pages is { Count: > 0 })
-            problems.AddRange(fieldRequirementService.GetMissingRequiredFieldsWithMessages(task, template, data, visibility.IsFieldHidden).Values);
+            problems.AddRange(fieldRequirementService.GetMissingRequiredFieldsWithMessages(task, template, data, visibility.IsFieldHidden, visibility.IsPageHidden).Values);
 
         var taskTitle = string.IsNullOrWhiteSpace(task.TaskName) ? "this section" : task.TaskName;
         foreach (var flow in task.Summary?.Flows ?? [])
@@ -109,16 +117,18 @@ public sealed class DraftFormPreviewService(
             if (items.Count < requiredMin)
                 problems.Add($"Add at least {requiredMin} item(s) to {flowTitle}");
 
-            var requiredFields = (flow.Pages ?? [])
-                .SelectMany(flowPage => flowPage.Fields ?? [])
-                .Where(field => fieldRequirementService.IsFieldRequired(field, template))
-                .ToList();
             var incomplete = items.Any(item =>
             {
-                visibility.EnsureItemFieldVisibility(item, requiredFields.Select(field => field.FieldId));
+                var itemVisibilityData = TaskCompletionCriteria.BuildItemVisibilityData(data, item);
+                var requiredFields = (flow.Pages ?? [])
+                    .Where(flowPage => flowPage?.Fields != null && !visibility.IsPageHiddenForItem(flowPage.PageId, itemVisibilityData))
+                    .SelectMany(flowPage => flowPage.Fields)
+                    .Where(field => fieldRequirementService.IsFieldRequired(field, template))
+                    .ToList();
+                visibility.EnsureItemFieldVisibility(itemVisibilityData, requiredFields.Select(field => field.FieldId));
                 return requiredFields
-                    .Where(field => !visibility.IsFieldHiddenForItem(field.FieldId, item))
-                    .Any(field => !item.TryGetValue(field.FieldId, out var value) || string.IsNullOrWhiteSpace(value?.ToString()));
+                    .Where(field => !visibility.IsFieldHiddenForItem(field.FieldId, itemVisibilityData))
+                    .Any(field => !item.TryGetValue(field.FieldId, out var value) || !TaskDataPresence.HasValue(value));
             });
             if (incomplete)
                 problems.Add($"Complete all required questions for each item in {flowTitle}");

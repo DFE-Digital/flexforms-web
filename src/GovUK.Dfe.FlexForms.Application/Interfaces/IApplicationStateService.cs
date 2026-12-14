@@ -54,7 +54,7 @@ namespace GovUK.Dfe.FlexForms.Application.Interfaces
         /// <param name="formData">The current form data</param>
         /// <param name="isFieldHidden">Optional predicate to check if a field is hidden by conditional logic</param>
         /// <returns>Dictionary of task IDs to their missing required field IDs</returns>
-        Dictionary<string, List<string>> ValidateAllRequiredFieldsForSubmission(FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null);
+        Dictionary<string, List<string>> ValidateAllRequiredFieldsForSubmission(FormTemplate template, Dictionary<string, object> formData, Func<string, bool>? isFieldHidden = null, Func<string, bool>? isPageHidden = null);
 
         /// <summary>
         /// Converts JSON element to appropriate object type

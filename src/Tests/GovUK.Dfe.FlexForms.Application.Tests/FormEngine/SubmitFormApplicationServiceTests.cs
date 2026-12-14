@@ -104,6 +104,47 @@ public class SubmitFormApplicationServiceTests
         _session.Received().SetString($"ApplicationStatus_{state.ApplicationId}", Arg.Any<string>());
     }
 
+    [Fact]
+    public async Task ExecuteAsync_ShouldRecomputeConditionalState_WhenConditionalStateIsNull()
+    {
+        _stateService.AreAllTasksCompleted(default!, default!, default, default).ReturnsForAnyArgs(true);
+        var state = State();
+        state.ConditionalState = null;
+        state.Template!.ConditionalLogic =
+        [
+            new ConditionalLogic
+            {
+                Id = "r1",
+                Enabled = true,
+                ConditionGroup = new ConditionGroup
+                {
+                    LogicalOperator = "AND",
+                    Conditions = [new Condition { TriggerField = "toggle", Operator = "equals", Value = "yes" }]
+                },
+                AffectedElements = [new AffectedElement { ElementId = "cond-page", ElementType = "page", Action = "show" }]
+            }
+        ];
+        _conditional.ApplyConditionalLogicAsync(state.Template, state.FormData, Arg.Any<ConditionalLogicContext?>())
+            .Returns(new FormConditionalState { PageVisibility = { ["cond-page"] = true } });
+
+        Func<string, bool>? capturedPageHidden = null;
+        _stateService.ValidateAllRequiredFieldsForSubmission(
+                Arg.Any<FormTemplate>(),
+                Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<Func<string, bool>?>(),
+                Arg.Do<Func<string, bool>?>(p => capturedPageHidden = p))
+            .Returns(new Dictionary<string, List<string>>());
+        _applications.GetFileValidationGateAsync(state.ApplicationId!.Value, Arg.Any<CancellationToken>())
+            .Returns(new FileValidationGateDto { CanSubmit = true, BlockingFiles = [] });
+        _applications.SubmitApplicationAsync(state.ApplicationId.Value, Arg.Any<CancellationToken>())
+            .Returns(new ApplicationDto { ApplicationId = state.ApplicationId.Value, Status = ApplicationStatus.Submitted });
+
+        await _service.ExecuteAsync(state);
+
+        Assert.NotNull(capturedPageHidden);
+        Assert.False(capturedPageHidden!("cond-page"));
+    }
+
     private static FormEngineWorkState State(bool isEditable = true) =>
         new()
         {
