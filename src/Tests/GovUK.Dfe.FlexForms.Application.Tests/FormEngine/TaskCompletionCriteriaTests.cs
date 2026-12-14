@@ -193,4 +193,48 @@ public class TaskCompletionCriteriaTests
 
         Assert.Empty(errors);
     }
+
+    [Fact]
+    public void Uses_top_level_answers_when_evaluating_collection_page_visibility()
+    {
+        var summary = MultiFlow();
+        summary.Flows![0].Pages.Add(new Page
+        {
+            PageId = "fp2", Title = "Conditional", Slug = "fp2", Description = "d", PageOrder = 2,
+            Fields = [new Field { FieldId = "extra", Type = "text", Label = new Label { Value = "Extra" }, Order = 1 }]
+        });
+        var task = NewTask(summary);
+        var template = NewTemplate(task);
+        template.ConditionalLogic =
+        [
+            new ConditionalLogic
+            {
+                Id = "r1",
+                Enabled = true,
+                ConditionGroup = new ConditionGroup
+                {
+                    LogicalOperator = "AND",
+                    Conditions = [new Condition { TriggerField = "topLevelToggle", Operator = "equals", Value = "yes" }]
+                },
+                AffectedElements = [new AffectedElement { ElementId = "fp2", ElementType = "page", Action = "show" }]
+            }
+        ];
+        _conditional.ApplyConditionalLogicAsync(template, Arg.Any<Dictionary<string, object>>(), Arg.Any<ConditionalLogicContext?>())
+            .Returns(ci =>
+            {
+                var evalData = ci.ArgAt<Dictionary<string, object>>(1);
+                var show = evalData.TryGetValue("topLevelToggle", out var v) && v?.ToString() == "yes";
+                return new FormConditionalState { PageVisibility = { ["fp2"] = show } };
+            });
+        var visibility = new FormEngineVisibilityEvaluator(template, new FormConditionalState(), _conditional, "p1", "t1", NullLogger.Instance);
+        var data = new Dictionary<string, object>
+        {
+            ["topLevelToggle"] = "yes",
+            ["people"] = """[{"name":"A"}]"""
+        };
+
+        var errors = TaskCompletionCriteria.CollectErrors(task, template, data, visibility, _requirements, NullLogger.Instance);
+
+        Assert.Equal(["Complete all required questions for each item in People"], errors);
+    }
 }

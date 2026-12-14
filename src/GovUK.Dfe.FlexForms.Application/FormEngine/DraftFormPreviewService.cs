@@ -119,14 +119,15 @@ public sealed class DraftFormPreviewService(
 
             var incomplete = items.Any(item =>
             {
+                var itemVisibilityData = TaskCompletionCriteria.BuildItemVisibilityData(data, item);
                 var requiredFields = (flow.Pages ?? [])
-                    .Where(flowPage => flowPage?.Fields != null && !visibility.IsPageHiddenForItem(flowPage.PageId, item))
+                    .Where(flowPage => flowPage?.Fields != null && !visibility.IsPageHiddenForItem(flowPage.PageId, itemVisibilityData))
                     .SelectMany(flowPage => flowPage.Fields)
                     .Where(field => fieldRequirementService.IsFieldRequired(field, template))
                     .ToList();
-                visibility.EnsureItemFieldVisibility(item, requiredFields.Select(field => field.FieldId));
+                visibility.EnsureItemFieldVisibility(itemVisibilityData, requiredFields.Select(field => field.FieldId));
                 return requiredFields
-                    .Where(field => !visibility.IsFieldHiddenForItem(field.FieldId, item))
+                    .Where(field => !visibility.IsFieldHiddenForItem(field.FieldId, itemVisibilityData))
                     .Any(field => !item.TryGetValue(field.FieldId, out var value) || !TaskDataPresence.HasValue(value));
             });
             if (incomplete)

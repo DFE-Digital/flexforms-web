@@ -34,28 +34,6 @@ public sealed class AutoCompletingSaveFormPage(ISaveFormPage inner, TaskAutoComp
     }
 }
 
-public sealed class AutoCompletingPrepareFormEngineGet(IPrepareFormEngineGet inner, TaskAutoCompletionRunner runner) : IPrepareFormEngineGet
-{
-    public async System.Threading.Tasks.Task<FormEngineOutcome> ExecuteAsync(
-        FormEngineWorkState state,
-        bool isPreview,
-        bool isBackNav,
-        bool isEditable,
-        CancellationToken cancellationToken = default)
-    {
-        var outcome = await inner.ExecuteAsync(state, isPreview, isBackNav, isEditable, cancellationToken);
-        if (isPreview || !isEditable || outcome.Kind != FormEngineOutcomeKind.StayOnPage || outcome.Errors.Count > 0)
-            return outcome;
-
-        var status = await runner.RunAsync(state, [], cancellationToken, includeUnsavedData: false);
-        if (status is null)
-            return outcome;
-
-        state.IsTaskCompleted = status == Domain.Models.TaskStatus.Completed;
-        return outcome with { IsTaskCompleted = state.IsTaskCompleted };
-    }
-}
-
 public sealed class AutoCompletingRemoveCollectionItem(IRemoveCollectionItem inner, TaskAutoCompletionRunner runner) : IRemoveCollectionItem
 {
     public async System.Threading.Tasks.Task<FormEngineOutcome> ExecuteAsync(

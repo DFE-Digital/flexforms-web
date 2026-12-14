@@ -182,16 +182,19 @@ public class ApplicationStateServiceTests
                 Arg.Any<Domain.Models.Task>(),
                 template,
                 Arg.Any<Dictionary<string, object>>(),
+                Arg.Any<Func<string, bool>?>(),
                 Arg.Any<Func<string, bool>?>())
             .Returns(["missing-field"]);
 
         var service = CreateService(CreateSessionStore());
         var hidden = new Func<string, bool>(fieldId => fieldId == "hidden-field");
+        var hiddenPage = new Func<string, bool>(pageId => pageId == "hidden-page");
 
         var missing = service.ValidateAllRequiredFieldsForSubmission(
             template,
             [],
-            hidden);
+            hidden,
+            hiddenPage);
 
         Assert.True(missing.ContainsKey("task-1"));
         Assert.Equal(["missing-field"], missing["task-1"]);
@@ -199,7 +202,8 @@ public class ApplicationStateServiceTests
             Arg.Is<Domain.Models.Task>(t => t.TaskId == "task-1"),
             template,
             Arg.Any<Dictionary<string, object>>(),
-            hidden);
+            hidden,
+            hiddenPage);
     }
 
     [Fact]

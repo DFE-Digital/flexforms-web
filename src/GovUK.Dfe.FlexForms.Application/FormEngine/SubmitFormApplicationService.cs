@@ -54,7 +54,8 @@ public sealed class SubmitFormApplicationService(
         var tasksWithMissingFields = applicationStateService.ValidateAllRequiredFieldsForSubmission(
             state.Template!,
             state.FormData,
-            visibility.IsFieldHidden);
+            visibility.IsFieldHidden,
+            visibility.IsPageHidden);
         if (tasksWithMissingFields.Count > 0)
         {
             logger.LogWarning(

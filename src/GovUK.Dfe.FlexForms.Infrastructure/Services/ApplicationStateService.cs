@@ -341,7 +341,8 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
         public Dictionary<string, List<string>> ValidateAllRequiredFieldsForSubmission(
             FormTemplate template, 
             Dictionary<string, object> formData, 
-            Func<string, bool>? isFieldHidden = null)
+            Func<string, bool>? isFieldHidden = null,
+            Func<string, bool>? isPageHidden = null)
         {
             var tasksWithMissingFields = new Dictionary<string, List<string>>();
 
@@ -356,7 +357,7 @@ namespace GovUK.Dfe.FlexForms.Infrastructure.Services
             {
                 // Get missing required fields for this task
                 // This checks actual field values, not explicit task status
-                var missingFields = fieldRequirementService.GetMissingRequiredFields(task, template, formData, isFieldHidden);
+                var missingFields = fieldRequirementService.GetMissingRequiredFields(task, template, formData, isFieldHidden, isPageHidden);
 
                 if (missingFields.Any())
                 {

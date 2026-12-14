@@ -73,9 +73,7 @@ namespace GovUK.Dfe.FlexForms.Web.Extensions
             services.AddSingleton<IPostedFormDataBinder, PostedFormDataBinder>();
             services.AddScoped<ICompleteFormTask, CompleteFormTaskService>();
             services.AddScoped<ISubmitFormApplication, SubmitFormApplicationService>();
-            services.AddScoped<PrepareFormEngineGetService>();
-            services.AddScoped<IPrepareFormEngineGet>(sp => new AutoCompletingPrepareFormEngineGet(
-                sp.GetRequiredService<PrepareFormEngineGetService>(), sp.GetRequiredService<TaskAutoCompletionRunner>()));
+            services.AddScoped<IPrepareFormEngineGet, PrepareFormEngineGetService>();
             services.AddScoped<SaveFormPageService>();
             services.AddScoped<ISaveFormPage>(sp => new AutoCompletingSaveFormPage(
                 sp.GetRequiredService<SaveFormPageService>(), sp.GetRequiredService<TaskAutoCompletionRunner>()));

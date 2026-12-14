@@ -227,7 +227,7 @@ public class SubmitFormApplicationServiceUseCaseTests
     {
         _applicationState.AreAllTasksCompleted(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Guid?>(), Arg.Any<string>())
             .Returns(true);
-        _applicationState.ValidateAllRequiredFieldsForSubmission(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>())
+        _applicationState.ValidateAllRequiredFieldsForSubmission(Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(), Arg.Any<Func<string, bool>?>(), Arg.Any<Func<string, bool>?>())
             .Returns(new Dictionary<string, List<string>>());
         _applicationsClient.GetFileValidationGateAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(new FileValidationGateDto { CanSubmit = true, BlockingFiles = [] });

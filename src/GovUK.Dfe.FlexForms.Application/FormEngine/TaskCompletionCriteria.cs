@@ -61,8 +61,9 @@ public static class TaskCompletionCriteria
 
             foreach (var item in items)
             {
+                var itemVisibilityData = BuildItemVisibilityData(formData, item);
                 var visiblePages = flow.Pages
-                    .Where(page => page?.Fields != null && !visibility.IsPageHiddenForItem(page.PageId, item))
+                    .Where(page => page?.Fields != null && !visibility.IsPageHiddenForItem(page.PageId, itemVisibilityData))
                     .ToList();
 
                 var requiredFieldIds = visiblePages
@@ -70,12 +71,12 @@ public static class TaskCompletionCriteria
                     .Where(f => fieldRequirementService.IsFieldRequired(f, template))
                     .Select(f => f.FieldId)
                     .ToList();
-                visibility.EnsureItemFieldVisibility(item, requiredFieldIds);
+                visibility.EnsureItemFieldVisibility(itemVisibilityData, requiredFieldIds);
 
                 var itemHasMissingFields = visiblePages
                     .SelectMany(page => page.Fields)
                     .Where(field => fieldRequirementService.IsFieldRequired(field, template))
-                    .Where(field => !visibility.IsFieldHiddenForItem(field.FieldId, item))
+                    .Where(field => !visibility.IsFieldHiddenForItem(field.FieldId, itemVisibilityData))
                     .Any(field =>
                     {
                         var hasValue = item.TryGetValue(field.FieldId, out var val)
@@ -93,5 +94,15 @@ public static class TaskCompletionCriteria
         }
 
         return errorLines;
+    }
+
+    internal static Dictionary<string, object> BuildItemVisibilityData(
+        Dictionary<string, object> rootFormData,
+        Dictionary<string, object> item)
+    {
+        var merged = new Dictionary<string, object>(rootFormData);
+        foreach (var (key, value) in item)
+            merged[key] = value;
+        return merged;
     }
 }

@@ -158,7 +158,7 @@ public sealed class BaseFormPageModelTests
         _state.CalculateTaskStatus("task-1", template, model.FormData, ApplicationId, "InProgress").Returns(TaskStatus.Completed);
         _state.AreAllTasksCompleted(template, model.FormData, ApplicationId, "InProgress").Returns(true);
         var missing = new Dictionary<string, List<string>> { ["task-1"] = ["name"] };
-        _state.ValidateAllRequiredFieldsForSubmission(template, model.FormData, null).Returns(missing);
+        _state.ValidateAllRequiredFieldsForSubmission(template, model.FormData, null, null).Returns(missing);
 
         Assert.Equal("Ada", model.GetFieldValue("name"));
         Assert.Equal("Ada!", model.GetFormattedFieldValue("name"));

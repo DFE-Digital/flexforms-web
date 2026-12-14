@@ -241,9 +241,9 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.Shared
         /// </summary>
         /// <param name="isFieldHidden">Optional predicate to check if a field is hidden by conditional logic</param>
         /// <returns>Dictionary of task IDs to their missing required field IDs. Empty if all valid.</returns>
-        public Dictionary<string, List<string>> ValidateAllRequiredFieldsForSubmission(Func<string, bool>? isFieldHidden = null)
+        public Dictionary<string, List<string>> ValidateAllRequiredFieldsForSubmission(Func<string, bool>? isFieldHidden = null, Func<string, bool>? isPageHidden = null)
         {
-            return _applicationStateService.ValidateAllRequiredFieldsForSubmission(Template, FormData, isFieldHidden);
+            return _applicationStateService.ValidateAllRequiredFieldsForSubmission(Template, FormData, isFieldHidden, isPageHidden);
         }
 
         /// <summary>
