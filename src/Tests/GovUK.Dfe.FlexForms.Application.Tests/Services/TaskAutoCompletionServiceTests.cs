@@ -258,8 +258,14 @@ public class TaskAutoCompletionServiceTests
         _derived.GetItemStatuses("decl", Arg.Any<Dictionary<string, object>>())
             .Returns(new Dictionary<string, string>());
 
-        await _service.EvaluateLinkedTasksAsync(AppId, template, new(), ["src"], "InProgress", Visibility);
+        TaskModel? passedToFactory = null;
+        await _service.EvaluateLinkedTasksAsync(AppId, template, new(), ["src"], "InProgress", t =>
+        {
+            passedToFactory = t;
+            return Visibility;
+        });
 
+        Assert.Same(linked, passedToFactory);
         await _state.Received(1).SaveTaskStatusAsync(AppId, "t1", Arg.Any<TaskStatusModel>());
         await _state.DidNotReceive().SaveTaskStatusAsync(AppId, "t2", Arg.Any<TaskStatusModel>());
     }

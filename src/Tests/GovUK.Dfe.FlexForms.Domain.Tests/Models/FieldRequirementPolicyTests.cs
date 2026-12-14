@@ -57,12 +57,40 @@ public class FieldRequirementPolicyTests
     public void Lists_and_repeated_pages_count_as_requirements()
     {
         var withList = Task();
-        withList.Summary = new TaskSummaryConfiguration { Flows = [new MultiCollectionFlowConfiguration { FieldId = "people" }] };
+        withList.Summary = new TaskSummaryConfiguration
+        {
+            Mode = "multiCollectionFlow",
+            Flows = [new MultiCollectionFlowConfiguration { FieldId = "people" }]
+        };
         var withDerived = Task();
-        withDerived.Summary = new TaskSummaryConfiguration { DerivedFlows = [new DerivedCollectionFlowConfiguration { FieldId = "decl" }] };
+        withDerived.Summary = new TaskSummaryConfiguration
+        {
+            Mode = "derivedCollectionFlow",
+            DerivedFlows = [new DerivedCollectionFlowConfiguration { FieldId = "decl" }]
+        };
 
         Assert.True(TaskModel.IsAutoCompletionApplicable(withList, Template(), null, null));
         Assert.True(TaskModel.IsAutoCompletionApplicable(withDerived, Template(), null, null));
+    }
+
+    [Fact]
+    public void Lists_and_repeated_pages_ignored_when_summary_mode_does_not_match()
+    {
+        var staleList = Task();
+        staleList.Summary = new TaskSummaryConfiguration
+        {
+            Mode = "standard",
+            Flows = [new MultiCollectionFlowConfiguration { FieldId = "people" }]
+        };
+        var staleDerived = Task();
+        staleDerived.Summary = new TaskSummaryConfiguration
+        {
+            Mode = "standard",
+            DerivedFlows = [new DerivedCollectionFlowConfiguration { FieldId = "decl" }]
+        };
+
+        Assert.False(TaskModel.IsAutoCompletionApplicable(staleList, Template(), null, null));
+        Assert.False(TaskModel.IsAutoCompletionApplicable(staleDerived, Template(), null, null));
     }
 
     [Fact]

@@ -18,8 +18,23 @@ internal static class AutoCompletionTestData
         TaskId = "t1",
         ApplicationId = Guid.NewGuid(),
         ApplicationStatus = "InProgress",
-        Template = new FormTemplate { TemplateId = "tpl", TemplateName = "tpl", Description = "tpl", TaskGroups = [] },
+        Template = new FormTemplate
+        {
+            TemplateId = "tpl", TemplateName = "tpl", Description = "tpl", TaskGroups = [],
+            AutocompleteTaskWhenAllRequiredFieldsAnswered = true
+        },
         CurrentTask = new TaskModel { TaskId = "t1", TaskName = "T", TaskOrder = 1, TaskStatusString = "NotStarted" }
+    };
+
+    public static TaskModel LinkedDerivedTask(string taskId, string sourceFieldId, bool? autoComplete = null) => new()
+    {
+        TaskId = taskId, TaskName = taskId, TaskOrder = 2, TaskStatusString = "NotStarted",
+        AutocompleteTaskWhenAllRequiredFieldsAnswered = autoComplete,
+        Summary = new TaskSummaryConfiguration
+        {
+            Mode = "derivedCollectionFlow",
+            DerivedFlows = [new DerivedCollectionFlowConfiguration { FieldId = taskId + "_decl", SourceFieldId = sourceFieldId }]
+        }
     };
 
     public static TaskModel TaskWithField(string taskId, string fieldId) => new()
@@ -122,6 +137,7 @@ public class TaskAutoCompletionRunnerTests
     public async Task Evaluates_current_and_linked_tasks_and_returns_status()
     {
         var state = AutoCompletionTestData.State();
+        state.Template!.TaskGroups = [AutoCompletionTestData.Group(state.CurrentTask!, AutoCompletionTestData.LinkedDerivedTask("linked", "f1"))];
         _service.EvaluateAsync(default, default!, default!, default!, default, default!)
             .ReturnsForAnyArgs(TaskStatusModel.Completed);
 
@@ -132,7 +148,42 @@ public class TaskAutoCompletionRunnerTests
             Arg.Any<Dictionary<string, object>>(), "InProgress", Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
         await _service.Received(1).EvaluateLinkedTasksAsync(state.ApplicationId.Value, state.Template!,
             Arg.Any<Dictionary<string, object>>(), Arg.Is<IEnumerable<string>>(ids => ids.Single() == "f1"), "InProgress",
-            Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
+            Arg.Any<Func<TaskModel, FormEngineVisibilityEvaluator>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Skips_conditional_logic_and_evaluation_when_auto_completion_is_disabled()
+    {
+        var state = AutoCompletionTestData.State();
+        state.Template!.AutocompleteTaskWhenAllRequiredFieldsAnswered = false;
+        var conditional = Substitute.For<IConditionalLogicOrchestrator>();
+        var responses = Substitute.For<IApplicationResponseService>();
+        var runner = new TaskAutoCompletionRunner(_service, responses, conditional, NullLogger<TaskAutoCompletionRunner>.Instance);
+
+        var result = await runner.RunAsync(state, ["f1"], default);
+
+        Assert.Null(result);
+        responses.DidNotReceive().GetAccumulatedFormData();
+        await conditional.DidNotReceiveWithAnyArgs().ApplyConditionalLogicAsync(default!, default!);
+        await _service.DidNotReceiveWithAnyArgs().EvaluateAsync(default, default!, default!, default!, default, default!);
+        await _service.DidNotReceiveWithAnyArgs().EvaluateLinkedTasksAsync(default, default!, default!, default!, default, default!);
+    }
+
+    [Fact]
+    public async Task Evaluates_linked_task_even_when_current_task_disables_auto_completion()
+    {
+        var state = AutoCompletionTestData.State();
+        state.Template!.AutocompleteTaskWhenAllRequiredFieldsAnswered = false;
+        var linked = AutoCompletionTestData.LinkedDerivedTask("linked", "f1", autoComplete: true);
+        state.Template.TaskGroups = [AutoCompletionTestData.Group(state.CurrentTask!, linked)];
+
+        var result = await AutoCompletionTestData.Runner(_service).RunAsync(state, ["f1"], default);
+
+        Assert.Null(result);
+        await _service.DidNotReceiveWithAnyArgs().EvaluateAsync(default, default!, default!, default!, default, default!);
+        await _service.Received(1).EvaluateLinkedTasksAsync(state.ApplicationId!.Value, state.Template,
+            Arg.Any<Dictionary<string, object>>(), Arg.Is<IEnumerable<string>>(ids => ids.Single() == "f1"), "InProgress",
+            Arg.Any<Func<TaskModel, FormEngineVisibilityEvaluator>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -281,6 +332,7 @@ public class AutoCompletingDecoratorsTests
             Mode = "multiCollectionFlow",
             Flows = [new MultiCollectionFlowConfiguration { FlowId = "people", FieldId = "peopleField" }]
         };
+        _state.Template!.TaskGroups = [AutoCompletionTestData.Group(_state.CurrentTask, AutoCompletionTestData.LinkedDerivedTask("linked", "peopleField"))];
         _state.CurrentPageId = "flow/people/item1/page1";
         _state.Data = new() { ["name"] = "x" };
         var inner = Substitute.For<ISaveFormPage>();
@@ -290,7 +342,7 @@ public class AutoCompletingDecoratorsTests
 
         await _service.Received(1).EvaluateLinkedTasksAsync(Arg.Any<Guid>(), Arg.Any<FormTemplate>(), Arg.Any<Dictionary<string, object>>(),
             Arg.Is<IEnumerable<string>>(ids => ids.Contains("peopleField") && ids.Contains("name")),
-            Arg.Any<string?>(), Arg.Any<FormEngineVisibilityEvaluator>(), Arg.Any<CancellationToken>());
+            Arg.Any<string?>(), Arg.Any<Func<TaskModel, FormEngineVisibilityEvaluator>>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]

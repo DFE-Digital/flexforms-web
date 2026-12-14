@@ -46,7 +46,11 @@ public interface IDraftFormPreview
     /// <summary>
     /// Why the task can't be marked as complete yet, in the words the form engine uses. Empty when it can.
     /// </summary>
-    Task<IReadOnlyList<string>> CompletionProblemsAsync(FormTemplate template, TaskModel task, Dictionary<string, object> data);
+    Task<IReadOnlyList<string>> CompletionProblemsAsync(
+        FormTemplate template,
+        TaskModel task,
+        Dictionary<string, object> data,
+        FormConditionalState? conditionalState = null);
 }
 
 public sealed class DraftFormPreviewService(
@@ -90,9 +94,13 @@ public sealed class DraftFormPreviewService(
         return new DraftPageOutcome(pageData, [], conditionalState, nextPageId);
     }
 
-    public async Task<IReadOnlyList<string>> CompletionProblemsAsync(FormTemplate template, TaskModel task, Dictionary<string, object> data)
+    public async Task<IReadOnlyList<string>> CompletionProblemsAsync(
+        FormTemplate template,
+        TaskModel task,
+        Dictionary<string, object> data,
+        FormConditionalState? conditionalState = null)
     {
-        var conditionalState = await FormEngineConditionalLogic.ApplyAsync(
+        conditionalState ??= await FormEngineConditionalLogic.ApplyAsync(
             template, new Dictionary<string, object>(data), data, conditionalLogicOrchestrator, string.Empty, task.TaskId, "task_summary_validation", logger);
         var visibility = Visibility(template, conditionalState, task.TaskId, string.Empty);
         var problems = new List<string>();

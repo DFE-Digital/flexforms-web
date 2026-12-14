@@ -40,6 +40,11 @@ public sealed class TaskAutoCompletionRunner(
         if (tasks.Count == 0)
             return null;
 
+        var autoCompletingTasks = tasks.Where(t => t.IsAutoCompleteEnabled(state.Template)).ToList();
+        var hasLinkedAutoCompleteTask = HasLinkedAutoCompletingTask(state.Template, savedIds);
+        if (autoCompletingTasks.Count == 0 && !hasLinkedAutoCompleteTask)
+            return null;
+
         try
         {
             var formData = new Dictionary<string, object>(state.FormData);
@@ -58,10 +63,9 @@ public sealed class TaskAutoCompletionRunner(
             var conditionalState = await conditionalLogicOrchestrator.ApplyConditionalLogicAsync(state.Template, formData);
 
             Domain.Models.TaskStatus? status = null;
-            FormEngineVisibilityEvaluator? visibility = null;
-            foreach (var task in tasks)
+            foreach (var task in autoCompletingTasks)
             {
-                visibility = new FormEngineVisibilityEvaluator(
+                var visibility = new FormEngineVisibilityEvaluator(
                     state.Template,
                     conditionalState,
                     conditionalLogicOrchestrator,
@@ -82,14 +86,23 @@ public sealed class TaskAutoCompletionRunner(
                     status = taskStatus;
             }
 
-            await autoCompletion.EvaluateLinkedTasksAsync(
-                state.ApplicationId.Value,
-                state.Template,
-                formData,
-                savedIds,
-                state.ApplicationStatus,
-                visibility!,
-                cancellationToken);
+            if (hasLinkedAutoCompleteTask)
+            {
+                await autoCompletion.EvaluateLinkedTasksAsync(
+                    state.ApplicationId.Value,
+                    state.Template,
+                    formData,
+                    savedIds,
+                    state.ApplicationStatus,
+                    linkedTask => new FormEngineVisibilityEvaluator(
+                        state.Template,
+                        conditionalState,
+                        conditionalLogicOrchestrator,
+                        string.Empty,
+                        linkedTask.TaskId,
+                        logger),
+                    cancellationToken);
+            }
 
             return status;
         }
@@ -99,6 +112,12 @@ public sealed class TaskAutoCompletionRunner(
             return null;
         }
     }
+
+    private static bool HasLinkedAutoCompletingTask(Domain.Models.FormTemplate template, IReadOnlySet<string> savedIds) =>
+        savedIds.Count > 0
+        && template.TaskGroups.SelectMany(g => g.Tasks).Any(task =>
+            task.IsAutoCompleteEnabled(template)
+            && task.Summary?.DerivedFlows?.Any(f => savedIds.Contains(f.SourceFieldId)) == true);
 
     private static List<DomainTask> FindTasksOwningFields(Domain.Models.FormTemplate template, IReadOnlySet<string> fieldIds)
     {

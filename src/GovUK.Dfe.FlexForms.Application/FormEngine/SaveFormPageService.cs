@@ -813,7 +813,6 @@ public sealed class SaveFormPageService(
         return FormEngineOutcome.Redirect(taskListUrl);
     }
 
-
     private bool IsExistingCollectionItem(string fieldId, string instanceId)
     {
         var accumulated = applicationResponseService.GetAccumulatedFormData();

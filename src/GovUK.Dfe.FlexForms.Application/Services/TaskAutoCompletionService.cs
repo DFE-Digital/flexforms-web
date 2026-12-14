@@ -13,9 +13,6 @@ public sealed class TaskAutoCompletionService(
     IDerivedCollectionFlowService derivedCollectionFlowService,
     ILogger<TaskAutoCompletionService> logger) : ITaskAutoCompletionService
 {
-    public bool IsAutoCompleteEnabled(DomainTask task, FormTemplate template) =>
-        task.IsAutoCompleteEnabled(template);
-
     public async System.Threading.Tasks.Task<Domain.Models.TaskStatus?> EvaluateAsync(
         Guid applicationId,
         DomainTask task,
@@ -47,7 +44,7 @@ public sealed class TaskAutoCompletionService(
         Dictionary<string, object> formData,
         IEnumerable<string> savedFieldIds,
         string? applicationStatus,
-        FormEngineVisibilityEvaluator visibility,
+        Func<DomainTask, FormEngineVisibilityEvaluator> visibilityForTask,
         CancellationToken cancellationToken = default)
     {
         var savedIds = savedFieldIds.ToHashSet(StringComparer.Ordinal);
@@ -60,7 +57,7 @@ public sealed class TaskAutoCompletionService(
             if (!linked)
                 continue;
 
-            await EvaluateAsync(applicationId, task, template, formData, applicationStatus, visibility, cancellationToken);
+            await EvaluateAsync(applicationId, task, template, formData, applicationStatus, visibilityForTask(task), cancellationToken);
         }
     }
 
@@ -73,8 +70,7 @@ public sealed class TaskAutoCompletionService(
         var summary = task.Summary;
         var isDerived = summary?.Mode?.Equals("derivedCollectionFlow", StringComparison.OrdinalIgnoreCase) == true
                         && summary.DerivedFlows is { Count: > 0 };
-        // Tasks with no visible required questions are complete once they hold data (Option A);
-        // the status policy keeps untouched tasks Not started via HasAnyTaskData.
+        // Untouched tasks should never complete.
         if (!HasAnyTaskData(task, formData))
             return false;
 

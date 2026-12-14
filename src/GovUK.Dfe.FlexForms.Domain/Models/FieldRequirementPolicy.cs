@@ -1,3 +1,5 @@
+using GovUK.Dfe.FlexForms.Domain.FormEngine;
+
 namespace GovUK.Dfe.FlexForms.Domain.Models;
 
 /// <summary>
@@ -39,7 +41,9 @@ public static class FieldRequirementPolicy
             return true;
 
         var summary = task.Summary;
-        return summary?.Flows?.Any(f => (f.MinItems ?? 1) > 0) == true
-               || summary?.DerivedFlows is { Count: > 0 };
+        return (FormStepPolicy.IsCollectionFlowSummary(task)
+                && summary?.Flows?.Any(f => (f.MinItems ?? 1) > 0) == true)
+               || (FormStepPolicy.IsDerivedCollectionFlowSummary(task)
+                   && summary?.DerivedFlows is { Count: > 0 });
     }
 }

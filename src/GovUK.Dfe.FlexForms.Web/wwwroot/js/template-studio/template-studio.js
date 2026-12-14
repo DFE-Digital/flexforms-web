@@ -3925,8 +3925,9 @@
                     });
                 });
                 var summary = task.summary || {};
-                var hasLists = (summary.flows || []).some(function (f) { return (f.minItems == null ? 1 : f.minItems) > 0; })
-                    || (summary.derivedFlows || []).length > 0;
+                var mode = String(summary.mode || '').toLowerCase();
+                var hasLists = (mode === 'multicollectionflow' && (summary.flows || []).some(function (f) { return (f.minItems == null ? 1 : f.minItems) > 0; }))
+                    || (mode === 'derivedcollectionflow' && (summary.derivedFlows || []).length > 0);
                 if (!hasRequiredField && !hasLists) names.push(task.taskName || task.taskId);
             });
         });

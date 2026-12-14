@@ -11,11 +11,6 @@ namespace GovUK.Dfe.FlexForms.Application.Interfaces;
 public interface ITaskAutoCompletionService
 {
     /// <summary>
-    /// Returns true when the task is configured to auto-complete (task override, then template default)
-    /// </summary>
-    bool IsAutoCompleteEnabled(DomainTask task, FormTemplate template);
-
-    /// <summary>
     /// Evaluates the task and persists Completed or the calculated incomplete status when it changes.
     /// Returns the new status, or null when unchanged.
     /// </summary>
@@ -37,6 +32,6 @@ public interface ITaskAutoCompletionService
         Dictionary<string, object> formData,
         IEnumerable<string> savedFieldIds,
         string? applicationStatus,
-        FormEngineVisibilityEvaluator visibility,
+        Func<DomainTask, FormEngineVisibilityEvaluator> visibilityForTask,
         CancellationToken cancellationToken = default);
 }

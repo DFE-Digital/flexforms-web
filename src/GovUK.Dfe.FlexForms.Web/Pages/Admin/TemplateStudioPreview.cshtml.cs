@@ -256,7 +256,7 @@ public partial class TemplateStudioPreviewModel(
             if (!TaskModel.IsAutoCompletionApplicable(task, Template, visibility.IsFieldHidden, visibility.IsPageHidden))
                 continue;
 
-            var problems = await draftFormPreview.CompletionProblemsAsync(Template, task, _state.Answers);
+            var problems = await draftFormPreview.CompletionProblemsAsync(Template, task, _state.Answers, conditional);
             var shouldComplete = problems.Count == 0 && TaskDataPresence.HasAnyData(task, _state.Answers);
             changed |= shouldComplete ? _state.Completed.Add(task.TaskId) : _state.Completed.Remove(task.TaskId);
         }
