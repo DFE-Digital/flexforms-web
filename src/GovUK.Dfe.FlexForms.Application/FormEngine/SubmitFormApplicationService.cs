@@ -44,9 +44,14 @@ public sealed class SubmitFormApplicationService(
                 errors: [new FormValidationError(string.Empty, FormEngineMessages.AllSectionsMustBeCompleted)]);
         }
 
+        var conditionalState = state.Template?.ConditionalLogic?.Any() == true
+            ? await conditionalLogicOrchestrator.ApplyConditionalLogicAsync(state.Template, state.FormData)
+            : state.ConditionalState;
+        state.ConditionalState = conditionalState;
+
         var visibility = new FormEngineVisibilityEvaluator(
             state.Template,
-            state.ConditionalState,
+            conditionalState,
             conditionalLogicOrchestrator,
             state.CurrentPageId,
             state.TaskId,
