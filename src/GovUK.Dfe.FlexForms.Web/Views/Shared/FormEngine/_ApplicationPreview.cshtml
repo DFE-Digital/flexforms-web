@@ -95,31 +95,8 @@
                 <div role="alert">
                     <h3 class="govuk-error-summary__title">There is a problem</h3>
                     <div class="govuk-error-summary__body">
-                        <p class="govuk-body">You cannot submit until uploaded files pass validation.</p>
-                        <ul class="govuk-list govuk-error-summary__list">
-                            @foreach (var file in submit.BlockingFiles)
-                            {
-                                <li>
-                                    <span>@file.OriginalFileName</span>
-                                    @if (!string.IsNullOrWhiteSpace(file.ValidationMessage))
-                                    {
-                                        var (messageHtml, messageIsInline) = GovUK.Dfe.FlexForms.Web.Utilities.MarkdownSafe.RenderIntegrationMessage(file.ValidationMessage);
-                                        if (messageIsInline)
-                                        {
-                                            <span> — @Html.Raw(messageHtml)</span>
-                                        }
-                                        else
-                                        {
-                                            <div class="govuk-!-margin-top-1">@Html.Raw(messageHtml)</div>
-                                        }
-                                    }
-                                    else if (file.ValidationStatus == GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Enums.FileValidationStatus.Pending)
-                                    {
-                                        <span> — validation is still running</span>
-                                    }
-                                </li>
-                            }
-                        </ul>
+                        <p class="govuk-body">You cannot submit your quarterly data return until the checks are complete.</p>
+                        <p class="govuk-body">Checks are still running.</p>
                     </div>
                 </div>
             </div>
