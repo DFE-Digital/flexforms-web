@@ -167,6 +167,81 @@ public class DashboardColumnResolverTests
         Assert.All(columns, c => Assert.Equal(DashboardColumnKind.System, c.Kind));
     }
 
+    [Fact]
+    public void Resolve_CollectionColumn_UsesOnlySelectedQuestionsFromMatchingFlow()
+    {
+        var template = CreateCollectionTemplate("CONTACTS",
+            ["email", "NAME", "name", "intro", "unselectedFlowField", "missing", " "]);
+
+        var column = Assert.Single(DashboardColumnResolver.Resolve(template),
+            c => c.Kind == DashboardColumnKind.Field);
+
+        Assert.Equal("contacts-task", column.CollectionTaskId);
+        Assert.Equal("Contacts", column.Header);
+        Assert.Equal(
+            [new DashboardCollectionField("email", "contact-page"), new DashboardCollectionField("name", "contact-page")],
+            column.CollectionFields);
+    }
+
+    [Theory]
+    [InlineData("missing-flow", "name")]
+    [InlineData("contacts", "missing-question")]
+    [InlineData("contacts", "intro")]
+    [InlineData("contacts", " ")]
+    public void Resolve_CollectionColumn_SkipsUnresolvableSelections(string fieldId, string questionId)
+    {
+        var columns = DashboardColumnResolver.Resolve(CreateCollectionTemplate(fieldId, [questionId]));
+
+        Assert.Equal(["reference", "action"], columns.Select(c => c.Key));
+    }
+
+    private static FormTemplate CreateCollectionTemplate(string fieldId, List<string> selectedFields)
+    {
+        var template = CreateTemplate(new DashboardConfiguration
+        {
+            Columns =
+            [
+                new() { Type = "system", Id = "reference" },
+                new() { Type = "field", FieldId = fieldId, Header = "Contacts", CollectionFields = selectedFields }
+            ]
+        });
+        template.TaskGroups =
+        [
+            new()
+            {
+                GroupId = "group", GroupName = "Group", GroupOrder = 1, GroupStatus = "NotStarted",
+                Tasks =
+                [
+                    new()
+                    {
+                        TaskId = "contacts-task", TaskName = "Contacts", TaskOrder = 1, TaskStatusString = "NotStarted",
+                        Summary = new()
+                        {
+                            Flows =
+                            [
+                                new() { FieldId = "other-list", Pages = [CreateCollectionPage("unselectedFlowField")] },
+                                new() { FieldId = "contacts", Pages = [CreateCollectionPage("name", "email", "intro")] }
+                            ]
+                        }
+                    }
+                ]
+            }
+        ];
+        return template;
+    }
+
+    private static Page CreateCollectionPage(params string[] ids) => new()
+    {
+        PageId = "contact-page", Slug = "contact", Title = "Contact", Description = "", PageOrder = 1,
+        Fields = ids.Select((id, index) => new Field
+        {
+            FieldId = id,
+            Type = id == "intro" ? FormFieldTypes.DynamicTextDisplay : "text",
+            Label = new() { Value = id },
+            Order = index + 1
+        }).ToList()
+    };
+
     private static FormTemplate CreateTemplate(DashboardConfiguration? dashboard) =>
         new()
         {
