@@ -1738,7 +1738,16 @@
                                     ]);
                                 }).concat([
                                     button('Add another answer', function () {
-                                        var next = ids.slice();
+                                        var next = ids.map(function (id) {
+                                            if (!id || id.indexOf('.') >= 0 || choices.some(function (choice) { return choice.value === id; })) {
+                                                return id;
+                                            }
+                                            var suffix = '.' + id;
+                                            var matches = choices.filter(function (choice) {
+                                                return choice.value.length > suffix.length && choice.value.slice(-suffix.length) === suffix;
+                                            });
+                                            return matches.length === 1 ? matches[0].value : id;
+                                        });
                                         next.push('');
                                         setColumnFieldIds(column, next);
                                         markDirty();
