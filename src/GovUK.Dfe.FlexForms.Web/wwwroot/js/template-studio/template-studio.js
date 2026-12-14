@@ -1497,13 +1497,15 @@
     // Questions that can be picked as an answer. With a scope, the questions inside lists and repeated pages are
     // limited to the one list (or repeated pages) the caller sits in: they are stored inside that list, so nothing
     // outside it can read them. Without a scope every question is offered.
-    function answerChoices(scope) {
+    function answerChoices(scope, options) {
+        var qualifyFlowFields = !!(options && options.qualifyFlowFields);
         var choices = [];
-        function addQuestions(pages, group) {
+        function addQuestions(pages, group, prefix) {
             (pages || []).forEach(function (page) {
                 (page.fields || []).forEach(function (field) {
                     if (!field.fieldId || lib.isDisplayOnlyType(field.type)) return;
-                    choices.push({ value: field.fieldId, label: ((field.label && field.label.value) || field.fieldId) + ' (' + field.fieldId + ')', group: group });
+                    var value = prefix ? prefix + '.' + field.fieldId : field.fieldId;
+                    choices.push({ value: value, label: ((field.label && field.label.value) || field.fieldId) + ' (' + value + ')', group: group });
                 });
             });
         }
@@ -1513,11 +1515,11 @@
             addQuestions(task.pages, taskName);
             (summary.flows || []).forEach(function (flow) {
                 if (scope && flow !== scope.flow) return;
-                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)');
+                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeatable list)', qualifyFlowFields ? flow.fieldId : null);
             });
             (summary.derivedFlows || []).forEach(function (flow) {
                 if (scope && flow !== scope.flow) return;
-                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeated pages)');
+                addQuestions(flow.pages, taskName + ': ' + (flow.title || flow.fieldId) + ' (repeated pages)', qualifyFlowFields ? flow.fieldId : null);
             });
         });
         return choices;
@@ -1641,7 +1643,7 @@
             );
         }
 
-        var choices = answerChoices();
+        var choices = answerChoices(null, { qualifyFlowFields: true });
         var answerColumns = columns.filter(isFieldColumn).length;
         return [
             h('p', { class: 'govuk-body', text: 'Columns on the applications dashboard, in order. Up to 3 can show answers.' }),
@@ -1722,6 +1724,10 @@
                                                     setColumnFieldIds(column, next);
                                                     markDirty();
                                                     renderInspector();
+                                                    var targetIdx = Math.min(idx, next.length - 1);
+                                                    var targetId = targetIdx === 0 ? 'tpl-column-field' : 'tpl-column-field-' + targetIdx;
+                                                    var targetEl = document.getElementById(targetId);
+                                                    if (targetEl) targetEl.focus();
                                                 }
                                             }))
                                             : null

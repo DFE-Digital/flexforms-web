@@ -793,7 +793,9 @@ public class DashboardAnswerReaderTests
             ("orgs", """
                 [
                   { "primary": "undefined", "secondary": "Kept Secondary" },
-                  { "primary": "   ", "secondary": "Also Kept" }
+                  { "primary": "   ", "secondary": "Also Kept" },
+                  { "primary": "&#32;", "secondary": "Encoded Blank Fallback" },
+                  { "primary": "  null  ", "secondary": "Padded Null Fallback" }
                 ]
                 """));
 
@@ -801,7 +803,7 @@ public class DashboardAnswerReaderTests
             ["orgs.primary", "orgs.secondary"],
             formData);
 
-        Assert.Equal(["Kept Secondary", "Also Kept"], values);
+        Assert.Equal(["Kept Secondary", "Also Kept", "Encoded Blank Fallback", "Padded Null Fallback"], values);
     }
 
     // ---------------------------------------------------------------------

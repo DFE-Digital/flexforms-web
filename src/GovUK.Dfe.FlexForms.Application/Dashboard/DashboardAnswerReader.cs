@@ -622,10 +622,12 @@ public static class DashboardAnswerReader
 
     private static IReadOnlyList<string> FormatScalarValues(string value)
     {
-        if (string.IsNullOrWhiteSpace(value) || IsPlaceholder(value))
+        if (string.IsNullOrWhiteSpace(value))
             return [];
 
         var trimmed = NormalizeJsonText(value);
+        if (string.IsNullOrWhiteSpace(trimmed) || IsPlaceholder(trimmed))
+            return [];
         if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
         {
             // Autocomplete / complex JSON — prefer a readable name/title property when present.
