@@ -22,8 +22,15 @@ public sealed class LedgerModel(ILedgerAdmin ledger) : PageModel
         DisplayName = User.Identity?.Name ?? "SuperAdmin";
     }
 
-    public async Task<IActionResult> OnGetOverviewAsync(string? range, bool refresh, CancellationToken cancellationToken) =>
-        ToJson(await ledger.GetOverviewAsync(range, refresh, cancellationToken));
+    /// <param name="from">First day of a custom range (<c>yyyy-MM-dd</c>); with <paramref name="to"/>, replaces <paramref name="range"/>.</param>
+    /// <param name="to">Last day of a custom range, inclusive.</param>
+    public async Task<IActionResult> OnGetOverviewAsync(
+        string? range,
+        bool refresh,
+        DateOnly? from,
+        DateOnly? to,
+        CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetOverviewAsync(range, refresh, from, to, cancellationToken));
 
     public async Task<IActionResult> OnGetTenantsAsync(bool refresh, CancellationToken cancellationToken) =>
         ToJson(await ledger.GetTenantsAsync(refresh, cancellationToken));

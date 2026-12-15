@@ -34,7 +34,6 @@
             Refresh
         </button>
         <span class="lg-small">@Model.DisplayName</span>
-        <a class="lg-small" asp-page="/Admin/Admin">Admin</a>
     </header>
 
     <section class="lg-strip" id="lg-health" aria-label="Platform health" data-state="loading">
@@ -50,8 +49,30 @@
                 <button type="button" class="lg-pill" data-range="24h">24h</button>
                 <button type="button" class="lg-pill is-on" data-range="7d" aria-pressed="true">7d</button>
                 <button type="button" class="lg-pill" data-range="30d">30d</button>
+                <button type="button" class="lg-pill" data-range="custom" id="lg-custom-pill" aria-expanded="false" aria-controls="lg-custom">Custom</button>
             </div>
         </div>
+
+        <form class="lg-custom" id="lg-custom" hidden novalidate aria-label="Custom date range">
+            <div class="lg-field">
+                <label for="lg-from">From</label>
+                <input type="date" id="lg-from" class="lg-input" required />
+            </div>
+            <div class="lg-field">
+                <label for="lg-to">To</label>
+                <input type="date" id="lg-to" class="lg-input" required />
+            </div>
+            <div class="lg-presets" role="group" aria-label="Quick ranges">
+                <button type="button" class="lg-link-btn" data-preset="90">Last 90 days</button>
+                <button type="button" class="lg-link-btn" data-preset="180">Last 6 months</button>
+                <button type="button" class="lg-link-btn" data-preset="365">Last 12 months</button>
+                <button type="button" class="lg-link-btn" data-preset="ytd">This year</button>
+            </div>
+            <div class="lg-grow"></div>
+            <button type="submit" class="lg-btn lg-btn-primary">Apply</button>
+            <p class="lg-custom-note lg-muted">UTC days, both included, up to 366 days. Compared with the same number of days before.</p>
+            <p class="lg-custom-error" id="lg-custom-error" role="alert" hidden></p>
+        </form>
 
         <section id="lg-overview" aria-label="Overview" data-state="loading">
             <div class="lg-loading lg-skel-kpis" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>

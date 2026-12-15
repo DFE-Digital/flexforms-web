@@ -25,13 +25,27 @@ public class LedgerModelTests
     [Fact]
     public async Task OnGetOverviewAsync_ReturnsTheSectionErrorWithItsStatus()
     {
-        _ledger.GetOverviewAsync("1y", false, Arg.Any<CancellationToken>())
+        _ledger.GetOverviewAsync("1y", false, null, null, Arg.Any<CancellationToken>())
             .Returns(LedgerSection<LedgerOverviewDto>.Failed(400, LedgerMessages.InvalidRange));
 
-        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger).OnGetOverviewAsync("1y", false, CancellationToken.None));
+        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger).OnGetOverviewAsync("1y", false, null, null, CancellationToken.None));
 
         Assert.Equal(400, result.StatusCode);
         Assert.Equal(LedgerMessages.InvalidRange, result.Value!.GetType().GetProperty("error")!.GetValue(result.Value));
+    }
+
+    [Fact]
+    public async Task OnGetOverviewAsync_PassesACustomRange()
+    {
+        var from = new DateOnly(2026, 1, 1);
+        var to = new DateOnly(2026, 2, 1);
+        _ledger.GetOverviewAsync(null, true, from, to, Arg.Any<CancellationToken>())
+            .Returns(LedgerSection<LedgerOverviewDto>.Failed(400, "nope"));
+
+        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger).OnGetOverviewAsync(null, true, from, to, CancellationToken.None));
+
+        Assert.Equal(400, result.StatusCode);
+        await _ledger.Received(1).GetOverviewAsync(null, true, from, to, Arg.Any<CancellationToken>());
     }
 
     [Fact]

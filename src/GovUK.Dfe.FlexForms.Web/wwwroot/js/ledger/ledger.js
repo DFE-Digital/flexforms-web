@@ -17,7 +17,9 @@
     };
 
     var state = {
-        range: '7d',
+        range: '7d',      // 24h, 7d, 30d or custom
+        from: null,       // custom range, yyyy-MM-dd (UTC days, both included)
+        to: null,
         tenants: null,
         overview: null,
         selectedId: null,
@@ -162,7 +164,10 @@
         ['lg-overview', 'lg-chart'].forEach(function (id) {
             setState(id, body(id).childNodes.length ? 'refreshing' : 'loading');
         });
-        return fetchJson('overview', withQuery(urls.overview, { range: state.range, refresh: refresh }))
+        var params = state.range === 'custom'
+            ? { from: state.from, to: state.to, refresh: refresh }
+            : { range: state.range, refresh: refresh };
+        return fetchJson('overview', withQuery(urls.overview, params))
             .then(function (data) {
                 state.overview = data;
                 // Show the sections before drawing so the chart can measure its width.
@@ -296,6 +301,7 @@
     function bucketLabel(iso, range) {
         var d = new Date(iso);
         if (range === '24h') return d.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+        if (range === 'custom') return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
         return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
     }
 
@@ -394,21 +400,22 @@
         if (n > 0) {
             var axis = h('div', { class: 'lg-axis' }, [
                 h('span', { text: bucketLabel(series[0].bucketStartUtc, range) }),
-                h('span', { text: range === '24h' ? 'This hour' : 'Today' })
+                h('span', { text: range === '24h' ? 'This hour' : range === 'custom' ? bucketLabel(series[n - 1].bucketStartUtc, range) : 'Today' })
             ]);
             axis.style.left = left + 'px';
             wrap.appendChild(axis);
         }
 
         // Table view of the same numbers for screen readers.
-        var table = h('table', { class: 'lg-visually-hidden' }, [
+        // Wrapped: a table ignores the 1px box, and a long range would stretch the page.
+        var table = h('table', null, [
             h('caption', { text: 'Applications per ' + (range === '24h' ? 'hour' : 'day') }),
             h('thead', null, [h('tr', null, [h('th', { text: 'Period' }), h('th', { text: 'Created' }), h('th', { text: 'Submitted' })])]),
             h('tbody', null, series.map(function (p) {
                 return h('tr', null, [h('td', { text: bucketLabel(p.bucketStartUtc, range) }), h('td', { text: fmt(p.created) }), h('td', { text: fmt(p.submitted) })]);
             }))
         ]);
-        target.appendChild(table);
+        target.appendChild(h('div', { class: 'lg-visually-hidden' }, [table]));
     }
 
     // ---------- Tenants ----------
@@ -502,13 +509,114 @@
 
     function select(id) {
         state.selectedId = id;
-        if (history.replaceState) history.replaceState(null, '', '#tenant=' + id);
+        updateHash();
         renderTenants();
         loadDetail(false);
         if (window.innerWidth < 960) section('lg-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    // ---------- Custom date range ----------
+
+    var DAY = 864e5;
+    var MAX_DAYS = 366;
+
+    function todayUtc() { return new Date().toISOString().slice(0, 10); }
+    function addDays(day, n) { return new Date(Date.parse(day + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10); }
+    function isDay(value) { return /^\d{4}-\d{2}-\d{2}$/.test(value || '') && !isNaN(Date.parse(value + 'T00:00:00Z')); }
+    function spanDays(from, to) { return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / DAY) + 1; }
+
+    function dayLabel(day, withYear) {
+        return new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB',
+            withYear ? { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    }
+
+    /** Null when from..to is a range the API accepts, otherwise what to tell the user. */
+    function validateRange(from, to) {
+        if (!isDay(from) || !isDay(to)) return 'Enter both a from and a to date.';
+        if (from > to) return 'The from date must be on or before the to date.';
+        if (to > todayUtc()) return 'The to date cannot be in the future.';
+        if (spanDays(from, to) > MAX_DAYS) return 'Choose a range of ' + MAX_DAYS + ' days or fewer.';
+        return null;
+    }
+
+    var customForm = document.getElementById('lg-custom');
+    var customPill = document.getElementById('lg-custom-pill');
+    var fromInput = document.getElementById('lg-from');
+    var toInput = document.getElementById('lg-to');
+    var customError = document.getElementById('lg-custom-error');
+
+    function showCustomPanel(open) {
+        customForm.hidden = !open;
+        customPill.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            var today = todayUtc();
+            fromInput.max = today;
+            toInput.max = today;
+            fromInput.value = state.from || addDays(today, -89);
+            toInput.value = state.to || today;
+            customError.hidden = true;
+            fromInput.focus();
+        }
+    }
+
+    function markPills() {
+        Array.prototype.forEach.call(document.querySelectorAll('.lg-pill[data-range]'), function (x) {
+            var on = x.getAttribute('data-range') === state.range;
+            x.classList.toggle('is-on', on);
+            x.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        customPill.textContent = state.range === 'custom'
+            ? dayLabel(state.from, state.from.slice(0, 4) !== state.to.slice(0, 4)) + ' – ' + dayLabel(state.to, true)
+            : 'Custom';
+    }
+
+    function applyCustom(from, to) {
+        var error = validateRange(from, to);
+        if (error) {
+            customError.textContent = error;
+            customError.hidden = false;
+            return;
+        }
+        state.range = 'custom';
+        state.from = from;
+        state.to = to;
+        showCustomPanel(false);
+        markPills();
+        updateHash();
+        loadOverview(false);
+    }
+
+    function updateHash() {
+        var parts = [];
+        if (state.range === 'custom') parts.push('from=' + state.from, 'to=' + state.to);
+        else if (state.range !== '7d') parts.push('range=' + state.range);
+        if (state.selectedId) parts.push('tenant=' + state.selectedId);
+        if (history.replaceState) history.replaceState(null, '', parts.length ? '#' + parts.join('&') : location.pathname + location.search);
+    }
+
+    function readHash() {
+        var params = {};
+        location.hash.replace(/^#/, '').split('&').forEach(function (pair) {
+            var i = pair.indexOf('=');
+            if (i > 0) params[pair.substring(0, i)] = decodeURIComponent(pair.substring(i + 1));
+        });
+        if (/^[0-9a-f-]{36}$/i.test(params.tenant || '')) state.selectedId = params.tenant;
+        if (params.from && params.to && !validateRange(params.from, params.to)) {
+            state.range = 'custom';
+            state.from = params.from;
+            state.to = params.to;
+        } else if (params.range === '24h' || params.range === '30d') {
+            state.range = params.range;
+        }
+    }
+
     // ---------- Detail ----------
+
+    /** The tenant's own Admin page, on its hostname, with this page's scheme and (when the hostname has none) port. */
+    function adminUrl(hostname) {
+        var host = hostname.indexOf(':') === -1 && location.port ? hostname + ':' + location.port : hostname;
+        return location.protocol + '//' + host + '/admin';
+    }
 
     function bars(items) {
         var max = Math.max.apply(null, [1].concat(items.map(function (x) { return x.count; })));
@@ -536,7 +644,15 @@
             h('div', null, [
                 h('div', { class: 'lg-muted lg-small', text: 'Tenant detail' }),
                 h('div', { class: 'lg-detail-name', text: d.tenantName }),
-                h('div', { class: 'lg-detail-id', text: d.tenantId })
+                h('div', { class: 'lg-detail-id', text: d.tenantId }),
+                (d.hostnames || []).length
+                    ? h('a', { class: 'lg-admin-link', href: adminUrl(d.hostnames[0]), target: '_blank', rel: 'noopener noreferrer' },
+                        ['Open ' + d.tenantName + ' admin', h('span', { 'aria-hidden': 'true', text: '↗' }),
+                         h('span', { class: 'lg-visually-hidden', text: ' (opens in a new tab)' })])
+                    : null,
+                h('div', { class: 'lg-admin-note', text: (d.hostnames || []).length
+                    ? 'Opens on ' + d.hostnames[0] + '. You may need to sign in there.'
+                    : 'No hostname is mapped, so there is no admin link.' })
             ]),
             h('dl', { class: 'lg-facts' }, [
                 h('div', null, [h('dt', { text: 'Sign-in' }), h('dd', { text: d.interactiveAuthScheme || 'Not set' })]),
@@ -580,14 +696,38 @@
 
     Array.prototype.forEach.call(document.querySelectorAll('.lg-pill[data-range]'), function (b) {
         b.addEventListener('click', function () {
-            state.range = b.getAttribute('data-range');
-            Array.prototype.forEach.call(document.querySelectorAll('.lg-pill[data-range]'), function (x) {
-                var on = x === b;
-                x.classList.toggle('is-on', on);
-                x.setAttribute('aria-pressed', on ? 'true' : 'false');
-            });
+            var range = b.getAttribute('data-range');
+            if (range === 'custom') {
+                // Opens the date picker; the range changes only on Apply.
+                showCustomPanel(customForm.hidden);
+                return;
+            }
+            showCustomPanel(false);
+            state.range = range;
+            markPills();
+            updateHash();
             loadOverview(false);
         });
+    });
+
+    customForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        applyCustom(fromInput.value, toInput.value);
+    });
+
+    Array.prototype.forEach.call(customForm.querySelectorAll('[data-preset]'), function (b) {
+        b.addEventListener('click', function () {
+            var preset = b.getAttribute('data-preset');
+            var today = todayUtc();
+            var from = preset === 'ytd' ? today.slice(0, 4) + '-01-01' : addDays(today, -(Number(preset) - 1));
+            fromInput.value = from;
+            toInput.value = today;
+            applyCustom(from, today);
+        });
+    });
+
+    customForm.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { showCustomPanel(false); customPill.focus(); }
     });
 
     document.getElementById('lg-search').addEventListener('input', function (e) {
@@ -603,8 +743,8 @@
         resizeTimer = setTimeout(function () { if (state.overview) renderChart(); }, 150);
     });
 
-    var match = /tenant=([0-9a-f-]{36})/i.exec(location.hash);
-    if (match) state.selectedId = match[1];
+    readHash();
+    markPills();
 
     // First load: every section starts at once and fills in as its data arrives.
     loadHealth(false);
