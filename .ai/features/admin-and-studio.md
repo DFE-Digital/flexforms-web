@@ -53,6 +53,8 @@ Template Studio front end (**Verified**): GOV.UK components that `template-studi
 
 Template Studio preview (**Verified**): the preview keeps its template and answers in session only, so they can be lost to overlapping requests (see `.ai/known-pitfalls.md` #21).
 
+Ledger (**Verified**, 2026-12-15): `/ledger` (`Pages/Admin/Ledger.cshtml(.cs)`, `[Authorize(CanManagePlatformTenantsPolicy)]`, SuperAdmin only) is a read-only, cross-tenant monitoring dashboard: health strip (API version, config source, each EA database's reachability, latency and pending outbox), KPI tiles and a created/submitted chart for 24h/7d/30d, "Needs attention" (every tenant's failed or warning checks), tenant cards with a 14-day line, and a tenant detail panel. It is a standalone dark page (`Layout = null`, `wwwroot/css/ledger.css`), not a GOV.UK page. The page renders empty sections; `wwwroot/js/ledger/ledger.js` loads each from its own JSON handler (`?handler=Health|Overview|Tenants|Tenant`) so each shows its own loading, error and retry state. **Refresh** reloads every section with `refresh=true`. The script builds every node with `textContent` (no `innerHTML`) and has no inline handlers, so it fits the CSP. Handlers call `ILedgerAdmin` → `LedgerAdminService` → `IPlatformLedgerClient` (`AdminApiErrorMapper` copy; 400/403/404 are kept and anything else is 502). The API owns the data, caching and SuperAdmin check: see API `.ai/features/platform-ledger.md`. To serve it on its own hostname (for example `dashboard.<env>-flexforms...`), add that hostname to the TenantHostnames of the tenant SuperAdmins sign in to; no code change is needed. The Admin hub shows a **Ledger** button to SuperAdmins.
+
 ## 6. Edge cases
 
 Wrong FeatureManagement Target. EventMappings ≠ Prism contract.
@@ -61,7 +63,7 @@ New tenant (**Verified**): `/admin/new-tenant` (`NewTenantModel` → `NewTenantA
 
 ## 7. Tests
 
-Application Admin tests, Web.UnitTests PageModels, Playwright admin journeys.
+Application Admin tests, Web.UnitTests PageModels, Playwright admin journeys. Ledger: `LedgerAdminServiceTests`, `LedgerModelTests`, `JavaScript/ledger.test.js`.
 
 ## 8. Limits
 

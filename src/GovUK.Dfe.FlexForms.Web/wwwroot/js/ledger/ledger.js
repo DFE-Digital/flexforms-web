@@ -1,0 +1,614 @@
+// Ledger: SuperAdmin platform dashboard (/ledger). Read-only.
+// Every section loads its own JSON handler with its own loading and error state, so a slow
+// database or a failing call never blocks the rest of the page. The API caches one shared
+// cross-tenant snapshot; "Refresh" asks it for a fresh one (refresh=true).
+// CSP: no inline handlers and no innerHTML with data; every node is built with textContent.
+(function () {
+    'use strict';
+
+    var root = document.getElementById('ledger');
+    if (!root) return;
+
+    var urls = {
+        overview: root.getAttribute('data-overview-url'),
+        tenants: root.getAttribute('data-tenants-url'),
+        tenant: root.getAttribute('data-tenant-url'),
+        health: root.getAttribute('data-health-url')
+    };
+
+    var state = {
+        range: '7d',
+        tenants: null,
+        overview: null,
+        selectedId: null,
+        search: '',
+        hover: -1
+    };
+
+    var controllers = {};
+    var tip = document.getElementById('lg-tip');
+    var refreshButton = document.getElementById('lg-refresh');
+
+    // ---------- DOM helpers ----------
+
+    function h(tag, attrs, children) {
+        var el = document.createElement(tag);
+        if (attrs) {
+            Object.keys(attrs).forEach(function (k) {
+                var v = attrs[k];
+                if (v === null || v === undefined || v === false) return;
+                if (k === 'text') el.textContent = v;
+                else if (k === 'class') el.className = v;
+                else if (k.indexOf('on') === 0) el.addEventListener(k.substring(2), v);
+                else el.setAttribute(k, v === true ? '' : v);
+            });
+        }
+        (children || []).forEach(function (c) {
+            if (c === null || c === undefined || c === false) return;
+            el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+        });
+        return el;
+    }
+
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    function s(tag, attrs) {
+        var el = document.createElementNS(SVG_NS, tag);
+        Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+        return el;
+    }
+
+    function section(id) { return document.getElementById(id); }
+    function body(id) { return section(id).querySelector('.lg-body'); }
+    function setState(id, value) { section(id).setAttribute('data-state', value); }
+    function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+
+    function fmt(n) { return (n === null || n === undefined) ? '–' : Number(n).toLocaleString('en-GB'); }
+    function plural(n, one, many) { return fmt(n) + ' ' + (n === 1 ? one : many); }
+
+    function ago(iso) {
+        if (!iso) return 'Never';
+        var secs = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+        if (secs < 60) return 'Just now';
+        if (secs < 3600) return Math.round(secs / 60) + ' min ago';
+        if (secs < 86400) return Math.round(secs / 3600) + ' h ago';
+        return Math.round(secs / 86400) + ' d ago';
+    }
+
+    function time(iso) {
+        return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function bytes(n) {
+        if (!n) return '0 B';
+        var units = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
+        while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+        return (i === 0 || n >= 10 || n % 1 === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + units[i];
+    }
+
+    function statusLabel(st) { return st === 'Fail' ? 'Critical' : st === 'Warn' ? 'Warning' : 'OK'; }
+
+    // ---------- Loading ----------
+
+    // Fetches one section. A newer request for the same key aborts the older one.
+    function fetchJson(key, url) {
+        if (controllers[key]) controllers[key].abort();
+        var controller = new AbortController();
+        controllers[key] = controller;
+
+        return fetch(url, {
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' },
+            signal: controller.signal
+        }).then(function (res) {
+            var type = res.headers.get('content-type') || '';
+            if (type.indexOf('application/json') === -1) {
+                // A sign-in redirect returns HTML.
+                throw new Error('Your session may have expired. Reload the page to sign in again.');
+            }
+            return res.json().then(function (data) {
+                if (!res.ok) throw new Error((data && data.error) || ('Request failed (HTTP ' + res.status + ')'));
+                return data;
+            });
+        }).finally(function () {
+            if (controllers[key] === controller) delete controllers[key];
+        });
+    }
+
+    function withQuery(url, params) {
+        var parts = [];
+        Object.keys(params).forEach(function (k) {
+            if (params[k] !== undefined && params[k] !== null && params[k] !== false)
+                parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+        });
+        return parts.length ? url + (url.indexOf('?') === -1 ? '?' : '&') + parts.join('&') : url;
+    }
+
+    function load(opts) {
+        var hasData = section(opts.id).getAttribute('data-state') !== 'loading'
+            && body(opts.id).childNodes.length > 0;
+        setState(opts.id, hasData ? 'refreshing' : 'loading');
+
+        return fetchJson(opts.key, opts.url).then(function (data) {
+            opts.render(data);
+            setState(opts.id, 'ready');
+        }, function (err) {
+            if (err && err.name === 'AbortError') return;
+            showError(opts.id, err, opts.retry);
+            if (opts.failed) opts.failed();
+        });
+    }
+
+    function showError(id, err, retry) {
+        var target = body(id);
+        clear(target);
+        target.appendChild(h('div', { class: 'lg-error', role: 'alert' }, [
+            h('span', { text: err && err.message ? err.message : 'Could not load this section.' }),
+            h('button', { type: 'button', class: 'lg-btn', onclick: retry }, ['Try again'])
+        ]));
+        setState(id, 'ready');
+    }
+
+    function loadHealth(refresh) {
+        return load({
+            id: 'lg-health', key: 'health',
+            url: withQuery(urls.health, { refresh: refresh }),
+            render: renderHealth,
+            retry: function () { loadHealth(true); }
+        });
+    }
+
+    // One request feeds two sections (KPI tiles and chart).
+    function loadOverview(refresh) {
+        ['lg-overview', 'lg-chart'].forEach(function (id) {
+            setState(id, body(id).childNodes.length ? 'refreshing' : 'loading');
+        });
+        return fetchJson('overview', withQuery(urls.overview, { range: state.range, refresh: refresh }))
+            .then(function (data) {
+                state.overview = data;
+                // Show the sections before drawing so the chart can measure its width.
+                setState('lg-overview', 'ready'); renderKpis(data);
+                setState('lg-chart', 'ready'); renderChart();
+            }, function (err) {
+                if (err && err.name === 'AbortError') return;
+                ['lg-overview', 'lg-chart'].forEach(function (id) {
+                    showError(id, err, function () { loadOverview(true); });
+                });
+            });
+    }
+
+    function loadTenants(refresh) {
+        setState('lg-alerts', body('lg-alerts').childNodes.length ? 'refreshing' : 'loading');
+        return load({
+            id: 'lg-tenants', key: 'tenants',
+            url: withQuery(urls.tenants, { refresh: refresh }),
+            render: function (data) {
+                state.tenants = data;
+                renderTenants();
+                renderAlerts();
+                setState('lg-alerts', 'ready');
+                document.getElementById('lg-updated').textContent = 'Data from ' + time(data.generatedAtUtc);
+            },
+            retry: function () { loadTenants(true); },
+            failed: function () {
+                var target = body('lg-alerts');
+                clear(target);
+                target.appendChild(h('div', { class: 'lg-muted lg-small', text: 'Checks need the tenant list, which did not load.' }));
+                setState('lg-alerts', 'ready');
+            }
+        });
+    }
+
+    function loadDetail(refresh) {
+        if (!state.selectedId) { setState('lg-detail', 'empty'); return Promise.resolve(); }
+        var id = state.selectedId;
+        if (section('lg-detail').getAttribute('data-state') === 'empty') clear(body('lg-detail'));
+        return load({
+            id: 'lg-detail', key: 'detail',
+            url: withQuery(urls.tenant, { id: id, refresh: refresh }),
+            render: renderDetail,
+            retry: function () { loadDetail(true); }
+        });
+    }
+
+    function refreshAll() {
+        refreshButton.disabled = true;
+        // All four run in parallel; the API builds one snapshot and every call shares it.
+        Promise.all([loadHealth(true), loadOverview(true), loadTenants(true), loadDetail(true)])
+            .finally(function () { refreshButton.disabled = false; });
+    }
+
+    // ---------- Health strip ----------
+
+    function chip(status, label, note, title) {
+        return h('span', { class: 'lg-chip', title: title }, [
+            h('span', { class: 'lg-dot is-' + status, 'aria-hidden': 'true' }),
+            h('span', { text: label }),
+            note ? h('span', { class: 'lg-muted', text: note }) : null,
+            h('span', { class: 'lg-visually-hidden', text: '(' + statusLabel(status) + ')' })
+        ]);
+    }
+
+    function renderHealth(data) {
+        var env = document.getElementById('lg-env');
+        env.textContent = data.environment || '';
+        env.hidden = !data.environment;
+
+        var target = body('lg-health');
+        clear(target);
+        target.appendChild(chip('Pass', 'API', data.apiVersion ? 'v' + data.apiVersion : null));
+        target.appendChild(chip('Pass', 'Config', data.configSource + ' · ' + plural(data.tenantCount, 'tenant', 'tenants'),
+            data.lastCatalogueRefreshUtc ? 'Catalogue refreshed ' + ago(data.lastCatalogueRefreshUtc) : null));
+
+        (data.databases || []).forEach(function (db) {
+            var status = !db.reachable ? 'Fail' : 'Pass';
+            var note;
+            if (!db.reachable) note = db.error || 'Unreachable';
+            else {
+                note = db.latencyMs + ' ms';
+                if (db.pendingOutboxMessages !== null && db.pendingOutboxMessages !== undefined) {
+                    note += ' · outbox ' + fmt(db.pendingOutboxMessages);
+                    var oldestMins = db.oldestOutboxMessageUtc ? (Date.now() - new Date(db.oldestOutboxMessageUtc).getTime()) / 60000 : 0;
+                    if (oldestMins > 15) status = 'Warn';
+                }
+            }
+            target.appendChild(chip(status, db.label, note, (db.tenantNames || []).join(', ')));
+        });
+    }
+
+    // ---------- KPIs ----------
+
+    function delta(current, previous) {
+        if (!previous) return current ? { text: 'New this period', cls: '' } : { text: 'No change', cls: '' };
+        var pct = Math.round(((current - previous) / previous) * 100);
+        if (pct === 0) return { text: 'Same as previous', cls: '' };
+        return { text: (pct > 0 ? '▲ ' : '▼ ') + Math.abs(pct) + '% vs previous', cls: pct > 0 ? 'is-up' : 'is-down' };
+    }
+
+    function kpi(label, value, note, cls) {
+        return h('div', { class: 'lg-kpi' }, [
+            h('div', { class: 'lg-kpi-label', text: label }),
+            h('div', { class: 'lg-kpi-value lg-num', text: value }),
+            h('div', { class: 'lg-kpi-note ' + (cls || ''), text: note })
+        ]);
+    }
+
+    function renderKpis(o) {
+        var target = body('lg-overview');
+        clear(target);
+        var created = delta(o.applicationsCreated, o.previousApplicationsCreated);
+        var submitted = delta(o.applicationsSubmitted, o.previousApplicationsSubmitted);
+        var unavailable = (o.unavailableTenants || []).length;
+        target.appendChild(h('div', { class: 'lg-kpis' }, [
+            kpi('Tenants', fmt(o.tenantCount), unavailable ? unavailable + ' could not be read' : 'All readable', unavailable ? 'is-down' : ''),
+            kpi('Active members', fmt(o.activeMemberCount), 'Across all tenants'),
+            kpi('Tenant admins', fmt(o.tenantAdminCount), 'Active Admin memberships'),
+            kpi('Live templates', fmt(o.liveTemplateCount), 'of ' + fmt(o.templateCount) + ' templates'),
+            kpi('Apps created', fmt(o.applicationsCreated), created.text, created.cls),
+            kpi('Apps submitted', fmt(o.applicationsSubmitted), submitted.text, submitted.cls)
+        ]));
+        if (unavailable) {
+            target.appendChild(h('div', { class: 'lg-warnline', text: 'Numbers leave out: ' + o.unavailableTenants.join(', ') + '.' }));
+        }
+    }
+
+    // ---------- Chart ----------
+
+    function bucketLabel(iso, range) {
+        var d = new Date(iso);
+        if (range === '24h') return d.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+        return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    function niceMax(v) {
+        if (v <= 4) return 4;
+        var p = Math.pow(10, Math.floor(Math.log10(v)));
+        var m = v / p;
+        return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+    }
+
+    function renderChart() {
+        var o = state.overview;
+        var target = body('lg-chart');
+        clear(target);
+        if (!o) return;
+        var series = o.series || [];
+        var range = o.range;
+
+        var wrap = h('div', { class: 'lg-chart', tabindex: '0', role: 'img',
+            'aria-label': 'Applications created and submitted per ' + (range === '24h' ? 'hour' : 'day') + '. Use the arrow keys to read each point.' });
+        target.appendChild(wrap);
+
+        var width = Math.max(200, wrap.clientWidth || 700), height = 220, left = 36;
+        var plotW = width - left;
+        var max = niceMax(Math.max.apply(null, [1].concat(series.map(function (p) { return Math.max(p.created, p.submitted); }))));
+        var n = series.length;
+        var X = function (i) { return left + (n <= 1 ? plotW / 2 : (i / (n - 1)) * plotW); };
+        var Y = function (v) { return height - 1 - (v / max) * (height - 12); };
+
+        var svg = s('svg', { viewBox: '0 0 ' + width + ' ' + height, 'aria-hidden': 'true' });
+        [0, 0.25, 0.5, 0.75, 1].forEach(function (f) {
+            var y = Y(max * f);
+            svg.appendChild(s('line', { x1: left, x2: width, y1: y, y2: y, class: f === 0 ? 'lg-base' : 'lg-grid' }));
+            var label = s('text', { x: left - 8, y: y + 4, 'text-anchor': 'end', class: 'lg-ylab' });
+            label.textContent = fmt(Math.round(max * f));
+            svg.appendChild(label);
+        });
+
+        function points(key) { return series.map(function (p, i) { return X(i).toFixed(1) + ',' + Y(p[key]).toFixed(1); }).join(' '); }
+        if (n > 0) {
+            svg.appendChild(s('path', {
+                d: 'M' + X(0) + ',' + Y(0) + ' L' + points('created').split(' ').join(' L') + ' L' + X(n - 1) + ',' + Y(0) + ' Z',
+                fill: 'var(--lg-c1)', 'fill-opacity': '0.12'
+            }));
+            svg.appendChild(s('polyline', { points: points('created'), fill: 'none', stroke: 'var(--lg-c1)', 'stroke-width': '2', 'stroke-linejoin': 'round' }));
+            svg.appendChild(s('polyline', { points: points('submitted'), fill: 'none', stroke: 'var(--lg-c2)', 'stroke-width': '2', 'stroke-linejoin': 'round' }));
+        }
+        var cross = s('line', { x1: 0, x2: 0, y1: 0, y2: height, class: 'lg-cross', opacity: '0' });
+        var dotC = s('circle', { r: '4', fill: 'var(--lg-c1)', stroke: 'var(--lg-card)', 'stroke-width': '2', opacity: '0' });
+        var dotS = s('circle', { r: '4', fill: 'var(--lg-c2)', stroke: 'var(--lg-card)', 'stroke-width': '2', opacity: '0' });
+        svg.appendChild(cross); svg.appendChild(dotC); svg.appendChild(dotS);
+        wrap.appendChild(svg);
+
+        function show(i) {
+            state.hover = i;
+            if (i < 0 || i >= n) {
+                [cross, dotC, dotS].forEach(function (e) { e.setAttribute('opacity', '0'); });
+                tip.hidden = true;
+                return;
+            }
+            var p = series[i], x = X(i);
+            cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('opacity', '1');
+            dotC.setAttribute('cx', x); dotC.setAttribute('cy', Y(p.created)); dotC.setAttribute('opacity', '1');
+            dotS.setAttribute('cx', x); dotS.setAttribute('cy', Y(p.submitted)); dotS.setAttribute('opacity', '1');
+            clear(tip);
+            tip.appendChild(h('div', { class: 'lg-tip-title', text: bucketLabel(p.bucketStartUtc, range) }));
+            tip.appendChild(h('div', { class: 'lg-tip-row' }, [h('span', { class: 'lg-swatch lg-c1' }), h('span', { class: 'lg-num', text: fmt(p.created) }), ' created']));
+            tip.appendChild(h('div', { class: 'lg-tip-row' }, [h('span', { class: 'lg-swatch lg-c2' }), h('span', { class: 'lg-num', text: fmt(p.submitted) }), ' submitted']));
+            tip.hidden = false;
+            var rect = svg.getBoundingClientRect();
+            var px = rect.left + (x / width) * rect.width;
+            var tw = tip.offsetWidth;
+            tip.style.left = Math.min(window.innerWidth - tw - 8, Math.max(8, px - tw / 2)) + 'px';
+            tip.style.top = (rect.top - tip.offsetHeight - 8 < 8 ? rect.top + 8 : rect.top - tip.offsetHeight - 8) + 'px';
+        }
+
+        var hits = h('div', { class: 'lg-hits' });
+        hits.style.left = left + 'px';
+        hits.style.marginLeft = (n > 1 ? -(plotW / (n - 1)) / 2 : 0) + 'px';
+        hits.style.right = (n > 1 ? -(plotW / (n - 1)) / 2 : 0) + 'px';
+        series.forEach(function (_, i) {
+            hits.appendChild(h('div', { onmouseenter: function () { show(i); } }));
+        });
+        hits.addEventListener('mouseleave', function () { show(-1); });
+        wrap.appendChild(hits);
+
+        wrap.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                var next = state.hover < 0 ? (e.key === 'ArrowRight' ? 0 : n - 1) : state.hover + (e.key === 'ArrowRight' ? 1 : -1);
+                show(Math.max(0, Math.min(n - 1, next)));
+            } else if (e.key === 'Escape') show(-1);
+        });
+        wrap.addEventListener('blur', function () { show(-1); });
+
+        if (n > 0) {
+            var axis = h('div', { class: 'lg-axis' }, [
+                h('span', { text: bucketLabel(series[0].bucketStartUtc, range) }),
+                h('span', { text: range === '24h' ? 'This hour' : 'Today' })
+            ]);
+            axis.style.left = left + 'px';
+            wrap.appendChild(axis);
+        }
+
+        // Table view of the same numbers for screen readers.
+        var table = h('table', { class: 'lg-visually-hidden' }, [
+            h('caption', { text: 'Applications per ' + (range === '24h' ? 'hour' : 'day') }),
+            h('thead', null, [h('tr', null, [h('th', { text: 'Period' }), h('th', { text: 'Created' }), h('th', { text: 'Submitted' })])]),
+            h('tbody', null, series.map(function (p) {
+                return h('tr', null, [h('td', { text: bucketLabel(p.bucketStartUtc, range) }), h('td', { text: fmt(p.created) }), h('td', { text: fmt(p.submitted) })]);
+            }))
+        ]);
+        target.appendChild(table);
+    }
+
+    // ---------- Tenants ----------
+
+    function sparkline(values) {
+        var svg = s('svg', { viewBox: '0 0 200 36', preserveAspectRatio: 'none', class: 'lg-spark', 'aria-hidden': 'true' });
+        var max = Math.max.apply(null, [1].concat(values || []));
+        var n = (values || []).length;
+        if (n > 1) {
+            svg.appendChild(s('polyline', {
+                points: values.map(function (v, i) { return (i / (n - 1) * 200).toFixed(1) + ',' + (34 - v / max * 30).toFixed(1); }).join(' '),
+                fill: 'none', stroke: 'var(--lg-c1)', 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke'
+            }));
+        }
+        return svg;
+    }
+
+    function matches(t) {
+        if (!state.search) return true;
+        var q = state.search.toLowerCase();
+        return t.tenantName.toLowerCase().indexOf(q) !== -1
+            || (t.hostnames || []).some(function (x) { return x.toLowerCase().indexOf(q) !== -1; });
+    }
+
+    function renderTenants() {
+        var target = body('lg-tenants');
+        clear(target);
+        if (!state.tenants) return;
+        var list = (state.tenants.tenants || []).filter(matches);
+        if (!list.length) {
+            target.appendChild(h('div', { class: 'lg-nores', text: state.search ? 'No tenant matches "' + state.search + '".' : 'No tenants in the catalogue.' }));
+            return;
+        }
+        var grid = h('div', { class: 'lg-cards' });
+        list.forEach(function (t) {
+            var stats = t.dataAvailable
+                ? [
+                    h('span', null, [h('b', { class: 'lg-num', text: fmt(t.activeMemberCount) }), ' members']),
+                    h('span', null, [h('b', { class: 'lg-num', text: fmt(t.tenantAdminCount) }), ' admins']),
+                    h('span', null, [h('b', { class: 'lg-num', text: fmt(t.liveTemplateCount) }), '/' + fmt(t.templateCount) + ' live']),
+                    h('span', null, [h('b', { class: 'lg-num', text: fmt(t.applicationsLast30Days) }), ' apps (30d)'])
+                ]
+                : [h('span', { class: 'lg-muted', text: 'Database could not be read' })];
+            grid.appendChild(h('button', {
+                type: 'button',
+                class: 'lg-tcard' + (t.tenantId === state.selectedId ? ' is-on' : ''),
+                'aria-pressed': t.tenantId === state.selectedId ? 'true' : 'false',
+                onclick: function () { select(t.tenantId); }
+            }, [
+                h('span', { class: 'lg-tcard-head' }, [
+                    h('strong', { text: t.tenantName }),
+                    h('span', { class: 'lg-status is-' + t.status, text: statusLabel(t.status) })
+                ]),
+                h('span', { class: 'lg-host', text: (t.hostnames && t.hostnames[0]) || 'No hostname',
+                    title: (t.hostnames || []).join(', ') || null }),
+                h('span', { class: 'lg-stats' }, stats),
+                sparkline(t.dailyApplicationsLast14Days),
+                h('span', { class: 'lg-muted lg-small', text: 'Last activity ' + ago(t.lastActivityUtc).toLowerCase() })
+            ]));
+        });
+        target.appendChild(grid);
+    }
+
+    function renderAlerts() {
+        var target = body('lg-alerts');
+        clear(target);
+        var rows = [];
+        (state.tenants && state.tenants.tenants || []).forEach(function (t) {
+            (t.issues || []).forEach(function (i) { rows.push({ tenant: t, issue: i }); });
+        });
+        rows.sort(function (a, b) {
+            var rank = function (x) { return x.issue.severity === 'Fail' ? 0 : 1; };
+            return rank(a) - rank(b) || a.tenant.tenantName.localeCompare(b.tenant.tenantName);
+        });
+        if (!rows.length) {
+            target.appendChild(h('div', { class: 'lg-allclear' }, [h('span', { class: 'lg-dot is-Pass' }), 'All checks pass for every tenant.']));
+            return;
+        }
+        var list = h('div', { class: 'lg-alerts' });
+        rows.forEach(function (r) {
+            list.appendChild(h('button', { type: 'button', class: 'lg-alert', title: r.issue.detail, onclick: function () { select(r.tenant.tenantId); } }, [
+                h('span', { class: 'lg-badge is-' + r.issue.severity, text: r.issue.severity === 'Fail' ? 'CRIT' : 'WARN' }),
+                h('span', null, [
+                    h('div', { class: 'lg-alert-title', text: r.issue.title }),
+                    h('div', { class: 'lg-alert-meta', text: r.tenant.tenantName + ' · ' + r.issue.detail })
+                ])
+            ]));
+        });
+        target.appendChild(list);
+    }
+
+    function select(id) {
+        state.selectedId = id;
+        if (history.replaceState) history.replaceState(null, '', '#tenant=' + id);
+        renderTenants();
+        loadDetail(false);
+        if (window.innerWidth < 960) section('lg-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // ---------- Detail ----------
+
+    function bars(items) {
+        var max = Math.max.apply(null, [1].concat(items.map(function (x) { return x.count; })));
+        return h('div', { class: 'lg-bars' }, items.map(function (x) {
+            var fill = h('span', { class: 'lg-fill' });
+            fill.style.width = (x.count / max * 100) + '%';
+            if (!x.count) fill.style.minWidth = '0';
+            return h('div', { class: 'lg-barrow' }, [
+                h('span', { class: 'lg-barlabel', text: x.label, title: x.label }),
+                h('span', { class: 'lg-track' }, [fill]),
+                h('span', { class: 'lg-num', text: fmt(x.count) })
+            ]);
+        }));
+    }
+
+    function block(title, content) {
+        return h('div', null, [h('div', { class: 'lg-sub', text: title }), content]);
+    }
+
+    function renderDetail(d) {
+        var target = body('lg-detail');
+        clear(target);
+        var files = (d.filesByValidationStatus || []).reduce(function (a, x) { return a + x.count; }, 0);
+        var wrap = h('div', { class: 'lg-detail' }, [
+            h('div', null, [
+                h('div', { class: 'lg-muted lg-small', text: 'Tenant detail' }),
+                h('div', { class: 'lg-detail-name', text: d.tenantName }),
+                h('div', { class: 'lg-detail-id', text: d.tenantId })
+            ]),
+            h('dl', { class: 'lg-facts' }, [
+                h('div', null, [h('dt', { text: 'Sign-in' }), h('dd', { text: d.interactiveAuthScheme || 'Not set' })]),
+                h('div', null, [h('dt', { text: 'Database' }), h('dd', { text: (d.hasIsolatedDatabase ? 'Isolated' : 'Shared') + (d.dataAvailable ? '' : ' · unreadable') })]),
+                h('div', null, [h('dt', { text: 'Files' }), h('dd', { text: fmt(files) + ' · ' + bytes(d.fileStorageBytes) + (d.filesPendingScanOverThirtyMinutes ? ' · ' + fmt(d.filesPendingScanOverThirtyMinutes) + ' stuck' : '') })]),
+                h('div', null, [h('dt', { text: 'Inactive members' }), h('dd', { text: fmt(d.inactiveMemberCount) })]),
+                h('div', { class: 'lg-span2' }, [h('dt', { text: 'Hostnames' }), h('dd', { text: (d.hostnames || []).join(', ') || 'None' })])
+            ])
+        ]);
+
+        if (d.dataAvailable) {
+            if ((d.membersByRole || []).length) wrap.appendChild(block('Members by role', bars(d.membersByRole)));
+            wrap.appendChild(block('Applications by status', bars(d.applicationsByStatus || [])));
+            if (files) wrap.appendChild(block('Files by scan result', bars(d.filesByValidationStatus || [])));
+            var templates = d.templates || [];
+            wrap.appendChild(block('Templates', templates.length
+                ? h('table', { class: 'lg-table' }, [
+                    h('thead', null, [h('tr', null, [h('th', { text: 'Name' }), h('th', { text: 'Version' }), h('th', { class: 'lg-r', text: 'Open apps' })])]),
+                    h('tbody', null, templates.map(function (t) {
+                        return h('tr', null, [
+                            h('td', null, [t.name, t.isLive ? ' ' : null, t.isLive ? h('span', { class: 'lg-tag', text: 'Live' }) : null]),
+                            h('td', { class: 'lg-num', text: (t.latestVersion || '–') + (t.versionCount > 1 ? ' (' + t.versionCount + ')' : '') }),
+                            h('td', { class: 'lg-r lg-num', text: fmt(t.openApplications) })
+                        ]);
+                    }))
+                ])
+                : h('div', { class: 'lg-muted lg-small', text: 'No templates.' })));
+        }
+
+        wrap.appendChild(block('Config checks', h('ul', { class: 'lg-checks' }, (d.checks || []).map(function (c) {
+            return h('li', null, [
+                h('span', { class: 'lg-check-icon is-' + c.status, 'aria-label': statusLabel(c.status), text: c.status === 'Pass' ? '✓' : c.status === 'Warn' ? '!' : '✕' }),
+                h('span', null, [h('div', { text: c.label }), c.status !== 'Pass' && c.detail ? h('div', { class: 'lg-check-detail', text: c.detail }) : null])
+            ]);
+        }))));
+
+        target.appendChild(wrap);
+    }
+
+    // ---------- Wiring ----------
+
+    Array.prototype.forEach.call(document.querySelectorAll('.lg-pill[data-range]'), function (b) {
+        b.addEventListener('click', function () {
+            state.range = b.getAttribute('data-range');
+            Array.prototype.forEach.call(document.querySelectorAll('.lg-pill[data-range]'), function (x) {
+                var on = x === b;
+                x.classList.toggle('is-on', on);
+                x.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            loadOverview(false);
+        });
+    });
+
+    document.getElementById('lg-search').addEventListener('input', function (e) {
+        state.search = e.target.value.trim();
+        renderTenants();
+    });
+
+    refreshButton.addEventListener('click', refreshAll);
+
+    var resizeTimer;
+    window.addEventListener('resize', function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () { if (state.overview) renderChart(); }, 150);
+    });
+
+    var match = /tenant=([0-9a-f-]{36})/i.exec(location.hash);
+    if (match) state.selectedId = match[1];
+
+    // First load: every section starts at once and fills in as its data arrives.
+    loadHealth(false);
+    loadOverview(false);
+    loadTenants(false);
+    if (state.selectedId) loadDetail(false);
+})();

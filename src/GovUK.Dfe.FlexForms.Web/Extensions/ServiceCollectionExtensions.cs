@@ -51,6 +51,8 @@ namespace GovUK.Dfe.FlexForms.Web.Extensions
                 configuration, enableTokenExchange: enableTokenExchange);
             services.AddExternalApplicationsApiClient<IApplicationOwnerClient, ApplicationOwnerClient>(
                 configuration, enableTokenExchange: enableTokenExchange);
+            services.AddExternalApplicationsApiClient<IPlatformLedgerClient, PlatformLedgerClient>(
+                configuration, enableTokenExchange: enableTokenExchange);
             return services;
         }
 
@@ -90,6 +92,7 @@ namespace GovUK.Dfe.FlexForms.Web.Extensions
             services.AddScoped<IDownloadFormFile, DownloadFormFileService>();
             services.AddScoped<ITenantSettingsAdmin, TenantSettingsAdminService>();
             services.AddScoped<IReportingExportAdmin, ReportingExportAdminService>();
+            services.AddScoped<ILedgerAdmin, LedgerAdminService>();
             services.AddScoped<IEventMappingsAdmin, EventMappingsAdminService>();
             services.AddScoped<ITemplateManagerAdmin, TemplateManagerAdminService>();
             services.AddScoped<INewTenantAdmin, NewTenantAdminService>();
