@@ -39,6 +39,7 @@ public class ActivityBasedTokenRefreshMiddleware(
         "/signin-oidc",
         "/signout-callback-oidc",
         "/Logout",
+        "/platform-handoff",
         "/Error",
         "/session" // stay-signed-in / timeout sign-out must not be blocked by idle checks
     ];

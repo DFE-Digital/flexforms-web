@@ -30,7 +30,8 @@ const PAGE = `
   <section id="lg-tenants" data-state="loading"><input id="lg-search"><div class="lg-loading"></div><div class="lg-body"></div></section>
   <aside id="lg-detail" data-state="empty"><div class="lg-empty"></div><div class="lg-loading"></div><div class="lg-body"></div></aside>
   <div id="lg-tip" hidden></div>
-</div>`;
+</div>
+<div id="lg-handoff" hidden><input name="__RequestVerificationToken" type="hidden" value="anti-forgery-token"></div>`;
 
 const T1 = '11111111-1111-4111-8111-111111111111';
 const T2 = '22222222-2222-4222-8222-222222222222';
@@ -323,30 +324,27 @@ test.describe('custom date range', () => {
 });
 
 test.describe('tenant admin link', () => {
-    test('the header has no Admin link; the detail links to the tenant\'s own Admin page', async () => {
+    test('the header has no Admin link; the detail posts a handoff for this tenant to a new tab', async () => {
         const page = await open({}, '#tenant=' + T1);
         await waitFor(page.window, () => state(page, 'lg-detail') === 'ready', 'the detail');
 
-        const link = page.document.querySelector('#lg-detail a.lg-admin-link');
-        assert.equal(link.getAttribute('href'), 'https://transfers.example/admin');
-        assert.equal(link.getAttribute('target'), '_blank');
-        assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
-        assert.match(normalise(link.textContent), /Open Transfers admin/);
-        assert.equal(page.document.querySelectorAll('#ledger a[href$="/admin"]').length, 1);
+        const form = page.document.querySelector('#lg-detail form.lg-admin-form');
+        assert.equal(form.getAttribute('method'), 'post');
+        assert.equal(form.getAttribute('action'), '/ledger?handler=Handoff');
+        assert.equal(form.getAttribute('target'), '_blank');
+        assert.equal(form.getAttribute('rel'), 'noopener noreferrer');
+        assert.equal(form.querySelector('input[name="tenantId"]').value, T1);
+        assert.equal(form.querySelector('input[name="__RequestVerificationToken"]').value, 'anti-forgery-token');
+        assert.match(normalise(form.querySelector('button.lg-admin-link').textContent), /Open Transfers admin/);
+        assert.match(text(page, 'lg-detail'), /Opens on transfers\.example, signed in as you with SuperAdmin access\./);
+        assert.equal(page.document.querySelectorAll('#ledger a[href$="/admin"]').length, 0);
     });
 
-    test('keeps this page\'s port when the hostname has none (local runs)', async () => {
-        const page = await open({}, '#tenant=' + T1, 'https://localhost:7020');
-        await waitFor(page.window, () => state(page, 'lg-detail') === 'ready', 'the detail');
-
-        assert.equal(page.document.querySelector('#lg-detail a.lg-admin-link').getAttribute('href'), 'https://transfers.example:7020/admin');
-    });
-
-    test('says why there is no link when the tenant has no hostname', async () => {
+    test('says why there is no button when the tenant has no hostname', async () => {
         const page = await open({ Tenant: json(200, { ...data.Tenant, hostnames: [] }) }, '#tenant=' + T1);
         await waitFor(page.window, () => state(page, 'lg-detail') === 'ready', 'the detail');
 
-        assert.equal(page.document.querySelector('#lg-detail a.lg-admin-link'), null);
+        assert.equal(page.document.querySelector('#lg-detail form.lg-admin-form'), null);
         assert.match(text(page, 'lg-detail'), /No hostname is mapped, so there is no admin link\./);
     });
 });

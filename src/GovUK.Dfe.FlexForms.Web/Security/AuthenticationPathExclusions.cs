@@ -16,6 +16,7 @@ internal static class AuthenticationPathExclusions
         "/Error",
         "/TestLogin",
         "/TestLogout",
+        "/platform-handoff",
         "/health",
         "/healthz",
         "/liveness",

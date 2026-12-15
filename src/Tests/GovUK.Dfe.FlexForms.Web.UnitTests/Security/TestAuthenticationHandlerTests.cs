@@ -103,6 +103,32 @@ public sealed class TestAuthenticationHandlerTests
         Assert.Equal(Email, _session.GetString("TestAuth:Email"));
     }
 
+    [Fact]
+    public async Task PlatformHandoffSession_IsMarkedForTheHandoffStrategy()
+    {
+        StartSession(HostTenant.ToString());
+        _session.SetString(GovUK.Dfe.FlexForms.Web.Security.PlatformHandoffDefaults.SessionFlagKey, "true");
+        _session.SetString(GovUK.Dfe.FlexForms.Web.Security.PlatformHandoffDefaults.SessionExpiresKey, "1900000000");
+        var context = CreateContext(HostTenant);
+
+        var result = await AuthenticateAsync(context);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(GovUK.Dfe.FlexForms.Web.Security.PlatformHandoffDefaults.AuthenticationType, result.Principal!.Identity?.AuthenticationType);
+        Assert.True(GovUK.Dfe.FlexForms.Web.Security.PlatformHandoffDefaults.IsHandoff(result.Principal));
+        Assert.Equal("1900000000", result.Principal.FindFirstValue(GovUK.Dfe.FlexForms.Web.Security.PlatformHandoffDefaults.ExpiresClaimType));
+    }
+
+    [Fact]
+    public async Task OrdinarySession_IsNotMarkedAsAHandoff()
+    {
+        StartSession(HostTenant.ToString());
+
+        var result = await AuthenticateAsync(CreateContext(HostTenant));
+
+        Assert.False(GovUK.Dfe.FlexForms.Web.Security.PlatformHandoffDefaults.IsHandoff(result.Principal));
+    }
+
     [Theory]
     [InlineData(null, "/TestLogin")]
     [InlineData("/applications/dashboard?page=2", "/TestLogin?returnUrl=%2Fapplications%2Fdashboard%3Fpage%3D2")]

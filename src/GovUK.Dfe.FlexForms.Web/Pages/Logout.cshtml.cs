@@ -50,6 +50,16 @@ public class LogoutModel(
                 tokenStore.ClearToken();
             }
 
+            // A SuperAdmin handed off from the Ledger never signed in to this tenant's IdP: clear the local
+            // session only, then say so (going to "/" would start this tenant's own sign-in).
+            if (PlatformHandoffDefaults.IsHandoff(User))
+            {
+                logger.LogInformation("Signing out a platform handoff session");
+                HttpContext.Session.Clear();
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return Redirect($"{PlatformHandoffDefaults.PagePath}?signedOut=true");
+            }
+
             var interactiveScheme = TenantAuthSchemeSelector.Resolve(
                 HttpContext,
                 testAuthOptions,

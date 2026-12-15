@@ -91,7 +91,8 @@ body.lg { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, s
 .lg-custom-note, .lg-custom-error { flex-basis: 100%; margin: 0; font-size: 12px; }
 .lg-custom-error { color: var(--lg-down); }
 .lg-custom-error[hidden] { display: none; }
-.lg-admin-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--lg-line-strong); background: var(--lg-raised); color: var(--lg-text); font-size: 13px; font-weight: 600; text-decoration: none; }
+.lg-admin-form { margin: 0; }
+.lg-admin-link { font: inherit; cursor: pointer;  display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--lg-line-strong); background: var(--lg-raised); color: var(--lg-text); font-size: 13px; font-weight: 600; text-decoration: none; }
 .lg-admin-link:hover { border-color: var(--lg-hover); color: var(--lg-text); }
 .lg-admin-note { color: var(--lg-muted); font-size: 12px; margin-top: 6px; }
 

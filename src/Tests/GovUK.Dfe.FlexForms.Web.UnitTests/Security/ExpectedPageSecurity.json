@@ -169,6 +169,10 @@
       "ExpectedSecurity": "Anonymous"
     },
     {
+      "Page": "/PlatformHandoff",
+      "ExpectedSecurity": "Anonymous"
+    },
+    {
       "Page": "/Notifications/Index",
       "ExpectedSecurity": "Policy:OpenIdConnectPolicy + SignedIn"
     },

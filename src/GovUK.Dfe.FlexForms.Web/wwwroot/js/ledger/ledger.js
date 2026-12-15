@@ -612,10 +612,22 @@
 
     // ---------- Detail ----------
 
-    /** The tenant's own Admin page, on its hostname, with this page's scheme and (when the hostname has none) port. */
-    function adminUrl(hostname) {
-        var host = hostname.indexOf(':') === -1 && location.port ? hostname + ':' + location.port : hostname;
-        return location.protocol + '//' + host + '/admin';
+    /**
+     * "Open admin": posts to this page, which asks the API for a single-use code and sends the new tab to the
+     * tenant's own host, where the code signs this SuperAdmin in (whatever that tenant's sign-in method is).
+     */
+    function handoffForm(d) {
+        var tokenInput = document.querySelector('#lg-handoff input[name="__RequestVerificationToken"]');
+        return h('form', {
+            class: 'lg-admin-form', method: 'post', target: '_blank', rel: 'noopener noreferrer',
+            action: location.pathname + '?handler=Handoff'
+        }, [
+            h('input', { type: 'hidden', name: 'tenantId', value: d.tenantId }),
+            h('input', { type: 'hidden', name: '__RequestVerificationToken', value: tokenInput ? tokenInput.value : '' }),
+            h('button', { type: 'submit', class: 'lg-admin-link' },
+                ['Open ' + d.tenantName + ' admin', h('span', { 'aria-hidden': 'true', text: '↗' }),
+                 h('span', { class: 'lg-visually-hidden', text: ' (opens in a new tab)' })])
+        ]);
     }
 
     function bars(items) {
@@ -645,13 +657,9 @@
                 h('div', { class: 'lg-muted lg-small', text: 'Tenant detail' }),
                 h('div', { class: 'lg-detail-name', text: d.tenantName }),
                 h('div', { class: 'lg-detail-id', text: d.tenantId }),
-                (d.hostnames || []).length
-                    ? h('a', { class: 'lg-admin-link', href: adminUrl(d.hostnames[0]), target: '_blank', rel: 'noopener noreferrer' },
-                        ['Open ' + d.tenantName + ' admin', h('span', { 'aria-hidden': 'true', text: '↗' }),
-                         h('span', { class: 'lg-visually-hidden', text: ' (opens in a new tab)' })])
-                    : null,
+                (d.hostnames || []).length ? handoffForm(d) : null,
                 h('div', { class: 'lg-admin-note', text: (d.hostnames || []).length
-                    ? 'Opens on ' + d.hostnames[0] + '. You may need to sign in there.'
+                    ? 'Opens on ' + d.hostnames[0] + ', signed in as you with SuperAdmin access. Recorded in both tenants\' audit.'
                     : 'No hostname is mapped, so there is no admin link.' })
             ]),
             h('dl', { class: 'lg-facts' }, [
