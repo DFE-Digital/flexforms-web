@@ -1754,7 +1754,13 @@
                                             var matches = choices.filter(function (choice) {
                                                 return choice.value.length > suffix.length && choice.value.slice(-suffix.length) === suffix;
                                             });
-                                            return matches.length === 1 ? matches[0].value + rest : id;
+                                            if (matches.length !== 1) return id;
+                                            var indexedRest = rest.match(/^(\[\s*\d+\s*\])(.*)$/);
+                                            if (indexedRest) {
+                                                var collectionId = matches[0].value.slice(0, -suffix.length);
+                                                return collectionId + indexedRest[1] + suffix + indexedRest[2];
+                                            }
+                                            return matches[0].value + rest;
                                         });
                                         next.push('');
                                         setColumnFieldIds(column, next);
