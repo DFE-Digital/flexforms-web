@@ -768,7 +768,7 @@ public class DashboardAnswerReaderTests
         var formData = Data(
             ("orgs", """
                 [
-                  { "tags": [{"name":"First Tag"},{"name":"Second Tag"}], "fallback": "Unused" },
+                  { "tags": [{"name":"First Tag"},{"name":"Second Tag"}], "fallback": "Also Included" },
                   { "tags": [{"name":"Only Tag"}], "fallback": "Used Fallback" },
                   { "tags": "not-a-collection", "trust": { "name": "Deep Trust" } },
                   { "empty": "   " }
@@ -783,7 +783,7 @@ public class DashboardAnswerReaderTests
             ],
             formData);
 
-        Assert.Equal(["Second Tag", "Used Fallback", "Deep Trust"], values);
+        Assert.Equal(["Second Tag", "Also Included", "Used Fallback", "Deep Trust"], values);
     }
 
     [Fact]

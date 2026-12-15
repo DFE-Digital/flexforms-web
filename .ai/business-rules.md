@@ -46,7 +46,7 @@ Web calls API submit. File-validation banners update via SignalR; preview/submit
 
 ## Custom statuses
 
-Labels from API; Web dashboard columns are template-driven (`DashboardColumnResolver`, `DashboardAnswerReader`, `Dashboard.cshtml`). A field column can map a single `fieldId` or an optional list of candidate `fieldIds` (e.g. mutually exclusive conditional questions inside a repeatable list; when all paths share a collection prefix, each item contributes its first non-empty match in order). Multiple resolved values render as a GOV.UK bullet list in `Dashboard.cshtml`; a single value renders as plain text.
+Labels from API; Web dashboard columns are template-driven (`DashboardColumnResolver`, `DashboardAnswerReader`, `Dashboard.cshtml`). A field column can map a single `fieldId` or an optional list of `fieldIds` (e.g. conditional or independent questions inside a repeatable list or derived collection flow; when all paths share a collection prefix, each item contributes all of its non-empty matches in `fieldIds` order). `DashboardAnswerReader` also reads derived collection flow answers stored under `{flowFieldId}_data_{itemId}` keys (both prefixed `flowFieldId.fieldId` and unprefixed `fieldId`). Multiple resolved values render as a GOV.UK bullet list in `Dashboard.cshtml`; a single value renders as plain text.
 
 ## Complex field name
 

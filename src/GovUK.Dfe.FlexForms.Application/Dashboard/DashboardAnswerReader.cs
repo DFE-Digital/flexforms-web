@@ -100,6 +100,19 @@ public static class DashboardAnswerReader
             return FormatValuesWithPath(topLevel, propertyPath);
         }
 
+        // Derived collection flow entries stored as {flowFieldId}_data_{itemId}.
+        if (TryGetDerivedCollectionItems(formData, first.Name, out var derivedItems))
+        {
+            derivedItems = ApplyItemIndex(derivedItems, first.Index);
+
+            if (remainder.Count == 0)
+                return FormatCollectionItemValues(derivedItems);
+
+            var nested = remainder[0];
+            var nestedPropertyPath = remainder.Skip(1).Select(s => s.Name).ToList();
+            return CollectFromItems(derivedItems, nested.Name, nestedPropertyPath, nested.Index);
+        }
+
         // Field lives inside a collection item (e.g. incomingTrustsSearch-field-flow.name).
         var propertyPathRemainder = remainder.Select(s => s.Name).ToList();
         return CollectFromAllCollections(formData, first.Name, propertyPathRemainder, first.Index);
@@ -107,8 +120,9 @@ public static class DashboardAnswerReader
 
     /// <summary>
     /// Returns display values across one or more candidate field paths.
-    /// When all paths target fields inside the same repeatable list (e.g. <c>visitOrganisations.*</c>),
-    /// each list item is evaluated in order and contributes its first non-empty matching field.
+    /// When all paths target fields inside the same repeatable list or derived collection flow
+    /// (e.g. <c>visitOrganisations.*</c>), each item is evaluated in order and contributes all of
+    /// its non-empty matching fields in <paramref name="fieldPaths"/> order.
     /// </summary>
     public static IReadOnlyList<string> GetDisplayValues(
         IReadOnlyList<string> fieldPaths,
@@ -163,10 +177,21 @@ public static class DashboardAnswerReader
             parsed.Add(segments);
         }
 
-        if (collectionName is null
-            || !formData.TryGetValue(collectionName, out var topLevel)
-            || topLevel is null
-            || !TryGetCollectionItems(topLevel, out var items))
+        IReadOnlyList<IReadOnlyDictionary<string, object>> items;
+        if (collectionName is null)
+            return false;
+
+        if (formData.TryGetValue(collectionName, out var topLevel)
+            && topLevel is not null
+            && TryGetCollectionItems(topLevel, out var directItems))
+        {
+            items = directItems;
+        }
+        else if (TryGetDerivedCollectionItems(formData, collectionName, out var derivedItems))
+        {
+            items = derivedItems;
+        }
+        else
         {
             return false;
         }
@@ -191,15 +216,50 @@ public static class DashboardAnswerReader
                 var propertyPath = segments.Skip(2).Select(s => s.Name).ToList();
                 var itemValues = FormatValuesWithPath(fieldRaw, propertyPath);
                 if (itemValues.Count > 0)
-                {
                     result.AddRange(itemValues);
-                    break;
-                }
             }
         }
 
         values = result;
         return true;
+    }
+
+    private const string DerivedDataKeySeparator = "_data_";
+
+    private static bool TryGetDerivedCollectionItems(
+        IReadOnlyDictionary<string, object> formData,
+        string flowFieldId,
+        out IReadOnlyList<IReadOnlyDictionary<string, object>> items)
+    {
+        var prefix = $"{flowFieldId}{DerivedDataKeySeparator}";
+        var parsed = new List<IReadOnlyDictionary<string, object>>();
+
+        foreach (var (key, raw) in formData)
+        {
+            if (key.Length <= prefix.Length
+                || !key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (TryParseItem(raw, out var item))
+                parsed.Add(item);
+        }
+
+        if (parsed.Count == 0)
+        {
+            items = Array.Empty<IReadOnlyDictionary<string, object>>();
+            return false;
+        }
+
+        items = parsed;
+        return true;
+    }
+
+    private static bool IsDerivedCollectionDataKey(string key)
+    {
+        var sepIndex = key.IndexOf(DerivedDataKeySeparator, StringComparison.OrdinalIgnoreCase);
+        return sepIndex > 0 && sepIndex + DerivedDataKeySeparator.Length < key.Length;
     }
 
     private static IReadOnlyList<string> CollectFromAllCollections(
@@ -210,19 +270,30 @@ public static class DashboardAnswerReader
     {
         var values = new List<string>();
 
-        foreach (var raw in formData.Values)
+        foreach (var (key, raw) in formData)
         {
-            if (!TryGetCollectionItems(raw, out var items))
-                continue;
-
-            items = ApplyItemIndex(items, collectionItemIndex);
-
-            foreach (var item in items)
+            if (TryGetCollectionItems(raw, out var items))
             {
-                if (!TryGetItemValue(item, fieldId, out var fieldRaw) || fieldRaw is null)
-                    continue;
+                items = ApplyItemIndex(items, collectionItemIndex);
 
-                values.AddRange(FormatValuesWithPath(fieldRaw, propertyPath));
+                foreach (var item in items)
+                {
+                    if (!TryGetItemValue(item, fieldId, out var fieldRaw) || fieldRaw is null)
+                        continue;
+
+                    values.AddRange(FormatValuesWithPath(fieldRaw, propertyPath));
+                }
+
+                continue;
+            }
+
+            if (collectionItemIndex is null
+                && IsDerivedCollectionDataKey(key)
+                && TryParseItem(raw, out var derivedItem)
+                && TryGetItemValue(derivedItem, fieldId, out var derivedFieldRaw)
+                && derivedFieldRaw is not null)
+            {
+                values.AddRange(FormatValuesWithPath(derivedFieldRaw, propertyPath));
             }
         }
 
