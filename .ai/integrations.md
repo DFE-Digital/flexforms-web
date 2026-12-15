@@ -2,7 +2,7 @@
 
 ## flexforms-api
 
-Typed clients from `AddExternalApplicationsApiClients`: applications, templates, users, roles, notifications, tenant admin, tokens, hub auth, feedback, reporting export, application owner.
+Typed clients from `AddExternalApplicationsApiClients`: applications, templates, users, roles, notifications, tenant admin, tokens, hub auth, feedback, reporting export, application owner, platform ledger (`IPlatformLedgerClient`, `GET /v1/admin/platform/ledger/*`, SuperAdmin only; needs Api.Client 0.0.64+ and Contracts 2.0.8+).
 
 All business calls: exchanged JWT + `X-Tenant-ID` + `x-correlationId` (+ optional `X-Template-Id` / `X-Application-Reference`).
 

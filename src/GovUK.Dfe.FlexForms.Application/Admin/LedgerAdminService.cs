@@ -1,0 +1,83 @@
+using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
+using GovUK.Dfe.FlexForms.Api.Client.Contracts;
+using Microsoft.Extensions.Logging;
+
+namespace GovUK.Dfe.FlexForms.Application.Admin;
+
+/// <summary>
+/// One Ledger section: the data, or the HTTP status and message to show in that section's error state.
+/// </summary>
+public sealed record LedgerSection<T>(T? Data, int StatusCode, string? Error) where T : class
+{
+    public bool IsSuccess => Data is not null;
+
+    public static LedgerSection<T> Ok(T data) => new(data, 200, null);
+
+    public static LedgerSection<T> Failed(int statusCode, string error) => new(null, statusCode, error);
+}
+
+/// <summary>
+/// Read-only SuperAdmin Ledger. Each section is loaded on its own so one slow or failing call
+/// does not hold up the others. The API caches and shares one cross-tenant snapshot.
+/// </summary>
+public interface ILedgerAdmin
+{
+    Task<LedgerSection<LedgerOverviewDto>> GetOverviewAsync(string? range, bool refresh, CancellationToken cancellationToken = default);
+
+    Task<LedgerSection<LedgerTenantsDto>> GetTenantsAsync(bool refresh, CancellationToken cancellationToken = default);
+
+    Task<LedgerSection<LedgerTenantDetailDto>> GetTenantAsync(Guid tenantId, bool refresh, CancellationToken cancellationToken = default);
+
+    Task<LedgerSection<LedgerPlatformHealthDto>> GetHealthAsync(bool refresh, CancellationToken cancellationToken = default);
+}
+
+public sealed class LedgerAdminService(
+    IPlatformLedgerClient ledgerClient,
+    ILogger<LedgerAdminService> logger) : ILedgerAdmin
+{
+    public static readonly IReadOnlyList<string> Ranges = ["24h", "7d", "30d"];
+
+    public Task<LedgerSection<LedgerOverviewDto>> GetOverviewAsync(string? range, bool refresh, CancellationToken cancellationToken = default)
+    {
+        var normalised = string.IsNullOrWhiteSpace(range) ? "7d" : range.Trim().ToLowerInvariant();
+        if (!Ranges.Contains(normalised))
+            return Task.FromResult(LedgerSection<LedgerOverviewDto>.Failed(400, LedgerMessages.InvalidRange));
+
+        return LoadAsync(
+            () => ledgerClient.GetLedgerOverviewAsync(normalised, refresh, cancellationToken),
+            LedgerMessages.OverviewFailed,
+            "overview");
+    }
+
+    public Task<LedgerSection<LedgerTenantsDto>> GetTenantsAsync(bool refresh, CancellationToken cancellationToken = default) =>
+        LoadAsync(() => ledgerClient.GetLedgerTenantsAsync(refresh, cancellationToken), LedgerMessages.TenantsFailed, "tenants");
+
+    public Task<LedgerSection<LedgerTenantDetailDto>> GetTenantAsync(Guid tenantId, bool refresh, CancellationToken cancellationToken = default) =>
+        LoadAsync(() => ledgerClient.GetLedgerTenantDetailAsync(tenantId, refresh, cancellationToken), LedgerMessages.TenantFailed, "tenant detail");
+
+    public Task<LedgerSection<LedgerPlatformHealthDto>> GetHealthAsync(bool refresh, CancellationToken cancellationToken = default) =>
+        LoadAsync(() => ledgerClient.GetLedgerPlatformHealthAsync(refresh, cancellationToken), LedgerMessages.HealthFailed, "health");
+
+    private async Task<LedgerSection<T>> LoadAsync<T>(Func<Task<T>> call, string fallback, string section) where T : class
+    {
+        try
+        {
+            var data = await call();
+            return data is null
+                ? LedgerSection<T>.Failed(502, fallback)
+                : LedgerSection<T>.Ok(data);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to load the Ledger {Section}", section);
+            return LedgerSection<T>.Failed(StatusOf(ex), AdminApiErrorMapper.Format(ex, fallback));
+        }
+    }
+
+    private static int StatusOf(Exception ex) =>
+        ex is ExternalApplicationsException { StatusCode: 400 or 403 or 404 } apiEx ? apiEx.StatusCode : 502;
+}
