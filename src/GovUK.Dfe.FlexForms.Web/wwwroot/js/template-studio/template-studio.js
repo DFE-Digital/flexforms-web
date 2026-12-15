@@ -1739,14 +1739,22 @@
                                 }).concat([
                                     button('Add another answer', function () {
                                         var next = ids.map(function (id) {
-                                            if (!id || id.indexOf('.') >= 0 || choices.some(function (choice) { return choice.value === id; })) {
+                                            if (!id || choices.some(function (choice) {
+                                                return choice.value === id
+                                                    || id.indexOf(choice.value + '.') === 0
+                                                    || id.indexOf(choice.value + '[') === 0;
+                                            })) {
                                                 return id;
                                             }
-                                            var suffix = '.' + id;
+                                            var splitAt = id.search(/[.[]/);
+                                            var baseId = splitAt >= 0 ? id.slice(0, splitAt) : id;
+                                            var rest = splitAt >= 0 ? id.slice(splitAt) : '';
+                                            if (!baseId) return id;
+                                            var suffix = '.' + baseId;
                                             var matches = choices.filter(function (choice) {
                                                 return choice.value.length > suffix.length && choice.value.slice(-suffix.length) === suffix;
                                             });
-                                            return matches.length === 1 ? matches[0].value : id;
+                                            return matches.length === 1 ? matches[0].value + rest : id;
                                         });
                                         next.push('');
                                         setColumnFieldIds(column, next);
