@@ -25,6 +25,10 @@
       "ExpectedSecurity": "Policy:CanManageEventMappings + Policy:OpenIdConnectPolicy"
     },
     {
+      "Page": "/Admin/Ledger",
+      "ExpectedSecurity": "Policy:CanManagePlatformTenants + Policy:OpenIdConnectPolicy"
+    },
+    {
       "Page": "/Admin/NewTenant",
       "ExpectedSecurity": "Policy:CanManagePlatformTenants + Policy:OpenIdConnectPolicy"
     },

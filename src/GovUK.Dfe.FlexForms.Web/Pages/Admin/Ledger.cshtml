@@ -1,0 +1,104 @@
+@page "/ledger"
+@model GovUK.Dfe.FlexForms.Web.Pages.Admin.LedgerModel
+@{
+    // Standalone dark dashboard for SuperAdmins: not a GOV.UK service page, so no shared layout.
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Ledger · FlexForms platform</title>
+    <link rel="stylesheet" href="~/css/ledger.css" asp-append-version="true" />
+</head>
+<body class="lg">
+<div id="ledger"
+     data-overview-url="@Url.Page("/Admin/Ledger", "Overview")"
+     data-tenants-url="@Url.Page("/Admin/Ledger", "Tenants")"
+     data-tenant-url="@Url.Page("/Admin/Ledger", "Tenant")"
+     data-health-url="@Url.Page("/Admin/Ledger", "Health")">
+
+    <header class="lg-top">
+        <div class="lg-brand">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><path d="M14 17.5h7M17.5 14v7"></path></svg>
+            <strong>FlexForms Ledger</strong>
+            <span class="lg-env" id="lg-env" hidden></span>
+        </div>
+        <span class="lg-muted lg-small">Read-only platform view</span>
+        <div class="lg-grow"></div>
+        <span class="lg-muted lg-small" id="lg-updated" aria-live="polite"></span>
+        <button type="button" class="lg-btn" id="lg-refresh">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 3v6h-6"></path></svg>
+            Refresh
+        </button>
+        <span class="lg-small">@Model.DisplayName</span>
+        <a class="lg-small" asp-page="/Admin/Admin">Admin</a>
+    </header>
+
+    <section class="lg-strip" id="lg-health" aria-label="Platform health" data-state="loading">
+        <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Checking databases…</div>
+        <div class="lg-body"></div>
+    </section>
+
+    <main class="lg-main">
+        <div class="lg-row">
+            <h1>Platform overview</h1>
+            <div class="lg-grow"></div>
+            <div class="lg-pills" role="group" aria-label="Time range">
+                <button type="button" class="lg-pill" data-range="24h">24h</button>
+                <button type="button" class="lg-pill is-on" data-range="7d" aria-pressed="true">7d</button>
+                <button type="button" class="lg-pill" data-range="30d">30d</button>
+            </div>
+        </div>
+
+        <section id="lg-overview" aria-label="Overview" data-state="loading">
+            <div class="lg-loading lg-skel-kpis" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="lg-body"></div>
+        </section>
+
+        <div class="lg-split">
+            <section class="lg-card lg-wide" id="lg-chart" aria-label="Applications chart" data-state="loading">
+                <div class="lg-card-head">
+                    <h2>Applications across all tenants</h2>
+                    <div class="lg-grow"></div>
+                    <span class="lg-key"><span class="lg-swatch lg-c1"></span>Created</span>
+                    <span class="lg-key"><span class="lg-swatch lg-c2"></span>Submitted</span>
+                </div>
+                <div class="lg-loading lg-skel-chart"><span class="lg-spinner" aria-hidden="true"></span>Loading activity…</div>
+                <div class="lg-body"></div>
+            </section>
+
+            <section class="lg-card lg-side" id="lg-alerts" aria-label="Needs attention" data-state="loading">
+                <h2>Needs attention</h2>
+                <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Running checks…</div>
+                <div class="lg-body"></div>
+            </section>
+        </div>
+
+        <div class="lg-split">
+            <section class="lg-wide" id="lg-tenants" aria-label="Tenants" data-state="loading">
+                <div class="lg-row">
+                    <h2>Tenants <span class="lg-muted lg-normal">· select one</span></h2>
+                    <div class="lg-grow"></div>
+                    <label class="lg-visually-hidden" for="lg-search">Search tenants</label>
+                    <input type="search" id="lg-search" class="lg-input" placeholder="Search name or hostname" autocomplete="off" />
+                </div>
+                <div class="lg-loading lg-skel-cards" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="lg-body"></div>
+            </section>
+
+            <aside class="lg-card lg-side lg-sticky" id="lg-detail" aria-label="Tenant detail" data-state="empty">
+                <div class="lg-empty lg-muted">Select a tenant to see its detail.</div>
+                <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Loading tenant…</div>
+                <div class="lg-body"></div>
+            </aside>
+        </div>
+    </main>
+    <div class="lg-tip" id="lg-tip" role="status" hidden></div>
+</div>
+<noscript><p class="lg-main">The Ledger needs JavaScript.</p></noscript>
+<script src="~/js/ledger/ledger.js" asp-append-version="true"></script>
+</body>
+</html>

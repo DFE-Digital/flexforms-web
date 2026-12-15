@@ -43,6 +43,8 @@ Per-request overlays: `TenantAwareOpenIdConnectConfigurator`, `TenantAwareEntraS
 
 ## Roles in UI
 
+`/ledger` and `/admin/platform-tenants` use `CanManagePlatformTenants` (SuperAdmin); the API checks SuperAdmin again on every Ledger call.
+
 `Security/AdminAccessHelper.cs`: SuperAdmin, Admin, User, plus Manage claims (`Template:Any:Manage`, …). Policies wrap those for admin folders.
 
 ## Page access golden file

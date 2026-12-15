@@ -1,0 +1,105 @@
+using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
+using GovUK.Dfe.CoreLibs.Http.Models;
+using GovUK.Dfe.FlexForms.Api.Client.Contracts;
+using GovUK.Dfe.FlexForms.Application.Admin;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+using Task = System.Threading.Tasks.Task;
+
+namespace GovUK.Dfe.FlexForms.Application.Tests.Admin;
+
+public class LedgerAdminServiceTests
+{
+    private readonly IPlatformLedgerClient _client = Substitute.For<IPlatformLedgerClient>();
+    private readonly LedgerAdminService _service;
+
+    public LedgerAdminServiceTests()
+    {
+        _service = new LedgerAdminService(_client, NullLogger<LedgerAdminService>.Instance);
+    }
+
+    [Fact]
+    public async Task GetOverviewAsync_DefaultsTo7d_AndPassesRefresh()
+    {
+        var dto = Overview("7d");
+        _client.GetLedgerOverviewAsync("7d", true, Arg.Any<CancellationToken>()).Returns(dto);
+
+        var result = await _service.GetOverviewAsync(null, refresh: true);
+
+        Assert.True(result.IsSuccess);
+        Assert.Same(dto, result.Data);
+    }
+
+    [Theory]
+    [InlineData("24H", "24h")]
+    [InlineData(" 30d ", "30d")]
+    public async Task GetOverviewAsync_NormalisesRange(string input, string expected)
+    {
+        _client.GetLedgerOverviewAsync(expected, false, Arg.Any<CancellationToken>()).Returns(Overview(expected));
+
+        var result = await _service.GetOverviewAsync(input, refresh: false);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task GetOverviewAsync_RejectsUnknownRange_WithoutCallingTheApi()
+    {
+        var result = await _service.GetOverviewAsync("1y", refresh: false);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal(LedgerMessages.InvalidRange, result.Error);
+        await _client.DidNotReceiveWithAnyArgs().GetLedgerOverviewAsync(default, default, default);
+    }
+
+    [Fact]
+    public async Task GetTenantsAsync_KeepsTheApiForbiddenStatusAndMessage()
+    {
+        _client.GetLedgerTenantsAsync(false, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ExternalApplicationsException<ExceptionResponse>(
+                "Forbidden", 403, null, null,
+                new ExceptionResponse { Message = "Only interactive SuperAdmin users can view the Ledger." }, null));
+
+        var result = await _service.GetTenantsAsync(refresh: false);
+
+        Assert.Equal(403, result.StatusCode);
+        Assert.Equal("Only interactive SuperAdmin users can view the Ledger.", result.Error);
+    }
+
+    [Fact]
+    public async Task GetTenantAsync_ReportsNotFound()
+    {
+        var id = Guid.NewGuid();
+        _client.GetLedgerTenantDetailAsync(id, false, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ExternalApplicationsException("Not found", 404, null, null, null));
+
+        var result = await _service.GetTenantAsync(id, refresh: false);
+
+        Assert.Equal(404, result.StatusCode);
+        Assert.Equal(LedgerMessages.TenantFailed + " (HTTP 404)", result.Error);
+    }
+
+    [Fact]
+    public async Task GetHealthAsync_MapsUnexpectedFailuresTo502WithFallbackCopy()
+    {
+        _client.GetLedgerPlatformHealthAsync(true, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("boom"));
+
+        var result = await _service.GetHealthAsync(refresh: true);
+
+        Assert.Equal(502, result.StatusCode);
+        Assert.Equal(LedgerMessages.HealthFailed, result.Error);
+    }
+
+    [Fact]
+    public async Task Cancellation_IsNotTurnedIntoAnError()
+    {
+        _client.GetLedgerTenantsAsync(false, Arg.Any<CancellationToken>()).ThrowsAsync(new OperationCanceledException());
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => _service.GetTenantsAsync(refresh: false));
+    }
+
+    private static LedgerOverviewDto Overview(string range) =>
+        new(range, DateTimeOffset.UtcNow, 1, 2, 1, 1, 1, 3, 1, 2, 0, [], []);
+}
