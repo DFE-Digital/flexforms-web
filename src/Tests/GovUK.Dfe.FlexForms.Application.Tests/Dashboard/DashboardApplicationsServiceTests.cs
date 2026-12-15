@@ -177,4 +177,142 @@ public class DashboardApplicationsServiceTests
             Arg.Is<CreateApplicationRequest>(r => r.TemplateId == templateId && r.InitialResponseBody == "{}"),
             Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task ResolveColumnsAsync_ShouldReturnDefaults_WhenTemplateProviderThrows()
+    {
+        var templateId = Guid.NewGuid();
+        _templates.GetTemplateAsync(templateId.ToString(), Arg.Any<CancellationToken>())
+            .Returns<FormTemplate>(_ => throw new InvalidOperationException("boom"));
+
+        var columns = await _service.ResolveColumnsAsync(templateId);
+
+        Assert.Equal(DashboardColumnResolver.DefaultColumns, columns);
+    }
+
+    [Fact]
+    public async Task ListAsync_ShouldPopulateCustomColumnValuesAndLists_WhenIncludeCustomColumnsIsTrue()
+    {
+        var templateId = Guid.NewGuid();
+        var appId = Guid.NewGuid();
+        var app = new ApplicationDto
+        {
+            ApplicationId = appId,
+            ApplicationReference = "REF-1",
+            DateCreated = DateTime.UtcNow,
+            LatestResponse = new ApplicationResponseDetailsDto
+            {
+                ResponseBody = """
+                    {
+                      "visitOrganisations": [
+                        { "incomingTrustsSearch-field-flow": "{\"name\":\"Acme Trust\"}" },
+                        { "organisation-other-type-field": "Local Charity" }
+                      ],
+                      "visit-priorities-field": ["Attendance", "Attainment"]
+                    }
+                    """
+            }
+        };
+        _applications.GetMyApplicationsAsync(
+                Arg.Any<Guid?>(),
+                Arg.Any<bool?>(),
+                Arg.Any<int?>(),
+                Arg.Any<int?>(),
+                Arg.Any<string>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<ApplicationStatus?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PagedResultOfApplicationDto
+            {
+                Items = [app],
+                TotalPages = 1,
+                PageNumber = 1,
+                PageSize = 50,
+                TotalCount = 1
+            });
+
+        var orgColumn = new DashboardColumn(
+            Key: "field:visitOrganisations.incomingTrustsSearch-field-flow|visitOrganisations.organisation-other-type-field",
+            Header: "Organisation",
+            Kind: DashboardColumnKind.Field,
+            FieldId: "visitOrganisations.incomingTrustsSearch-field-flow",
+            Order: 20,
+            FieldIds:
+            [
+                "visitOrganisations.incomingTrustsSearch-field-flow",
+                "visitOrganisations.organisation-other-type-field"
+            ]);
+        var prioritiesColumn = new DashboardColumn(
+            Key: "field:visit-priorities-field",
+            Header: "Priorities",
+            Kind: DashboardColumnKind.Field,
+            FieldId: "visit-priorities-field",
+            Order: 30);
+
+        var result = await _service.ListAsync(new DashboardApplicationListQuery
+        {
+            TemplateId = templateId,
+            Scope = DashboardApplicationListScope.Mine,
+            IncludeCustomColumns = true,
+            Columns = [DashboardColumnResolver.DefaultColumns[0], orgColumn, prioritiesColumn, prioritiesColumn]
+        });
+
+        var item = Assert.Single(result.Applications);
+        Assert.Equal("Acme Trust, Local Charity", item.CustomColumnValues[orgColumn.Key]);
+        Assert.Equal(["Acme Trust", "Local Charity"], item.CustomColumnValueLists[orgColumn.Key]);
+        Assert.Equal("Attendance, Attainment", item.CustomColumnValues[prioritiesColumn.Key]);
+        Assert.Equal(["Attendance", "Attainment"], item.CustomColumnValueLists[prioritiesColumn.Key]);
+    }
+
+    [Fact]
+    public async Task ListAsync_ShouldLeaveCustomColumnsEmpty_WhenIncludeCustomColumnsIsFalse()
+    {
+        var templateId = Guid.NewGuid();
+        var appId = Guid.NewGuid();
+        var app = new ApplicationDto
+        {
+            ApplicationId = appId,
+            ApplicationReference = "REF-1",
+            DateCreated = DateTime.UtcNow,
+            LatestResponse = new ApplicationResponseDetailsDto
+            {
+                ResponseBody = """{"academyName":"Oakwood"}"""
+            }
+        };
+        _applications.GetMyApplicationsAsync(
+                Arg.Any<Guid?>(),
+                Arg.Any<bool?>(),
+                Arg.Any<int?>(),
+                Arg.Any<int?>(),
+                Arg.Any<string>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<ApplicationStatus?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PagedResultOfApplicationDto
+            {
+                Items = [app],
+                TotalPages = 1,
+                PageNumber = 1,
+                PageSize = 50,
+                TotalCount = 1
+            });
+
+        var result = await _service.ListAsync(new DashboardApplicationListQuery
+        {
+            TemplateId = templateId,
+            Scope = DashboardApplicationListScope.Mine,
+            IncludeCustomColumns = false,
+            Columns = [new DashboardColumn("field:academyName", "Academy", DashboardColumnKind.Field, "academyName", 10)]
+        });
+
+        var item = Assert.Single(result.Applications);
+        Assert.Empty(item.CustomColumnValues);
+        Assert.Empty(item.CustomColumnValueLists);
+    }
 }

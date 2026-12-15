@@ -681,6 +681,132 @@ public class DashboardAnswerReaderTests
     }
 
     // ---------------------------------------------------------------------
+    // GetDisplayValues - multiple candidate field paths
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public void GetDisplayValues_ShouldReturnEmpty_WhenFieldPathsIsNullOrEmpty()
+    {
+        var formData = Data(("academyName", "Oakwood"));
+
+        Assert.Empty(DashboardAnswerReader.GetDisplayValues((IReadOnlyList<string>)null!, formData));
+        Assert.Empty(DashboardAnswerReader.GetDisplayValues(Array.Empty<string>(), formData));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldDelegateToSinglePath_WhenOnlyOneFieldPathProvided()
+    {
+        var formData = Data(("tags", new List<object> { "Alpha", "Beta" }));
+
+        Assert.Equal(
+            ["Alpha", "Beta"],
+            DashboardAnswerReader.GetDisplayValues(["tags"], formData));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldConcatenateValues_WhenPathsIncludeTopLevelFields()
+    {
+        var formData = Data(
+            ("primaryOrg", "Acme Trust"),
+            ("secondaryOrg", "Oakwood Primary"));
+
+        Assert.Equal(
+            ["Acme Trust", "Oakwood Primary"],
+            DashboardAnswerReader.GetDisplayValues(["primaryOrg", "secondaryOrg"], formData));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldConcatenateValues_WhenPathsTargetDifferentCollections()
+    {
+        var formData = Data(
+            ("incomingTrusts", """[{"name":"Acme Trust"}]"""),
+            ("outgoingTrusts", """[{"name":"Elm Trust"}]"""));
+
+        Assert.Equal(
+            ["Acme Trust", "Elm Trust"],
+            DashboardAnswerReader.GetDisplayValues(["incomingTrusts.name", "outgoingTrusts.name"], formData));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldConcatenateValues_WhenPathsTargetDifferentCollectionIndices()
+    {
+        var formData = Data(
+            ("orgs", """[{"a":"First A","b":"First B"},{"a":"Second A","b":"Second B"}]"""));
+
+        Assert.Equal(
+            ["First A", "Second B"],
+            DashboardAnswerReader.GetDisplayValues(["orgs[0].a", "orgs[1].b"], formData));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldEvaluateSharedIndexedCollection_WhenAllPathsShareCollectionAndIndex()
+    {
+        var formData = Data(
+            ("orgs", """[{"a":"First A"},{"a":"   ","b":"Second B"}]"""));
+
+        Assert.Equal(
+            ["Second B"],
+            DashboardAnswerReader.GetDisplayValues(["orgs[1].a", "orgs[1].b"], formData));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldFallBack_WhenSharedCollectionIsMissingNullOrNotACollection()
+    {
+        var missingData = Data(("other", "value"));
+        Assert.Empty(DashboardAnswerReader.GetDisplayValues(["orgs.a", "orgs.b"], missingData));
+
+        var nullData = Data(("orgs", null!));
+        Assert.Empty(DashboardAnswerReader.GetDisplayValues(["orgs.a", "orgs.b"], nullData));
+
+        var scalarData = Data(("orgs", "not-a-collection"));
+        Assert.Empty(DashboardAnswerReader.GetDisplayValues(["orgs.a", "orgs.b"], scalarData));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldSupportNestedIndexedAndDeepPaths_InSharedCollection()
+    {
+        var formData = Data(
+            ("orgs", """
+                [
+                  { "tags": [{"name":"First Tag"},{"name":"Second Tag"}], "fallback": "Unused" },
+                  { "tags": [{"name":"Only Tag"}], "fallback": "Used Fallback" },
+                  { "tags": "not-a-collection", "trust": { "name": "Deep Trust" } },
+                  { "empty": "   " }
+                ]
+                """));
+
+        var values = DashboardAnswerReader.GetDisplayValues(
+            [
+                "orgs.tags[1].name",
+                "orgs.trust.name",
+                "orgs.fallback"
+            ],
+            formData);
+
+        Assert.Equal(["Second Tag", "Used Fallback", "Deep Trust"], values);
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldSkipBlankOrPlaceholderCandidate_AndPickNextNonEmptyInSharedCollection()
+    {
+        var formData = Data(
+            ("orgs", """
+                [
+                  { "primary": "undefined", "secondary": "Kept Secondary" },
+                  { "primary": "   ", "secondary": "Also Kept" },
+                  { "primary": "&#32;", "secondary": "Encoded Blank Fallback" },
+                  { "primary": "  null  ", "secondary": "Padded Null Fallback" }
+                ]
+                """));
+
+        var values = DashboardAnswerReader.GetDisplayValues(
+            ["orgs.primary", "orgs.secondary"],
+            formData);
+
+        Assert.Equal(["Kept Secondary", "Also Kept", "Encoded Blank Fallback", "Padded Null Fallback"], values);
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 

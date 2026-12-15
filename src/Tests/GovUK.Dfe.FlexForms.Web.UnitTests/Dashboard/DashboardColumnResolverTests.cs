@@ -167,6 +167,128 @@ public class DashboardColumnResolverTests
         Assert.All(columns, c => Assert.Equal(DashboardColumnKind.System, c.Kind));
     }
 
+    [Fact]
+    public void Resolve_SupportsMultipleFieldIds_AndInfersFieldKind()
+    {
+        var template = CreateTemplate(new DashboardConfiguration
+        {
+            Columns =
+            [
+                new DashboardColumnDefinition { Type = "system", Id = "reference", Order = 10 },
+                new DashboardColumnDefinition
+                {
+                    Header = "Organisation",
+                    FieldIds =
+                    [
+                        "visitOrganisations.incomingTrustsSearch-field-flow",
+                        "visitOrganisations.academiesSearch",
+                        " visitOrganisations.academiesSearch ",
+                        "visitOrganisations.organisation-other-type-field"
+                    ],
+                    Order = 20
+                },
+                new DashboardColumnDefinition { Type = "system", Id = "action", Order = 30 }
+            ]
+        });
+
+        var columns = DashboardColumnResolver.Resolve(template);
+
+        var orgCol = columns[1];
+        Assert.Equal(DashboardColumnKind.Field, orgCol.Kind);
+        Assert.Equal("Organisation", orgCol.Header);
+        Assert.Equal("visitOrganisations.incomingTrustsSearch-field-flow", orgCol.FieldId);
+        Assert.Equal(
+            [
+                "visitOrganisations.incomingTrustsSearch-field-flow",
+                "visitOrganisations.academiesSearch",
+                "visitOrganisations.organisation-other-type-field"
+            ],
+            orgCol.ResolvedFieldIds);
+    }
+
+    [Fact]
+    public void DashboardColumn_ResolvedFieldIds_FallsBackToFieldId_OrEmpty()
+    {
+        var withSingle = new DashboardColumn("field:a", "A", DashboardColumnKind.Field, "a", 10);
+        var withEmptyList = new DashboardColumn("field:a", "A", DashboardColumnKind.Field, "a", 10, FieldIds: []);
+        var withNeither = new DashboardColumn("reference", "Reference", DashboardColumnKind.System, null, 10);
+        var withBlank = new DashboardColumn("field:", "Blank", DashboardColumnKind.Field, "   ", 10);
+
+        Assert.Equal(["a"], withSingle.ResolvedFieldIds);
+        Assert.Equal(["a"], withEmptyList.ResolvedFieldIds);
+        Assert.Empty(withNeither.ResolvedFieldIds);
+        Assert.Empty(withBlank.ResolvedFieldIds);
+    }
+
+    [Fact]
+    public void Resolve_IgnoresBlankEntriesInFieldIds_AndFallsBackToFieldId_WhenAllEntriesBlank()
+    {
+        var template = CreateTemplate(new DashboardConfiguration
+        {
+            Columns =
+            [
+                new DashboardColumnDefinition
+                {
+                    Header = "Filtered",
+                    FieldIds = ["", "   ", "firstField", "  secondField  "],
+                    Order = 10
+                },
+                new DashboardColumnDefinition
+                {
+                    Type = "field",
+                    Header = "Fallback",
+                    FieldIds = ["", "   "],
+                    FieldId = "  fallbackField  ",
+                    Order = 20
+                },
+                new DashboardColumnDefinition
+                {
+                    Type = "field",
+                    Header = "Empty",
+                    FieldIds = ["", "   "],
+                    FieldId = "   ",
+                    Order = 30
+                },
+                new DashboardColumnDefinition
+                {
+                    Header = "BlankFieldIdsNoType",
+                    FieldIds = ["", "   "],
+                    Order = 40
+                }
+            ]
+        });
+
+        var columns = DashboardColumnResolver.Resolve(template);
+        var fieldColumns = columns.Where(c => c.Kind == DashboardColumnKind.Field).ToList();
+
+        Assert.Equal(2, fieldColumns.Count);
+        Assert.Equal("field:firstField|secondField", fieldColumns[0].Key);
+        Assert.Equal(["firstField", "secondField"], fieldColumns[0].ResolvedFieldIds);
+        Assert.Equal("field:fallbackField", fieldColumns[1].Key);
+        Assert.Equal(["fallbackField"], fieldColumns[1].ResolvedFieldIds);
+    }
+
+    [Fact]
+    public void Resolve_DeduplicatesIdenticalMultiFieldColumns()
+    {
+        var template = CreateTemplate(new DashboardConfiguration
+        {
+            Columns =
+            [
+                new DashboardColumnDefinition { Type = "system", Id = "reference", Order = 10 },
+                new DashboardColumnDefinition { Header = "First", FieldIds = ["a", "b"], Order = 20 },
+                new DashboardColumnDefinition { Header = "Duplicate", FieldIds = ["A", "B"], Order = 30 },
+                new DashboardColumnDefinition { Type = "system", Id = "action", Order = 40 }
+            ]
+        });
+
+        var columns = DashboardColumnResolver.Resolve(template);
+        var fieldColumn = Assert.Single(columns, c => c.Kind == DashboardColumnKind.Field);
+
+        Assert.Equal("First", fieldColumn.Header);
+        Assert.Equal("field:a|b", fieldColumn.Key);
+    }
+
     private static FormTemplate CreateTemplate(DashboardConfiguration? dashboard) =>
         new()
         {

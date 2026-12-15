@@ -10,7 +10,16 @@ public sealed record DashboardColumn(
     string Header,
     DashboardColumnKind Kind,
     string? FieldId,
-    int Order);
+    int Order,
+    IReadOnlyList<string>? FieldIds = null)
+{
+    public IReadOnlyList<string> ResolvedFieldIds =>
+        FieldIds is { Count: > 0 }
+            ? FieldIds
+            : !string.IsNullOrWhiteSpace(FieldId)
+                ? [FieldId]
+                : [];
+}
 
 public enum DashboardColumnKind
 {
@@ -75,28 +84,32 @@ public static class DashboardColumnResolver
 
             if (kind == DashboardColumnKind.Field)
             {
-                if (string.IsNullOrWhiteSpace(definition.FieldId))
+                var fieldIds = ResolveFieldIds(definition);
+                if (fieldIds.Count == 0)
                     continue;
 
                 if (customFieldCount >= DashboardConfiguration.MaxCustomFieldColumns)
                     continue;
 
-                var fieldId = definition.FieldId.Trim();
-                var fieldKey = $"field:{fieldId}";
+                var primaryFieldId = fieldIds[0];
+                var fieldKey = fieldIds.Count == 1
+                    ? $"field:{primaryFieldId}"
+                    : $"field:{string.Join("|", fieldIds)}";
                 if (!seenKeys.Add(fieldKey))
                     continue;
 
                 customFieldCount++;
                 var header = string.IsNullOrWhiteSpace(definition.Header)
-                    ? fieldId
+                    ? primaryFieldId
                     : definition.Header.Trim();
 
                 resolved.Add(new DashboardColumn(
                     Key: fieldKey,
                     Header: header,
                     Kind: DashboardColumnKind.Field,
-                    FieldId: fieldId,
-                    Order: order));
+                    FieldId: primaryFieldId,
+                    Order: order,
+                    FieldIds: fieldIds));
                 continue;
             }
 
@@ -157,9 +170,35 @@ public static class DashboardColumnResolver
                 return DashboardColumnKind.Field;
         }
 
-        if (!string.IsNullOrWhiteSpace(definition.FieldId))
+        if (!string.IsNullOrWhiteSpace(definition.FieldId)
+            || definition.FieldIds?.Any(f => !string.IsNullOrWhiteSpace(f)) == true)
             return DashboardColumnKind.Field;
 
         return DashboardColumnKind.System;
+    }
+
+    private static IReadOnlyList<string> ResolveFieldIds(DashboardColumnDefinition definition)
+    {
+        if (definition.FieldIds is { Count: > 0 })
+        {
+            var resolved = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in definition.FieldIds)
+            {
+                if (string.IsNullOrWhiteSpace(entry))
+                    continue;
+
+                var trimmed = entry.Trim();
+                if (seen.Add(trimmed))
+                    resolved.Add(trimmed);
+            }
+
+            if (resolved.Count > 0)
+                return resolved;
+        }
+
+        return !string.IsNullOrWhiteSpace(definition.FieldId)
+            ? [definition.FieldId.Trim()]
+            : [];
     }
 }

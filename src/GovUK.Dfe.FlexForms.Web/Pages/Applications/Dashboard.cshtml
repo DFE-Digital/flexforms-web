@@ -239,7 +239,23 @@
                                             @app.Application.CreatedBy?.Email
                                             break;
                                         default:
-                                            @(app.CustomColumnValues.TryGetValue(column.Key, out var customValue) ? customValue : string.Empty)
+                                            if (app.CustomColumnValueLists.TryGetValue(column.Key, out var customValueList) && customValueList.Count > 1)
+                                            {
+                                                <ul class="govuk-list govuk-list--bullet govuk-!-margin-bottom-0">
+                                                    @foreach (var item in customValueList)
+                                                    {
+                                                        <li>@item</li>
+                                                    }
+                                                </ul>
+                                            }
+                                            else if (customValueList is { Count: 1 })
+                                            {
+                                                @customValueList[0]
+                                            }
+                                            else
+                                            {
+                                                @(app.CustomColumnValues.TryGetValue(column.Key, out var customValue) ? customValue : string.Empty)
+                                            }
                                             break;
                                     }
                                 </td>

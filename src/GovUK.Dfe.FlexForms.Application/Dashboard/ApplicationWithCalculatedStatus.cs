@@ -16,6 +16,9 @@ public sealed class ApplicationWithCalculatedStatus
     public IReadOnlyDictionary<string, string> CustomColumnValues { get; set; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> CustomColumnValueLists { get; set; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
     public Guid ApplicationId => Application.ApplicationId;
 
     public string ApplicationReference => Application.ApplicationReference;

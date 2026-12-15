@@ -629,4 +629,65 @@ public class DashboardAnswerReaderTests
 
         Assert.Equal("AB1 2CD", DashboardAnswerReader.GetDisplayValue("orgs.trust.address.postcode", formData));
     }
+
+    [Fact]
+    public void GetDisplayValues_ReturnsIndividualItems_ForCheckboxesAndCollectionFields()
+    {
+        var body = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["visit-priorities-field"] = new[] { "Attendance concerns", "Attainment" },
+            ["visitOrganisations"] = new[]
+            {
+                new Dictionary<string, object> { ["organisationTypeSelection"] = "Trust" },
+                new Dictionary<string, object> { ["organisationTypeSelection"] = "School" }
+            }
+        });
+
+        var formData = DashboardAnswerReader.ParseFormData(body);
+
+        Assert.Equal(
+            ["Attendance concerns", "Attainment"],
+            DashboardAnswerReader.GetDisplayValues("visit-priorities-field", formData));
+        Assert.Equal(
+            ["Trust", "School"],
+            DashboardAnswerReader.GetDisplayValues("visitOrganisations.organisationTypeSelection", formData));
+    }
+
+    [Fact]
+    public void GetDisplayValues_WithMultipleFieldIdsInSameCollection_PicksFirstNonEmptyPerItemInOrder()
+    {
+        var body = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["visitOrganisations"] = new[]
+            {
+                new Dictionary<string, object>
+                {
+                    ["organisationTypeSelection"] = "Trust",
+                    ["incomingTrustsSearch-field-flow"] = """{"name":"Acme Trust","ukprn":"10000001"}"""
+                },
+                new Dictionary<string, object>
+                {
+                    ["organisationTypeSelection"] = "Other organisation type",
+                    ["organisation-other-type-field"] = "Local Charity"
+                },
+                new Dictionary<string, object>
+                {
+                    ["organisationTypeSelection"] = "School",
+                    ["academiesSearch"] = """{"name":"Oakwood Primary","urn":"123456"}"""
+                }
+            }
+        });
+
+        var formData = DashboardAnswerReader.ParseFormData(body);
+
+        var values = DashboardAnswerReader.GetDisplayValues(
+            [
+                "visitOrganisations.incomingTrustsSearch-field-flow",
+                "visitOrganisations.academiesSearch",
+                "visitOrganisations.organisation-other-type-field"
+            ],
+            formData);
+
+        Assert.Equal(["Acme Trust", "Local Charity", "Oakwood Primary"], values);
+    }
 }

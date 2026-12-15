@@ -58,18 +58,25 @@ public static class DashboardAnswerReader
     /// Supports top-level fields, dotted paths (<c>field.property</c>), and fields
     /// nested inside multi-collection-flow item arrays.
     /// </summary>
-    public static string GetDisplayValue(string fieldPath, IReadOnlyDictionary<string, object> formData)
+    public static string GetDisplayValue(string fieldPath, IReadOnlyDictionary<string, object> formData) =>
+        string.Join(", ", GetDisplayValues(fieldPath, formData));
+
+    /// <summary>
+    /// Returns one or more plain-text display values for a single field path.
+    /// Arrays (such as checkboxes or repeatable-list items) return one entry per non-empty item.
+    /// </summary>
+    public static IReadOnlyList<string> GetDisplayValues(string fieldPath, IReadOnlyDictionary<string, object> formData)
     {
         if (string.IsNullOrWhiteSpace(fieldPath))
-            return string.Empty;
+            return [];
 
         // Exact key match (rare, but keep behaviour for odd keys containing dots).
         if (!fieldPath.Contains('[') && formData.TryGetValue(fieldPath, out var exact) && exact is not null)
-            return FormatValue(exact);
+            return FormatValues(exact);
 
         var pathSegments = ParseFieldPath(fieldPath);
         if (pathSegments.Count == 0)
-            return string.Empty;
+            return [];
 
         var first = pathSegments[0];
         var remainder = pathSegments.Skip(1).ToList();
@@ -82,23 +89,120 @@ public static class DashboardAnswerReader
 
                 // detailsOfIncomingTrust[0].incomingTrustsSearch-field-flow.name
                 if (remainder.Count == 0)
-                    return FormatCollectionItems(items);
+                    return FormatCollectionItemValues(items);
 
                 var nested = remainder[0];
                 var nestedPropertyPath = remainder.Skip(1).Select(s => s.Name).ToList();
-                return JoinFromItems(items, nested.Name, nestedPropertyPath, nested.Index);
+                return CollectFromItems(items, nested.Name, nestedPropertyPath, nested.Index);
             }
 
             var propertyPath = remainder.Select(s => s.Name).ToList();
-            return FormatValueWithPath(topLevel, propertyPath);
+            return FormatValuesWithPath(topLevel, propertyPath);
         }
 
         // Field lives inside a collection item (e.g. incomingTrustsSearch-field-flow.name).
         var propertyPathRemainder = remainder.Select(s => s.Name).ToList();
-        return JoinFromAllCollections(formData, first.Name, propertyPathRemainder, first.Index);
+        return CollectFromAllCollections(formData, first.Name, propertyPathRemainder, first.Index);
     }
 
-    private static string JoinFromAllCollections(
+    /// <summary>
+    /// Returns display values across one or more candidate field paths.
+    /// When all paths target fields inside the same repeatable list (e.g. <c>visitOrganisations.*</c>),
+    /// each list item is evaluated in order and contributes its first non-empty matching field.
+    /// </summary>
+    public static IReadOnlyList<string> GetDisplayValues(
+        IReadOnlyList<string> fieldPaths,
+        IReadOnlyDictionary<string, object> formData)
+    {
+        if (fieldPaths is null || fieldPaths.Count == 0)
+            return [];
+
+        if (fieldPaths.Count == 1)
+            return GetDisplayValues(fieldPaths[0], formData);
+
+        if (TryGetSharedCollectionValues(fieldPaths, formData, out var sharedValues))
+            return sharedValues;
+
+        var values = new List<string>();
+        foreach (var path in fieldPaths)
+        {
+            values.AddRange(GetDisplayValues(path, formData));
+        }
+
+        return values;
+    }
+
+    private static bool TryGetSharedCollectionValues(
+        IReadOnlyList<string> fieldPaths,
+        IReadOnlyDictionary<string, object> formData,
+        out IReadOnlyList<string> values)
+    {
+        values = [];
+
+        var parsed = new List<List<FieldPathSegment>>(fieldPaths.Count);
+        string? collectionName = null;
+        int? collectionIndex = null;
+
+        foreach (var path in fieldPaths)
+        {
+            var segments = ParseFieldPath(path);
+            if (segments.Count < 2)
+                return false;
+
+            if (collectionName is null)
+            {
+                collectionName = segments[0].Name;
+                collectionIndex = segments[0].Index;
+            }
+            else if (!string.Equals(collectionName, segments[0].Name, StringComparison.OrdinalIgnoreCase)
+                || collectionIndex != segments[0].Index)
+            {
+                return false;
+            }
+
+            parsed.Add(segments);
+        }
+
+        if (collectionName is null
+            || !formData.TryGetValue(collectionName, out var topLevel)
+            || topLevel is null
+            || !TryGetCollectionItems(topLevel, out var items))
+        {
+            return false;
+        }
+
+        items = ApplyItemIndex(items, collectionIndex);
+        var result = new List<string>();
+
+        foreach (var item in items)
+        {
+            foreach (var segments in parsed)
+            {
+                var nested = segments[1];
+                if (!TryGetItemValue(item, nested.Name, out var fieldRaw) || fieldRaw is null)
+                    continue;
+
+                if (nested.Index is int index)
+                {
+                    if (!TrySelectIndexedValue(fieldRaw, index, out fieldRaw) || fieldRaw is null)
+                        continue;
+                }
+
+                var propertyPath = segments.Skip(2).Select(s => s.Name).ToList();
+                var itemValues = FormatValuesWithPath(fieldRaw, propertyPath);
+                if (itemValues.Count > 0)
+                {
+                    result.AddRange(itemValues);
+                    break;
+                }
+            }
+        }
+
+        values = result;
+        return true;
+    }
+
+    private static IReadOnlyList<string> CollectFromAllCollections(
         IReadOnlyDictionary<string, object> formData,
         string fieldId,
         IReadOnlyList<string> propertyPath,
@@ -118,16 +222,14 @@ public static class DashboardAnswerReader
                 if (!TryGetItemValue(item, fieldId, out var fieldRaw) || fieldRaw is null)
                     continue;
 
-                var formatted = FormatValueWithPath(fieldRaw, propertyPath);
-                if (!string.IsNullOrWhiteSpace(formatted))
-                    values.Add(formatted);
+                values.AddRange(FormatValuesWithPath(fieldRaw, propertyPath));
             }
         }
 
-        return string.Join(", ", values);
+        return values;
     }
 
-    private static string JoinFromItems(
+    private static IReadOnlyList<string> CollectFromItems(
         IReadOnlyList<IReadOnlyDictionary<string, object>> items,
         string fieldId,
         IReadOnlyList<string> propertyPath,
@@ -145,12 +247,10 @@ public static class DashboardAnswerReader
                     continue;
             }
 
-            var formatted = FormatValueWithPath(fieldRaw, propertyPath);
-            if (!string.IsNullOrWhiteSpace(formatted))
-                values.Add(formatted);
+            values.AddRange(FormatValuesWithPath(fieldRaw, propertyPath));
         }
 
-        return string.Join(", ", values);
+        return values;
     }
 
     private readonly record struct FieldPathSegment(string Name, int? Index);
@@ -216,7 +316,7 @@ public static class DashboardAnswerReader
         return true;
     }
 
-    private static string FormatCollectionItems(IReadOnlyList<IReadOnlyDictionary<string, object>> items)
+    private static IReadOnlyList<string> FormatCollectionItemValues(IReadOnlyList<IReadOnlyDictionary<string, object>> items)
     {
         var values = new List<string>();
         foreach (var item in items)
@@ -225,17 +325,17 @@ public static class DashboardAnswerReader
             {
                 if (TryGetItemValue(item, preferred, out var raw) && raw is not null)
                 {
-                    var formatted = FormatValue(raw);
-                    if (!string.IsNullOrWhiteSpace(formatted))
+                    var formatted = FormatValues(raw);
+                    if (formatted.Count > 0)
                     {
-                        values.Add(formatted);
+                        values.AddRange(formatted);
                         break;
                     }
                 }
             }
         }
 
-        return string.Join(", ", values);
+        return values;
     }
 
     private static bool TryGetCollectionItems(
@@ -399,21 +499,21 @@ public static class DashboardAnswerReader
         return false;
     }
 
-    private static string FormatValueWithPath(object raw, IReadOnlyList<string> propertyPath)
+    private static IReadOnlyList<string> FormatValuesWithPath(object raw, IReadOnlyList<string> propertyPath)
     {
         if (propertyPath.Count == 0)
-            return FormatValue(raw);
+            return FormatValues(raw);
 
         var current = raw;
         foreach (var segment in propertyPath)
         {
             if (!TryGetProperty(current, segment, out var next) || next is null)
-                return string.Empty;
+                return [];
 
             current = next;
         }
 
-        return FormatValue(current);
+        return FormatValues(current);
     }
 
     private static bool TryGetProperty(object raw, string propertyName, out object? value)
@@ -503,29 +603,31 @@ public static class DashboardAnswerReader
             _ => element.ToString()
         };
 
-    private static string FormatValue(object raw)
+    private static IReadOnlyList<string> FormatValues(object raw)
     {
         switch (raw)
         {
             case string s:
-                return FormatScalar(s);
+                return FormatScalarValues(s);
             case bool b:
-                return b ? "Yes" : "No";
+                return [b ? "Yes" : "No"];
             case IEnumerable<object> list:
-                return string.Join(", ", list.Select(FormatValue).Where(v => !string.IsNullOrWhiteSpace(v)));
+                return list.SelectMany(FormatValues).Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
             case JsonElement je:
-                return FormatValue(GetJsonElementValue(je));
+                return FormatValues(GetJsonElementValue(je));
             default:
-                return FormatScalar(Convert.ToString(raw) ?? string.Empty);
+                return FormatScalarValues(Convert.ToString(raw) ?? string.Empty);
         }
     }
 
-    private static string FormatScalar(string value)
+    private static IReadOnlyList<string> FormatScalarValues(string value)
     {
-        if (string.IsNullOrWhiteSpace(value) || IsPlaceholder(value))
-            return string.Empty;
+        if (string.IsNullOrWhiteSpace(value))
+            return [];
 
         var trimmed = NormalizeJsonText(value);
+        if (string.IsNullOrWhiteSpace(trimmed) || IsPlaceholder(trimmed))
+            return [];
         if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
         {
             // Autocomplete / complex JSON — prefer a readable name/title property when present.
@@ -540,17 +642,17 @@ public static class DashboardAnswerReader
                             && prop.ValueKind == JsonValueKind.String
                             && !string.IsNullOrWhiteSpace(prop.GetString()))
                         {
-                            return prop.GetString()!;
+                            return [prop.GetString()!];
                         }
                     }
                 }
 
                 if (doc.RootElement.ValueKind == JsonValueKind.Array)
                 {
-                    var parts = doc.RootElement.EnumerateArray()
-                        .Select(el => FormatValue(GetJsonElementValue(el)))
-                        .Where(v => !string.IsNullOrWhiteSpace(v));
-                    return string.Join(", ", parts);
+                    return doc.RootElement.EnumerateArray()
+                        .SelectMany(el => FormatValues(GetJsonElementValue(el)))
+                        .Where(v => !string.IsNullOrWhiteSpace(v))
+                        .ToList();
                 }
             }
             catch
@@ -562,10 +664,10 @@ public static class DashboardAnswerReader
         if ((trimmed.Contains('-') || trimmed.Contains('/'))
             && TryParseDisplayDate(trimmed, out var date))
         {
-            return date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+            return [date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)];
         }
 
-        return trimmed;
+        return [trimmed];
     }
 
     private static bool TryParseDisplayDate(string value, out DateTime date) =>

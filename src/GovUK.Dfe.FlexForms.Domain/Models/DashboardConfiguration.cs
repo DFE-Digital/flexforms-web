@@ -49,6 +49,14 @@ public class DashboardColumnDefinition
     public string? FieldId { get; set; }
 
     /// <summary>
+    /// Optional list of form answer keys when <see cref="Type"/> is <c>field</c> and a column
+    /// can be populated by more than one conditional field (for example, mutually exclusive
+    /// questions inside a repeatable list). Takes precedence over <see cref="FieldId"/> when non-empty.
+    /// </summary>
+    [JsonPropertyName("fieldIds")]
+    public List<string>? FieldIds { get; set; }
+
+    /// <summary>
     /// Column heading for field columns (and optional override for system columns).
     /// </summary>
     [JsonPropertyName("header")]
