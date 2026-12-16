@@ -13,7 +13,12 @@
         overview: root.getAttribute('data-overview-url'),
         tenants: root.getAttribute('data-tenants-url'),
         tenant: root.getAttribute('data-tenant-url'),
-        health: root.getAttribute('data-health-url')
+        health: root.getAttribute('data-health-url'),
+        messaging: root.getAttribute('data-messaging-url'),
+        services: root.getAttribute('data-services-url'),
+        exceptions: root.getAttribute('data-exceptions-url'),
+        changes: root.getAttribute('data-changes-url'),
+        exportSettings: root.getAttribute('data-export-url')
     };
 
     var state = {
@@ -24,7 +29,11 @@
         overview: null,
         selectedId: null,
         search: '',
-        hover: -1
+        hover: -1,
+        tab: 'tenants',   // tenants or ops
+        opsLoaded: false,
+        xrange: '24h',    // exceptions: 1h, 24h or 7d
+        changes: { tenantId: '', from: '', to: '' }
     };
 
     var controllers = {};
@@ -190,6 +199,7 @@
                 state.tenants = data;
                 renderTenants();
                 renderAlerts();
+                fillTenantFilter();
                 setState('lg-alerts', 'ready');
                 document.getElementById('lg-updated').textContent = 'Data from ' + time(data.generatedAtUtc);
             },
@@ -207,6 +217,7 @@
         if (!state.selectedId) { setState('lg-detail', 'empty'); return Promise.resolve(); }
         var id = state.selectedId;
         if (section('lg-detail').getAttribute('data-state') === 'empty') clear(body('lg-detail'));
+        state.exportRefresh = !!refresh;   // the export block re-reads reporting on a manual Refresh too
         return load({
             id: 'lg-detail', key: 'detail',
             url: withQuery(urls.tenant, { id: id, refresh: refresh }),
@@ -217,9 +228,12 @@
 
     function refreshAll() {
         refreshButton.disabled = true;
-        // All four run in parallel; the API builds one snapshot and every call shares it.
-        Promise.all([loadHealth(true), loadOverview(true), loadTenants(true), loadDetail(true)])
-            .finally(function () { refreshButton.disabled = false; });
+        // Only the visible tab (plus the health strip) is refreshed. Each tab's calls run in parallel;
+        // the API shares one snapshot (tenants tab) or one cached read per monitor (Platform health tab).
+        var work = state.tab === 'ops'
+            ? [loadHealth(true), loadOps(true)]
+            : [loadHealth(true), loadOverview(true), loadTenants(true), loadDetail(true)];
+        Promise.all(work).finally(function () { refreshButton.disabled = false; });
     }
 
     // ---------- Health strip ----------
@@ -591,6 +605,8 @@
         if (state.range === 'custom') parts.push('from=' + state.from, 'to=' + state.to);
         else if (state.range !== '7d') parts.push('range=' + state.range);
         if (state.selectedId) parts.push('tenant=' + state.selectedId);
+        if (state.tab === 'ops') parts.push('tab=ops');
+        if (state.xrange !== '24h') parts.push('xrange=' + state.xrange);
         if (history.replaceState) history.replaceState(null, '', parts.length ? '#' + parts.join('&') : location.pathname + location.search);
     }
 
@@ -601,6 +617,8 @@
             if (i > 0) params[pair.substring(0, i)] = decodeURIComponent(pair.substring(i + 1));
         });
         if (/^[0-9a-f-]{36}$/i.test(params.tenant || '')) state.selectedId = params.tenant;
+        if (params.tab === 'ops') state.tab = 'ops';
+        if (params.xrange === '1h' || params.xrange === '7d') state.xrange = params.xrange;
         if (params.from && params.to && !validateRange(params.from, params.to)) {
             state.range = 'custom';
             state.from = params.from;
@@ -690,6 +708,13 @@
                 : h('div', { class: 'lg-muted lg-small', text: 'No templates.' })));
         }
 
+        // Loaded on its own: it calls reporting (Prism) once per template, so it must not hold up the rest of the panel.
+        var exportHolder = h('div', { class: 'lg-export', id: 'lg-export', 'data-state': 'loading' }, [
+            h('div', { class: 'lg-loading' }, [h('span', { class: 'lg-spinner', 'aria-hidden': 'true' }), 'Reading export settings from reporting…']),
+            h('div', { class: 'lg-body' })
+        ]);
+        wrap.appendChild(block('Reporting export (Prism)', exportHolder));
+
         wrap.appendChild(block('Config checks', h('ul', { class: 'lg-checks' }, (d.checks || []).map(function (c) {
             return h('li', null, [
                 h('span', { class: 'lg-check-icon is-' + c.status, 'aria-label': statusLabel(c.status), text: c.status === 'Pass' ? '✓' : c.status === 'Warn' ? '!' : '✕' }),
@@ -698,6 +723,366 @@
         }))));
 
         target.appendChild(wrap);
+        loadExport(d.tenantId, state.exportRefresh);
+    }
+
+    // ---------- Platform health tab ----------
+
+    var MODE = { ApproveFirst: 'Approve first', ExportAll: 'Export all', Inherit: 'Inherit' };
+    var SOURCE_STATE = { NotConfigured: 'Not set up', Forbidden: 'No permission', Unavailable: 'Unavailable', Ok: 'OK' };
+
+    function safeUrl(u) { return typeof u === 'string' && /^https:\/\//i.test(u) ? u : null; }
+
+    function outLink(url, label) {
+        var href = safeUrl(url);
+        if (!href) return null;
+        return h('a', { href: href, target: '_blank', rel: 'noopener noreferrer', class: 'lg-out' },
+            [label, h('span', { 'aria-hidden': 'true', text: ' ↗' }), h('span', { class: 'lg-visually-hidden', text: ' (opens in a new tab)' })]);
+    }
+
+    // A source that is not OK (or OK with a note) gets one line saying why.
+    function sourceNote(src) {
+        if (!src || (src.state === 'Ok' && !src.detail)) return null;
+        var cls = src.state === 'Ok' ? 'lg-srcnote' : 'lg-srcnote is-' + src.state;
+        return h('div', { class: cls, role: src.state === 'Ok' ? null : 'note' }, [
+            h('strong', { text: src.name + ': ' + (SOURCE_STATE[src.state] || src.state) }),
+            src.detail ? ' · ' + src.detail : ''
+        ]);
+    }
+
+    function dateTime(iso) {
+        if (!iso) return '–';
+        return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function sparkPair(a, b) {
+        var svg = s('svg', { viewBox: '0 0 200 36', preserveAspectRatio: 'none', class: 'lg-spark', 'aria-hidden': 'true' });
+        var all = (a || []).concat(b || []).map(function (p) { return p.value; });
+        var max = Math.max.apply(null, [1].concat(all));
+        [[a, 'var(--lg-c1)'], [b, 'var(--lg-c2)']].forEach(function (pair) {
+            var pts = pair[0] || [];
+            if (pts.length < 2) return;
+            svg.appendChild(s('polyline', {
+                points: pts.map(function (p, i) { return (i / (pts.length - 1) * 200).toFixed(1) + ',' + (34 - p.value / max * 30).toFixed(1); }).join(' '),
+                fill: 'none', stroke: pair[1], 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke'
+            }));
+        });
+        return svg;
+    }
+
+    function showTab(tab, focus) {
+        state.tab = tab === 'ops' ? 'ops' : 'tenants';
+        Array.prototype.forEach.call(document.querySelectorAll('.lg-tab'), function (b) {
+            var on = b.getAttribute('data-tab') === state.tab;
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+            b.setAttribute('tabindex', on ? '0' : '-1');
+            if (on && focus) b.focus();
+        });
+        document.getElementById('lg-panel-tenants').hidden = state.tab !== 'tenants';
+        document.getElementById('lg-panel-ops').hidden = state.tab !== 'ops';
+        updateHash();
+        // The Platform health tab reads Azure and the linked services, so it only loads once someone opens it.
+        if (state.tab === 'ops' && !state.opsLoaded) { state.opsLoaded = true; loadOps(false); }
+        if (state.tab === 'tenants' && state.overview) renderChart();
+        scheduleAuto();
+    }
+
+    function loadOps(refresh) {
+        return Promise.all([loadServices(refresh), loadBus(refresh), loadExceptions(refresh), loadChanges()]);
+    }
+
+    // "Update every minute": while the Platform health tab is visible, re-read it. Without refresh=true the API
+    // answers from its one-minute cache, so this costs the outside services nothing extra.
+    var autoTimer = null;
+    function scheduleAuto() {
+        if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+        var box = document.getElementById('lg-auto');
+        if (state.tab !== 'ops' || !box || !box.checked) return;
+        autoTimer = setInterval(function () {
+            if (document.visibilityState === 'hidden') return;
+            loadHealth(false);
+            loadServices(false); loadBus(false); loadExceptions(false);
+        }, 60000);
+    }
+
+    // ----- Services -----
+
+    function loadServices(refresh) {
+        return load({ id: 'lg-services', key: 'services', url: withQuery(urls.services, { refresh: refresh }),
+            render: renderServices, retry: function () { loadServices(true); } });
+    }
+
+    function renderServices(data) {
+        var target = body('lg-services');
+        clear(target);
+        document.getElementById('lg-services-note').textContent = 'Checked ' + time(data.generatedAtUtc);
+        var grid = h('div', { class: 'lg-svcs' });
+        (data.services || []).forEach(function (svc) {
+            var t = svc.telemetry;
+            var facts = [];
+            if (svc.latencyMs !== null && svc.latencyMs !== undefined) facts.push(svc.latencyMs + ' ms');
+            if (svc.version) facts.push('v' + svc.version);
+            grid.appendChild(h('div', { class: 'lg-svc is-' + svc.status }, [
+                h('div', { class: 'lg-svc-head' }, [
+                    h('span', { class: 'lg-dot is-' + svc.status, 'aria-hidden': 'true' }),
+                    h('strong', { text: svc.name }),
+                    h('span', { class: 'lg-status is-' + svc.status, text: svc.status === 'Unknown' ? 'Unknown' : statusLabel(svc.status) })
+                ]),
+                svc.description ? h('div', { class: 'lg-muted lg-small', text: svc.description }) : null,
+                h('div', { class: 'lg-svc-detail', text: svc.detail || '' }),
+                facts.length ? h('div', { class: 'lg-small lg-num', text: facts.join(' · ') }) : null,
+                t ? h('div', { class: 'lg-small lg-svc-tel' }, [
+                    h('span', { class: 'lg-muted', text: 'Last hour: ' }),
+                    fmt(t.requests) + ' req · ' + fmt(t.failedRequests) + ' failed · ' + fmt(t.exceptions) + ' exceptions',
+                    h('span', { class: 'lg-muted', text: ' · seen ' + ago(t.lastSeenUtc).toLowerCase() })
+                ]) : null
+            ]));
+        });
+        target.appendChild(grid);
+        var note = sourceNote(data.telemetry);
+        if (note) target.appendChild(note);
+    }
+
+    // ----- Service Bus -----
+
+    function loadBus(refresh) {
+        return load({ id: 'lg-bus', key: 'bus', url: withQuery(urls.messaging, { refresh: refresh }),
+            render: renderBus, retry: function () { loadBus(true); } });
+    }
+
+    function renderBus(data) {
+        var target = body('lg-bus');
+        clear(target);
+        document.getElementById('lg-bus-ns').textContent = data.namespace || '';
+        [data.queues, data.metrics].forEach(function (src) { var n = sourceNote(src); if (n) target.appendChild(n); });
+        if (data.queues && data.queues.state === 'NotConfigured') return;
+
+        var list = h('div', { class: 'lg-topics' });
+        (data.topics || []).forEach(function (t) {
+            var subs = t.subscriptions || [];
+            var dead = subs.reduce(function (a, x) { return a + x.deadLetterMessages; }, 0);
+            var active = subs.reduce(function (a, x) { return a + x.activeMessages; }, 0);
+            var head = h('div', { class: 'lg-topic-head' }, [
+                h('span', { class: 'lg-dot is-' + t.status, 'aria-hidden': 'true' }),
+                h('div', { class: 'lg-topic-name' }, [
+                    h('strong', { class: 'lg-num', text: t.name }),
+                    t.purpose ? h('div', { class: 'lg-muted lg-small', text: t.purpose }) : null
+                ]),
+                h('div', { class: 'lg-topic-figs lg-small' }, [
+                    h('span', null, [h('b', { class: 'lg-num', text: fmt(active) }), ' waiting']),
+                    h('span', { class: dead ? 'is-down' : '' }, [h('b', { class: 'lg-num', text: fmt(dead) }), ' dead-lettered']),
+                    t.published24h !== null && t.published24h !== undefined
+                        ? h('span', null, [h('b', { class: 'lg-num', text: fmt(t.published24h) }), ' / ', h('b', { class: 'lg-num', text: fmt(t.delivered24h) }), ' published / delivered (24h)'])
+                        : null
+                ]),
+                (t.publishedSeries || []).length ? sparkPair(t.publishedSeries, t.deliveredSeries) : null,
+                h('span', { class: 'lg-status is-' + t.status, text: !t.exists ? 'Missing' : statusLabel(t.status) })
+            ]);
+            var table = subs.length
+                ? h('table', { class: 'lg-table' }, [
+                    h('caption', { class: 'lg-visually-hidden', text: 'Subscriptions on ' + t.name }),
+                    h('thead', null, [h('tr', null, [
+                        h('th', { text: 'Subscription' }), h('th', { class: 'lg-r', text: 'Waiting' }), h('th', { class: 'lg-r', text: 'Dead-letter' }),
+                        h('th', { class: 'lg-r', text: 'Transfer DLQ' }), h('th', { text: 'Last used' }), h('th', { text: 'Status' })])]),
+                    h('tbody', null, subs.map(function (x) {
+                        return h('tr', null, [
+                            h('td', { class: 'lg-num', text: x.name }),
+                            h('td', { class: 'lg-r lg-num', text: fmt(x.activeMessages) }),
+                            h('td', { class: 'lg-r lg-num' + (x.deadLetterMessages ? ' is-down' : ''), text: fmt(x.deadLetterMessages) }),
+                            h('td', { class: 'lg-r lg-num', text: fmt(x.transferDeadLetterMessages) }),
+                            h('td', { text: x.lastAccessedUtc ? ago(x.lastAccessedUtc) : '–' }),
+                            h('td', null, [h('span', { class: 'lg-badge is-' + x.status, text: x.status === 'Fail' ? 'CRIT' : x.status === 'Warn' ? 'WARN' : 'OK' })])
+                        ]);
+                    }))
+                ])
+                : h('div', { class: 'lg-muted lg-small', text: t.exists ? 'No subscriptions: nothing reads this topic.' : 'This topic is not in the namespace.' });
+            list.appendChild(h('div', { class: 'lg-topic' }, [head, table]));
+        });
+        target.appendChild(list);
+    }
+
+    // ----- Exceptions -----
+
+    function loadExceptions(refresh) {
+        return load({ id: 'lg-exceptions', key: 'exceptions', url: withQuery(urls.exceptions, { range: state.xrange, refresh: refresh }),
+            render: renderExceptions, retry: function () { loadExceptions(true); } });
+    }
+
+    function excBars(series, range) {
+        var wrap = h('div', { class: 'lg-xbars', role: 'img', 'aria-label': 'Exceptions per ' + (range === '1h' ? '5 minutes' : range === '7d' ? 'day' : 'hour') });
+        var max = Math.max.apply(null, [1].concat(series.map(function (p) { return p.value; })));
+        series.forEach(function (p) {
+            var bar = h('span', { class: 'lg-xbar', title: (range === '7d' ? new Date(p.bucketStartUtc).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : time(p.bucketStartUtc)) + ': ' + fmt(p.value) });
+            bar.style.height = Math.max(p.value ? 6 : 2, p.value / max * 100) + '%';
+            if (!p.value) bar.classList.add('is-zero');
+            wrap.appendChild(bar);
+        });
+        return wrap;
+    }
+
+    function renderExceptions(data) {
+        var target = body('lg-exceptions');
+        clear(target);
+        var answered = (data.sources || []).some(function (x) { return x.state === 'Ok'; });
+        document.getElementById('lg-exc-total').textContent = answered ? plural(data.total, 'exception', 'exceptions') + ' in ' + data.range : '';
+        (data.sources || []).forEach(function (src) { var n = sourceNote(src); if (n) target.appendChild(n); });
+        if (!answered) return;
+
+        target.appendChild(excBars(data.series || [], data.range));
+
+        var groups = data.groups || [];
+        var recent = data.recent || [];
+        var groupList = groups.length
+            ? h('ol', { class: 'lg-xlist' }, groups.map(function (g) {
+                return h('li', null, [
+                    h('div', { class: 'lg-xrow' }, [
+                        h('b', { class: 'lg-num lg-xcount', text: fmt(g.count) + '×' }),
+                        h('span', { class: 'lg-xtype', text: g.type || g.problemId || 'Exception' }),
+                        h('div', { class: 'lg-grow' }),
+                        outLink(g.detailsUrl, 'Logs')
+                    ]),
+                    g.message ? h('div', { class: 'lg-xmsg', text: g.message }) : null,
+                    h('div', { class: 'lg-muted lg-small', text: [
+                        (g.roles || []).join(', '),
+                        (g.tenantNames || []).length ? 'Tenants: ' + g.tenantNames.join(', ') : null,
+                        'last ' + ago(g.lastSeenUtc).toLowerCase(),
+                        g.source
+                    ].filter(Boolean).join(' · ') })
+                ]);
+            }))
+            : h('div', { class: 'lg-allclear' }, [h('span', { class: 'lg-dot is-Pass' }), 'No exceptions in this range.']);
+
+        var recentList = recent.length
+            ? h('ol', { class: 'lg-xlist' }, recent.map(function (e) {
+                return h('li', null, [
+                    h('div', { class: 'lg-xrow' }, [
+                        h('span', { class: 'lg-num lg-muted', text: dateTime(e.timestampUtc) }),
+                        h('span', { class: 'lg-xtype', text: e.type || 'Exception' }),
+                        h('div', { class: 'lg-grow' }),
+                        outLink(e.detailsUrl, 'Details')
+                    ]),
+                    e.message ? h('div', { class: 'lg-xmsg', text: e.message }) : null,
+                    h('div', { class: 'lg-muted lg-small', text: [e.role, e.operation, e.tenantName, e.source].filter(Boolean).join(' · ') })
+                ]);
+            }))
+            : h('div', { class: 'lg-muted lg-small', text: 'Nothing recent.' });
+
+        target.appendChild(h('div', { class: 'lg-xcols' }, [
+            h('div', null, [h('div', { class: 'lg-sub', text: 'Most frequent' }), groupList]),
+            h('div', null, [h('div', { class: 'lg-sub', text: 'Latest' }), recentList])
+        ]));
+    }
+
+    function markXPills() {
+        Array.prototype.forEach.call(document.querySelectorAll('.lg-pill[data-xrange]'), function (b) {
+            var on = b.getAttribute('data-xrange') === state.xrange;
+            b.classList.toggle('is-on', on);
+            if (on) b.setAttribute('aria-pressed', 'true'); else b.removeAttribute('aria-pressed');
+        });
+    }
+
+    // ----- Setting changes -----
+
+    function loadChanges() {
+        var c = state.changes;
+        return load({ id: 'lg-changes', key: 'changes',
+            url: withQuery(urls.changes, { tenantId: c.tenantId || null, from: c.from || null, to: c.to || null }),
+            render: renderChanges, retry: function () { loadChanges(); } });
+    }
+
+    function fillTenantFilter() {
+        var select = document.getElementById('lg-changes-tenant');
+        if (!select || !state.tenants) return;
+        var current = select.value;
+        while (select.options.length > 1) select.remove(1);
+        (state.tenants.tenants || []).forEach(function (t) {
+            select.appendChild(h('option', { value: t.tenantId, text: t.tenantName }));
+        });
+        select.value = current;
+    }
+
+    function renderChanges(data) {
+        var target = body('lg-changes');
+        clear(target);
+        var rows = data.changes || [];
+        if (!rows.length) {
+            target.appendChild(h('div', { class: 'lg-muted lg-small', text: 'No setting changes match.' }));
+            return;
+        }
+        target.appendChild(h('div', { class: 'lg-scroll' }, [h('table', { class: 'lg-table' }, [
+            h('caption', { class: 'lg-visually-hidden', text: 'Tenant setting changes, newest first' }),
+            h('thead', null, [h('tr', null, ['When', 'Tenant', 'Setting', 'Target', 'Change', 'Who', 'Details'].map(function (x) { return h('th', { text: x }); }))]),
+            h('tbody', null, rows.map(function (r) {
+                return h('tr', null, [
+                    h('td', { class: 'lg-nowrap', title: new Date(r.changedAtUtc).toISOString() }, [dateTime(r.changedAtUtc), h('div', { class: 'lg-muted', text: ago(r.changedAtUtc) })]),
+                    h('td', { text: r.tenantName }),
+                    h('td', null, [h('span', { class: 'lg-num', text: r.category }), r.wasSecret ? h('span', { class: 'lg-tag lg-tag-secret', text: 'Secret' }) : null]),
+                    h('td', { text: r.target }),
+                    h('td', { text: r.action }),
+                    h('td', { text: r.actorEmail }),
+                    h('td', { class: 'lg-muted', text: r.details || '' })
+                ]);
+            }))
+        ])]));
+        if (data.hasMore) target.appendChild(h('div', { class: 'lg-muted lg-small lg-more', text: 'Showing the newest ' + rows.length + '. Narrow the tenant or dates to see older changes.' }));
+    }
+
+    // ----- Tenant reporting export (in the tenant panel) -----
+
+    function loadExport(tenantId, refresh) {
+        var holder = document.getElementById('lg-export');
+        if (!holder || !urls.exportSettings) return Promise.resolve();
+        return load({ id: 'lg-export', key: 'export', url: withQuery(urls.exportSettings, { id: tenantId, refresh: refresh }),
+            render: function (data) { if (state.selectedId === data.tenantId) renderExport(data); },
+            retry: function () { loadExport(tenantId, true); } });
+    }
+
+    function renderExport(data) {
+        var target = body('lg-export');
+        clear(target);
+        var note = sourceNote(data.state);
+        if (note) target.appendChild(note);
+        if (data.state && data.state.state !== 'Ok') return;
+
+        var set = data.tenantDefaultSet === 'Inherit' ? ' (inherited)' : '';
+        target.appendChild(h('div', { class: 'lg-small' }, [
+            h('span', { class: 'lg-muted', text: 'Tenant default for undecided fields: ' }),
+            h('strong', { text: (MODE[data.tenantDefaultMode] || data.tenantDefaultMode || 'Unknown') + set }),
+            data.tenantDefaultDecidedBy ? h('span', { class: 'lg-muted', text: ' · set by ' + data.tenantDefaultDecidedBy + (data.tenantDefaultDecidedAt ? ' ' + ago(data.tenantDefaultDecidedAt).toLowerCase() : '') }) : null
+        ]));
+
+        var rows = data.templates || [];
+        if (!rows.length) {
+            target.appendChild(h('div', { class: 'lg-muted lg-small', text: 'No templates.' }));
+            return;
+        }
+        // A list rather than a table: the detail panel is too narrow for six columns.
+        target.appendChild(h('ul', { class: 'lg-xlist' }, rows.map(function (t) {
+            if (!t.inReporting) {
+                return h('li', null, [
+                    h('div', { class: 'lg-xhead' }, [h('strong', { text: t.name })]),
+                    h('div', { class: 'lg-muted', text: t.error || 'Not in reporting yet (nothing projected).' })
+                ]);
+            }
+            var source = t.defaultSource === 'Template' ? '' : ' · ' + (t.defaultSource === 'Tenant' ? 'tenant' : 'built-in');
+            var count = function (n, label, title, warn) {
+                return h('span', { class: warn && n ? 'is-warn' : null, title: title }, [h('b', { class: 'lg-num', text: fmt(n) }), ' ' + label]);
+            };
+            return h('li', null, [
+                h('div', { class: 'lg-xhead' }, [
+                    h('strong', { text: t.name }),
+                    h('span', { class: 'lg-muted', text: (MODE[t.defaultMode] || t.defaultMode || '–') + source })
+                ]),
+                h('div', { class: 'lg-xcounts' }, [
+                    count(t.allowedFields, 'allowed', 'Allowed by an author'),
+                    count(t.allowedByDefaultFields, 'by default', 'Exported because the default is Export all'),
+                    count(t.deniedFields, 'denied', 'Denied by an author'),
+                    count(t.unclassifiedFields, 'waiting', 'Not exported until someone allows them (Approve first)', true)
+                ]),
+                t.lastDecidedBy ? h('div', { class: 'lg-muted', text: 'Last decision by ' + t.lastDecidedBy + ' ' + ago(t.lastDecidedAt).toLowerCase() }) : null
+            ]);
+        })));
     }
 
     // ---------- Wiring ----------
@@ -745,6 +1130,42 @@
 
     refreshButton.addEventListener('click', refreshAll);
 
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.lg-tab'));
+    tabs.forEach(function (b, i) {
+        b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); });
+        b.addEventListener('keydown', function (e) {
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+            e.preventDefault();
+            var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+            showTab(next.getAttribute('data-tab'), true);
+        });
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('.lg-pill[data-xrange]'), function (b) {
+        b.addEventListener('click', function () {
+            state.xrange = b.getAttribute('data-xrange');
+            markXPills();
+            updateHash();
+            loadExceptions(false);
+        });
+    });
+
+    var changesForm = document.getElementById('lg-changes-form');
+    if (changesForm) {
+        changesForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            state.changes = {
+                tenantId: document.getElementById('lg-changes-tenant').value,
+                from: document.getElementById('lg-changes-from').value,
+                to: document.getElementById('lg-changes-to').value
+            };
+            loadChanges();
+        });
+    }
+
+    var autoBox = document.getElementById('lg-auto');
+    if (autoBox) autoBox.addEventListener('change', scheduleAuto);
+
     var resizeTimer;
     window.addEventListener('resize', function () {
         clearTimeout(resizeTimer);
@@ -753,10 +1174,12 @@
 
     readHash();
     markPills();
+    markXPills();
 
     // First load: every section starts at once and fills in as its data arrives.
     loadHealth(false);
     loadOverview(false);
     loadTenants(false);
     if (state.selectedId) loadDetail(false);
+    if (state.tab === 'ops') showTab('ops');
 })();

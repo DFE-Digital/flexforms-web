@@ -126,6 +126,65 @@ public class LedgerAdminServiceTests
         await Assert.ThrowsAsync<OperationCanceledException>(() => _service.GetTenantsAsync(refresh: false));
     }
 
+    [Theory]
+    [InlineData(null, "24h")]
+    [InlineData(" 1H ", "1h")]
+    [InlineData("7d", "7d")]
+    public async Task GetExceptionsAsync_NormalisesTheRange(string? input, string expected)
+    {
+        _client.GetLedgerExceptionsAsync(expected, false, Arg.Any<CancellationToken>())
+            .Returns(new LedgerExceptionsDto(DateTimeOffset.UtcNow, expected, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, [], 0, [], [], []));
+
+        var result = await _service.GetExceptionsAsync(input, refresh: false);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task GetExceptionsAsync_RejectsUnknownRange_WithoutCallingTheApi()
+    {
+        var result = await _service.GetExceptionsAsync("30d", refresh: false);
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal(LedgerMessages.InvalidExceptionRange, result.Error);
+        await _client.DidNotReceiveWithAnyArgs().GetLedgerExceptionsAsync(default, default, default);
+    }
+
+    [Fact]
+    public async Task GetMessagingAsync_MapsFailuresToItsOwnCopy()
+    {
+        _client.GetLedgerMessagingAsync(true, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("boom"));
+
+        var result = await _service.GetMessagingAsync(refresh: true);
+
+        Assert.Equal(502, result.StatusCode);
+        Assert.Equal(LedgerMessages.MessagingFailed, result.Error);
+    }
+
+    [Fact]
+    public async Task GetTenantExportAsync_PassesTheTenantAndRefresh()
+    {
+        var id = Guid.NewGuid();
+        var dto = new LedgerTenantExportDto(id, DateTimeOffset.UtcNow, null!, null, null, null, null, []);
+        _client.GetLedgerTenantReportingExportAsync(id, true, Arg.Any<CancellationToken>()).Returns(dto);
+
+        var result = await _service.GetTenantExportAsync(id, refresh: true);
+
+        Assert.Same(dto, result.Data);
+    }
+
+    [Fact]
+    public async Task GetConfigChangesAsync_SendsDaysAsMidnightDates()
+    {
+        var tenant = Guid.NewGuid();
+        var dto = new LedgerConfigChangesDto(DateTimeOffset.UtcNow, [], false);
+        _client.GetLedgerConfigChangesAsync(tenant, new DateTime(2026, 3, 1), new DateTime(2026, 3, 31), 100, Arg.Any<CancellationToken>()).Returns(dto);
+
+        var result = await _service.GetConfigChangesAsync(tenant, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31), 100);
+
+        Assert.Same(dto, result.Data);
+    }
+
     private static LedgerOverviewDto Overview(string range) =>
         new(range, DateTimeOffset.UtcNow, 1, 2, 1, 1, 1, 3, 1, 2, 0, [], []);
 }
