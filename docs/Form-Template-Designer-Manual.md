@@ -227,7 +227,7 @@ Answers inside a `multiCollectionFlow` are stored under the **flow** `fieldId` a
 | `incomingTrustsSearch-field-flow.name` | Same, but forces a nested property (same pattern as `itemTitleBinding`). Use this for any child of a complex/autocomplete object (`ukprn`, `companiesHouseNumber`, etc.). |
 | `detailsOfIncomingTrust.incomingTrustsSearch-field-flow` | Explicit path: collection → nested field. |
 
-When a column should show more than one question from a repeatable list (for example, organisation type and location, or different organisation-name questions depending on organisation type), use `fieldIds` with each path under the same collection. Each item in the list contributes every answered question, in `fieldIds` order, rendered as plain text for one value or a bullet list for several. Answers to questions that an item's own answers hide are removed when the item is saved, so after changing an organisation's type only the answers for the new type remain:
+When a column should show more than one question from a repeatable list (for example, organisation type and location, or different organisation-name questions depending on organisation type), use `fieldIds` with each path under the same collection. Each item in the list contributes every answered question, in `fieldIds` order, rendered as plain text for one value or a bullet list for several. Answers to questions that an item's own answers hide are removed when the item is saved, so after changing an organisation's type only the answers for the new type remain. The same applies outside lists: when a saved answer hides other questions (for example changing the engagement type hides the priorities and outcome pages), their saved answers are removed. Uploaded files are kept:
 
 ```json
 {

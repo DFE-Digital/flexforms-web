@@ -50,7 +50,8 @@ public static class DashboardDerivedItems
                     .GenerateItemsFromSourceField(flow.SourceFieldId, sourceData, flow)
                     .Select(item => item.Id)
                     .Where(id => !string.IsNullOrEmpty(id))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    // No de-duplication: the task page lists repeated items too (two sample items with the same
+                    // establishment), and item-number paths must point at the same position it shows.
                     .ToList();
             }
             catch (Exception ex)

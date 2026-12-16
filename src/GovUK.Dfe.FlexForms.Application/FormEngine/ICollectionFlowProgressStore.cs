@@ -12,4 +12,7 @@ public interface ICollectionFlowProgressStore
     void SetField(string flowId, string instanceId, string fieldId, object value);
 
     void Clear(string flowId, string instanceId);
+
+    /// <summary>Removes answers from an item's in-progress data, such as answers to questions that are now hidden.</summary>
+    void RemoveFields(string flowId, string instanceId, IEnumerable<string> fieldIds);
 }

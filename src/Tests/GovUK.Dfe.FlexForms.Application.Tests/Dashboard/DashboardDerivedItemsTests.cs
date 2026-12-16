@@ -19,7 +19,7 @@ public class DashboardDerivedItemsTests
         Assert.Empty(DashboardDerivedItems.FlowsOf(null));
 
     [Fact]
-    public void CurrentItemIds_ShouldMapFlowFieldIdToSourceOrderedIds()
+    public void CurrentItemIds_ShouldMapFlowFieldIdToSourceOrderedIds_KeepingRepeatedPositions()
     {
         _service.GenerateItemsFromSourceField("items", Arg.Any<Dictionary<string, object>>(), Arg.Any<DerivedCollectionFlowConfiguration>())
             .Returns([new DerivedCollectionItem { Id = "b" }, new DerivedCollectionItem { Id = "a" }, new DerivedCollectionItem { Id = "B" }]);
@@ -30,7 +30,7 @@ public class DashboardDerivedItemsTests
             _service,
             NullLogger.Instance);
 
-        Assert.Equal(["b", "a"], ids["DECL"]);
+        Assert.Equal(["b", "a", "B"], ids["DECL"]);
     }
 
     [Fact]

@@ -48,6 +48,10 @@ Web calls API submit. File-validation banners update via SignalR; preview/submit
 
 Labels from API; Web dashboard columns are template-driven (`DashboardColumnResolver`, `DashboardAnswerReader`, `Dashboard.cshtml`). A field column can map a single `fieldId` or an optional list of `fieldIds` (e.g. conditional or independent questions inside a repeatable list or derived collection flow; when all paths share a collection prefix, each item contributes all of its non-empty matches in `fieldIds` order). `DashboardAnswerReader` also reads derived collection flow (repeated pages) answers stored under `{flowFieldId}_data_{itemId}` keys (both prefixed `flowFieldId.fieldId` and unprefixed `fieldId`). `DashboardApplicationsService` works out each row's current items per derived flow from the latest template (`DashboardDerivedItems`, via `IDerivedCollectionFlowService.GenerateItemsFromSourceField`), so those answers come out in source-list order, item-number paths (`flowFieldId[0]`) mean the source item in that position, and answers kept for items that left the source list are not shown (**Verified**). If the template cannot be loaded the reader falls back to every stored entry in storage order. Multiple resolved values render as a GOV.UK bullet list in `Dashboard.cshtml`; a single value renders as plain text.
 
+## Hidden answers are removed on save
+
+When a save hides questions (a `show` rule stops firing, or a `hide`/`skip` rule fires), their saved answers are removed: inside a list item, every answer the item hides; outside lists, answers that this save hid (already-hidden answers such as prefilled data are kept). Dependent answers go too. Uploads are kept. See `known-pitfalls.md` #38 (**Verified**).
+
 ## Complex field name
 
 A search question can set `complexField.label`. That replaces the tenant `FormEngine:ComplexFields` Label in summary item labels and in the `{name}` part of the confirmation heading. Blank keeps the tenant Label. Template Studio edits it as **Name in a sentence**. `confirmationTitle` replaces the whole heading. Blank keeps "Is this the right {name}?".
