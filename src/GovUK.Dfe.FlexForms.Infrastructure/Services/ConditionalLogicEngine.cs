@@ -34,7 +34,10 @@ public class ConditionalLogicEngine(ILogger<ConditionalLogicEngine> logger) : IC
                 {
                     result.EvaluatedRules.Add(rule.Id);
 
-                    if (EvaluateRule(rule, formData, context))
+                    // Failures inside the rule are recorded in result.Errors (the rule still counts as not met),
+                    // so callers that act on the result, such as removing hidden answers, can tell "did not fire"
+                    // from "could not be evaluated".
+                    if (EvaluateRuleCore(rule, formData, context, result.Errors))
                     {
                         // Rule conditions are met, add actions
                         foreach (var element in rule.AffectedElements)
@@ -75,22 +78,35 @@ public class ConditionalLogicEngine(ILogger<ConditionalLogicEngine> logger) : IC
 
     public bool EvaluateRule(ConditionalLogic rule,
         Dictionary<string, object> formData,
-        ConditionalLogicContext? context = null)
+        ConditionalLogicContext? context = null) =>
+        EvaluateRuleCore(rule, formData, context, errors: null);
+
+    private bool EvaluateRuleCore(ConditionalLogic rule,
+        Dictionary<string, object> formData,
+        ConditionalLogicContext? context,
+        List<string>? errors)
     {
         try
         {
-            return EvaluateConditionGroup(rule.ConditionGroup, formData, context);
+            return EvaluateConditionGroupCore(rule.ConditionGroup, formData, context, errors);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Error evaluating rule '{RuleId}'", rule.Id);
+            errors?.Add($"Error evaluating rule '{rule.Id}': {ex.Message}");
             return false;
         }
     }
 
     public bool EvaluateConditionGroup(ConditionGroup conditionGroup,
         Dictionary<string, object> formData,
-        ConditionalLogicContext? context = null)
+        ConditionalLogicContext? context = null) =>
+        EvaluateConditionGroupCore(conditionGroup, formData, context, errors: null);
+
+    private bool EvaluateConditionGroupCore(ConditionGroup conditionGroup,
+        Dictionary<string, object> formData,
+        ConditionalLogicContext? context,
+        List<string>? errors)
     {
         if (conditionGroup.Conditions == null || !conditionGroup.Conditions.Any())
         {
@@ -111,11 +127,11 @@ public class ConditionalLogicEngine(ILogger<ConditionalLogicEngine> logger) : IC
                     LogicalOperator = condition.LogicalOperator ?? ConditionalLogicConstants.LogicalOperators.And,
                     Conditions = condition.Conditions
                 };
-                conditionResult = EvaluateConditionGroup(nestedGroup, formData, context);
+                conditionResult = EvaluateConditionGroupCore(nestedGroup, formData, context, errors);
             }
             else
             {
-                conditionResult = EvaluateCondition(condition, formData, context);
+                conditionResult = EvaluateConditionCore(condition, formData, context, errors);
             }
 
             results.Add(conditionResult);
@@ -132,7 +148,13 @@ public class ConditionalLogicEngine(ILogger<ConditionalLogicEngine> logger) : IC
 
     public bool EvaluateCondition(Condition condition,
         Dictionary<string, object> formData,
-        ConditionalLogicContext? context = null)
+        ConditionalLogicContext? context = null) =>
+        EvaluateConditionCore(condition, formData, context, errors: null);
+
+    private bool EvaluateConditionCore(Condition condition,
+        Dictionary<string, object> formData,
+        ConditionalLogicContext? context,
+        List<string>? errors)
     {
         try
         {
@@ -172,6 +194,7 @@ public class ConditionalLogicEngine(ILogger<ConditionalLogicEngine> logger) : IC
         {
             logger.LogError(ex, "Error evaluating condition for field '{FieldId}' with operator '{Operator}'",
                 condition.TriggerField, condition.Operator);
+            errors?.Add($"Error evaluating condition for field '{condition.TriggerField}' with operator '{condition.Operator}': {ex.Message}");
             return false;
         }
     }
@@ -556,14 +579,9 @@ public class ConditionalLogicEngine(ILogger<ConditionalLogicEngine> logger) : IC
         var fieldStr = fieldValue?.ToString() ?? string.Empty;
         var pattern = expectedValue?.ToString() ?? string.Empty;
         
-        try
-        {
-            return Regex.IsMatch(fieldStr, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(100));
-        }
-        catch
-        {
-            return false;
-        }
+        // An invalid pattern or a timeout throws: EvaluateCondition still treats the condition as not met, and
+        // EvaluateRules records it as an evaluation error.
+        return Regex.IsMatch(fieldStr, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(100));
     }
 
     private static bool CompareIsValidEmail(object? fieldValue)

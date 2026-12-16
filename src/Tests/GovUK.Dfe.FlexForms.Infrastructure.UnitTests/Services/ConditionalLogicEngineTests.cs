@@ -511,6 +511,66 @@ public class ConditionalLogicEngineTests
         Assert.False(_engine.EvaluateCondition(condition, new Dictionary<string, object> { ["field"] = "x" }));
     }
 
+    [Theory]
+    [InlineData("unknownOperator", "x")]
+    [InlineData(ConditionalLogicConstants.Operators.MatchesPattern, "[unclosed")]
+    public void EvaluateRules_ShouldRecordConditionFailures_SoTheyAreNotMistakenForUnmetRules(string op, string value)
+    {
+        var broken = Rule("broken", new ConditionGroup
+        {
+            LogicalOperator = ConditionalLogicConstants.LogicalOperators.And,
+            Conditions = [SimpleCondition("field", op, value)]
+        });
+        var data = new Dictionary<string, object> { ["field"] = "x" };
+
+        var result = _engine.EvaluateRules([broken], data);
+
+        Assert.Empty(result.Actions);
+        Assert.Contains(result.Errors, e => e.Contains("'field'"));
+        // Single-rule callers keep the old behaviour: not met, no exception.
+        Assert.False(_engine.EvaluateRule(broken, data));
+    }
+
+    [Fact]
+    public void EvaluateRules_ShouldRecordFailuresInNestedGroups()
+    {
+        var rule = Rule("nested", new ConditionGroup
+        {
+            LogicalOperator = ConditionalLogicConstants.LogicalOperators.Or,
+            Conditions =
+            [
+                SimpleCondition("ok", ConditionalLogicConstants.Operators.Equals, "no"),
+                new Condition
+                {
+                    TriggerField = "group",
+                    Operator = ConditionalLogicConstants.Operators.Equals,
+                    Value = string.Empty,
+                    LogicalOperator = ConditionalLogicConstants.LogicalOperators.And,
+                    Conditions = [SimpleCondition("deep", "unknownOperator", "x")]
+                }
+            ]
+        });
+
+        var result = _engine.EvaluateRules([rule], new Dictionary<string, object> { ["ok"] = "yes", ["deep"] = "x" });
+
+        Assert.Single(result.Errors);
+    }
+
+    [Fact]
+    public void EvaluateRules_ShouldReportNoErrors_WhenRulesSimplyDoNotMatch()
+    {
+        var rule = Rule("plain", new ConditionGroup
+        {
+            LogicalOperator = ConditionalLogicConstants.LogicalOperators.And,
+            Conditions = [SimpleCondition("field", ConditionalLogicConstants.Operators.Equals, "yes")]
+        });
+
+        var result = _engine.EvaluateRules([rule], new Dictionary<string, object> { ["field"] = "no" });
+
+        Assert.Empty(result.Actions);
+        Assert.Empty(result.Errors);
+    }
+
     [Fact]
     public void EvaluateConditionGroup_And_RequiresAllConditions()
     {
