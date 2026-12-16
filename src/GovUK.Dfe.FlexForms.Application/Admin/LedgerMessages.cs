@@ -18,14 +18,6 @@ public static class LedgerMessages
     public const string InvalidExceptionRange = "Range must be 1h, 24h or 7d.";
 }
 
-/// <summary>Messages for opening another tenant from the Ledger (platform handoff).</summary>
-public static class PlatformHandoffMessages
-{
-    public const string CreateFailed = "Could not open this tenant. Try again from the Ledger.";
-    public const string BadHostname = "This tenant's hostname cannot be opened from the Ledger.";
-    public const string RedeemFailed = "Could not sign you in to this tenant. Open it again from the Ledger.";
-    public const string MissingCode = "This page needs a sign-in link from the Ledger.";
-}
 
 /// <summary>Messages for opening another tenant from the Ledger (platform handoff).</summary>
 public static class PlatformHandoffMessages
