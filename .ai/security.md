@@ -47,6 +47,8 @@ Per-request overlays: `TenantAwareOpenIdConnectConfigurator`, `TenantAwareEntraS
 
 Platform handoff (Ledger **Open admin**, `.ai/features/auth-and-bootstrap.md`): `/platform-handoff` is anonymous because the single-use code is the credential; the API redeems it only on the hostname it was issued for and only for a platform SuperAdmin. Handed-off sessions carry `ff_platform_handoff` and authenticate with `PlatformHandoffAuthenticationStrategy`, never the tenant's IdP. Never log the code or the assertion, and keep `/platform-handoff` in the middleware skip lists.
 
+Platform handoff (Ledger **Open admin**, `.ai/features/auth-and-bootstrap.md`): `/platform-handoff` is anonymous because the single-use code is the credential; the API redeems it only on the hostname it was issued for and only for a platform SuperAdmin. Handed-off sessions carry `ff_platform_handoff` and authenticate with `PlatformHandoffAuthenticationStrategy`, never the tenant's IdP. Never log the code or the assertion, and keep `/platform-handoff` in the middleware skip lists.
+
 `Security/AdminAccessHelper.cs`: SuperAdmin, Admin, User, plus Manage claims (`Template:Any:Manage`, …). Policies wrap those for admin folders.
 
 ## Page access golden file
