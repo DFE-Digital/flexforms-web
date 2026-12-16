@@ -33,6 +33,21 @@ Trace a sign-in bug through every step below before changing any one of them. Se
 
 `UseStatusCodePages` (before authentication) turns a bare 401/403 response into a redirect to `/Error/Forbidden`.
 
+### Platform handoff (**Verified**, 2026-12)
+
+A platform SuperAdmin on the Ledger can open any tenant's site already signed in, whatever that tenant's sign-in method (DfE Sign-In, Entra, Test Authentication). Design and API rules: API `.ai/decisions/platform-superadmin-handoff.md`.
+
+| # | Step (file) | Notes |
+|---|-------------|-------|
+| 1 | Ledger **Open admin** → `Pages/Admin/Ledger.cshtml.cs` `OnPostHandoffAsync` → `Application/Admin/PlatformHandoffService.CreateAsync` → API `POST v1/admin/platform/ledger/tenants/{id}/handoff` | Anti-forgery POST to a new tab. The hostname comes from the API (`TenantHostnames`) and must be a bare host (`IsSafeHostname`); a failure goes to this host's `/platform-handoff` with the message in TempData |
+| 2 | Redirect to `https://{hostname}/platform-handoff?code=…` | Code is single use and lasts 60 s |
+| 3 | `Pages/PlatformHandoff.cshtml.cs` (anonymous, no-store, `Referrer-Policy: no-referrer`) → `RedeemAsync` → API `POST v1/tokens/platform-handoff/redeem` via `ITokensClient` (service token), sending `Request.Host` | Skipped by `TokenManagementMiddleware` (Api.Client), `ActivityBasedTokenRefreshMiddleware` and `AuthenticationPathExclusions`, so a stale session cannot redirect away and lose the code. Refusal → the page shows the API's reason (400/403) |
+| 4 | `Services/PlatformHandoffSignInService` | Signs out any session on this host, clears the session, the user's logout flag and cached API tokens, then signs in a cookie with `tenant_id`, `ff_platform_handoff=true`, `ff_platform_handoff_exp` and identity type `PlatformHandoff`; the assertion is the ticket's `id_token`; cookie expiry = assertion expiry. On Test Authentication tenants it also writes the `TestAuth:*` session keys plus `TestAuth:PlatformHandoff`, and `TestAuthenticationHandler` marks that identity the same way. Then `/admin` |
+| 5 | `CompositeAuthenticationSchemeStrategy` → `Security/PlatformHandoffAuthenticationStrategy` | Chosen whenever the user has the marker (after internal auth). Api.Client's `TokenStateManager` matches strategies by identity type, which is why the type is `PlatformHandoff`. Returns the assertion as the subject token with the claim's expiry; never refreshes, so the session ends near expiry like any unrefreshable token |
+| 6 | Logout | `Logout.cshtml.cs` clears the session and cookie only (no IdP sign-out) and redirects to `/platform-handoff?signedOut=true` |
+
+The assertion is a bearer credential: never show or log it. `Admin.cshtml.cs` shows "(signed in from the Ledger)" instead of the token in its debug rows.
+
 ## 4. Config
 
 `appsettings.bootstrap.json` placeholders. Runtime merge into `ITenantRequestContext`.

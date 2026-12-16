@@ -23,7 +23,7 @@ public class LedgerAdminServiceTests
     public async Task GetOverviewAsync_DefaultsTo7d_AndPassesRefresh()
     {
         var dto = Overview("7d");
-        _client.GetLedgerOverviewAsync("7d", true, Arg.Any<CancellationToken>()).Returns(dto);
+        _client.GetLedgerOverviewAsync("7d", true, null, null, Arg.Any<CancellationToken>()).Returns(dto);
 
         var result = await _service.GetOverviewAsync(null, refresh: true);
 
@@ -36,7 +36,7 @@ public class LedgerAdminServiceTests
     [InlineData(" 30d ", "30d")]
     public async Task GetOverviewAsync_NormalisesRange(string input, string expected)
     {
-        _client.GetLedgerOverviewAsync(expected, false, Arg.Any<CancellationToken>()).Returns(Overview(expected));
+        _client.GetLedgerOverviewAsync(expected, false, null, null, Arg.Any<CancellationToken>()).Returns(Overview(expected));
 
         var result = await _service.GetOverviewAsync(input, refresh: false);
 
@@ -51,7 +51,33 @@ public class LedgerAdminServiceTests
         Assert.False(result.IsSuccess);
         Assert.Equal(400, result.StatusCode);
         Assert.Equal(LedgerMessages.InvalidRange, result.Error);
-        await _client.DidNotReceiveWithAnyArgs().GetLedgerOverviewAsync(default, default, default);
+        await _client.DidNotReceiveWithAnyArgs().GetLedgerOverviewAsync(default, default, default, default, default);
+    }
+
+    [Fact]
+    public async Task GetOverviewAsync_SendsACustomRangeInsteadOfTheFixedOne()
+    {
+        var dto = Overview("custom");
+        _client.GetLedgerOverviewAsync(null, false, new DateTime(2026, 1, 1), new DateTime(2026, 3, 31), Arg.Any<CancellationToken>())
+            .Returns(dto);
+
+        var result = await _service.GetOverviewAsync("7d", refresh: false, new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31));
+
+        Assert.Same(dto, result.Data);
+    }
+
+    [Fact]
+    public async Task GetOverviewAsync_ShowsTheApiMessageForABadCustomRange()
+    {
+        _client.GetLedgerOverviewAsync(null, false, Arg.Any<DateTime?>(), Arg.Any<DateTime?>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ExternalApplicationsException<ExceptionResponse>(
+                "Bad request", 400, null, null,
+                new ExceptionResponse { Message = "A custom range can be at most 366 days." }, null));
+
+        var result = await _service.GetOverviewAsync(null, refresh: false, new DateOnly(2024, 1, 1), new DateOnly(2026, 1, 1));
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal("A custom range can be at most 366 days.", result.Error);
     }
 
     [Fact]

@@ -604,6 +604,8 @@ builder.Services.AddScoped<OidcAuthenticationStrategy>();
 builder.Services.AddScoped<TestAuthenticationStrategy>();
 builder.Services.AddScoped<InternalAuthenticationStrategy>();
 builder.Services.AddScoped<EntraSsoAuthenticationStrategy>();
+builder.Services.AddScoped<PlatformHandoffAuthenticationStrategy>();
+builder.Services.AddScoped<IPlatformHandoffSignIn, PlatformHandoffSignInService>();
 builder.Services.AddScoped<IAuthenticationSchemeStrategy, CompositeAuthenticationSchemeStrategy>();
 
 // Register activity-based token refresh services

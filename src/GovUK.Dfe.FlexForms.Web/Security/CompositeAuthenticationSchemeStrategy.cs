@@ -8,7 +8,7 @@ namespace GovUK.Dfe.FlexForms.Web.Security;
 
 /// <summary>
 /// Chooses the appropriate authentication strategy per-request.
-/// Priority: Internal Auth > tenant/host interactive scheme
+/// Priority: Internal Auth > platform handoff session > tenant/host interactive scheme
 /// (explicit Authentication:Scheme, else Test / Entra / DfE Sign-In).
 /// </summary>
 [ExcludeFromCodeCoverage]
@@ -21,6 +21,7 @@ public class CompositeAuthenticationSchemeStrategy(
     TestAuthenticationStrategy testStrategy,
     InternalAuthenticationStrategy internalStrategy,
     EntraSsoAuthenticationStrategy entraSsoStrategy,
+    PlatformHandoffAuthenticationStrategy platformHandoffStrategy,
     [FromKeyedServices("internal")] ICustomRequestChecker internalRequestChecker)
     : IAuthenticationSchemeStrategy
 {
@@ -46,6 +47,13 @@ public class CompositeAuthenticationSchemeStrategy(
         {
             logger.LogDebug("Selecting InternalAuthenticationStrategy for {Path}.", path);
             return internalStrategy;
+        }
+
+        // A SuperAdmin signed in from the Ledger: the subject token is the API's handoff assertion, whatever
+        // this tenant's own sign-in method is.
+        if (PlatformHandoffDefaults.IsHandoff(ctx?.User))
+        {
+            return LogAndReturn(platformHandoffStrategy, path);
         }
 
         return ResolveInteractiveScheme() switch
