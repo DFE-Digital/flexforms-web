@@ -43,6 +43,12 @@ Per-request overlays: `TenantAwareOpenIdConnectConfigurator`, `TenantAwareEntraS
 
 ## Roles in UI
 
+`/ledger` and `/admin/platform-tenants` use `CanManagePlatformTenants` (SuperAdmin); the API checks SuperAdmin again on every Ledger call. The Platform health handlers are on the same page, so they share its policy; Web never calls Azure for them, and the API returns only counts, names and state (no message bodies, connection strings or secret setting values).
+
+Platform handoff (Ledger **Open admin**, `.ai/features/auth-and-bootstrap.md`): `/platform-handoff` is anonymous because the single-use code is the credential; the API redeems it only on the hostname it was issued for and only for a platform SuperAdmin. Handed-off sessions carry `ff_platform_handoff` and authenticate with `PlatformHandoffAuthenticationStrategy`, never the tenant's IdP. Never log the code or the assertion, and keep `/platform-handoff` in the middleware skip lists.
+
+Platform handoff (Ledger **Open admin**, `.ai/features/auth-and-bootstrap.md`): `/platform-handoff` is anonymous because the single-use code is the credential; the API redeems it only on the hostname it was issued for and only for a platform SuperAdmin. Handed-off sessions carry `ff_platform_handoff` and authenticate with `PlatformHandoffAuthenticationStrategy`, never the tenant's IdP. Never log the code or the assertion, and keep `/platform-handoff` in the middleware skip lists.
+
 `Security/AdminAccessHelper.cs`: SuperAdmin, Admin, User, plus Manage claims (`Template:Any:Manage`, …). Policies wrap those for admin folders.
 
 ## Page access golden file

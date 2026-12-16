@@ -53,6 +53,9 @@ public static class PageAccessConventions
         // Test Authentication via TenantAuthSchemeSelector.
         new("/TestLogin", IsFolder: false, Access.Anonymous),
         new("/TestLogout", IsFolder: false, Access.Anonymous),
+
+        // Platform handoff from the Ledger: the single-use code is the credential (redeemed with the API).
+        new("/PlatformHandoff", IsFolder: false, Access.Anonymous),
     ];
 
     /// <summary>Development, Test and Staging: where <see cref="Rule.NonProductionOnly"/> rules apply.</summary>

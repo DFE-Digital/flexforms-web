@@ -100,7 +100,7 @@ Wire format is the MassTransit JSON envelope (`message` property, `messageType` 
 
 ### REST contracts (`GovUK.Dfe.CoreLibs.Contracts.ExternalApplications`)
 
-Request/response DTOs used by the API, `GovUK.Dfe.FlexForms.Api.Client`, Web and Prism (`PrismDtos.cs`). Persisted enums: `ApplicationStatus` Created −1, InProgress 0, Submitted 1, Deleted 2; `FileValidationStatus` NotRequired 0, Pending 1, Passed 2, Failed 3; `FileValidationMode` Off 0, FailOnInvalid 1, RequirePassed 2. Custom application statuses are labels only.
+Request/response DTOs used by the API, `GovUK.Dfe.FlexForms.Api.Client`, Web and Prism (`PrismDtos.cs`). Persisted enums: `ApplicationStatus` Created −1, InProgress 0, Submitted 1, Deleted 2; `FileValidationStatus` NotRequired 0, Pending 1, Passed 2, Failed 3; `FileValidationMode` Off 0, FailOnInvalid 1, RequirePassed 2. Custom application statuses are labels only. Contracts 2.0.8 adds the SuperAdmin Ledger DTOs (`PlatformLedgerDtos.cs`) for `GET /v1/admin/platform/ledger/*`; read by Web `/ledger` only, not by Prism. Contracts 2.0.9 adds the Ledger Platform health and tenant export DTOs (`PlatformLedgerMonitoringDtos.cs`); also Web only. The Ledger reads Service Bus management properties, Azure Monitor and Application Insights (read-only) and calls Prism's anonymous `GET /api/health`. The Ledger's "Open admin" (platform SuperAdmin handoff, API `.ai/decisions/platform-superadmin-handoff.md`) uses string-map bodies, so it needs no Contracts change: Web `/ledger` → API `POST /v1/admin/platform/ledger/tenants/{id}/handoff` → the tenant's own host `/platform-handoff` → API `POST /v1/tokens/platform-handoff/redeem`; the returned assertion is the session's subject token for `/v1/tokens/exchange`.
 
 ### Form template JSON (owned by Web's form engine, stored by the API, flattened by Prism)
 
@@ -155,8 +155,8 @@ TenantConfig DB rows `(TenantId, Category, Target)`, Target `Shared` | `Api` | `
 
 | Consumer | CoreLibs and client pins |
 |----------|--------------------------|
-| flexforms-api | Contracts 2.0.6, Security 2.0.2, Caching / Http / AsyncProcessing / Utilities / Testing 2.0.0, Email / FileStorage / Notifications / Messaging.Contracts / Messaging.MassTransit 1.0.0. Publishes Api.Client (net10.0) |
-| flexforms-web | Api.Client 0.0.60, Contracts 2.0.6 (pinned directly), Security 2.0.2, Caching 2.0.0, Http 2.0.0, Messaging.Contracts 1.0.0, Messaging.MassTransit 1.0.0, Testing 2.0.0 |
+| flexforms-api | Contracts 2.0.9, Security 2.0.2, Caching / Http / AsyncProcessing / Utilities / Testing 2.0.0, Email / FileStorage / Notifications / Messaging.Contracts / Messaging.MassTransit 1.0.0. Publishes Api.Client (net10.0) |
+| flexforms-web | Api.Client 0.0.64, Contracts 2.0.9 (pinned directly), Security 2.0.2, Caching 2.0.0, Http 2.0.0, Messaging.Contracts 1.0.0, Messaging.MassTransit 1.0.0, Testing 2.0.0 |
 | flexforms-prism | Api.Client 0.0.50, Contracts 1.0.112, Messaging.Contracts 0.1.6 (lags API; see Prism `.ai/dependencies.md`) |
 | rsd-file-scanner-function | ClamAV.Api.Client 1.0.0, Caching 2.0.0, Messaging.Contracts 1.0.0, Messaging.MassTransit 1.0.0 |
 | rsd-clamav-api | AsyncProcessing 2.0.0, Security 2.0.0. Publishes ClamAV.Api.Client |
