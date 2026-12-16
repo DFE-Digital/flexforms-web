@@ -690,4 +690,78 @@ public class DashboardAnswerReaderTests
 
         Assert.Equal(["Acme Trust", "Local Charity", "Oakwood Primary"], values);
     }
+
+    [Fact]
+    public void GetDisplayValues_WithMultipleIndependentFieldIdsInSameCollection_ReturnsAllAnsweredFieldsPerItemInOrder()
+    {
+        var body = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["visitOrganisations"] = new[]
+            {
+                new Dictionary<string, object>
+                {
+                    ["organisationTypeSelection"] = "Trust",
+                    ["visitLocationSelection"] = "On-site"
+                },
+                new Dictionary<string, object>
+                {
+                    ["organisationTypeSelection"] = "School",
+                    ["visitLocationSelection"] = "Remote"
+                }
+            }
+        });
+
+        var formData = DashboardAnswerReader.ParseFormData(body);
+
+        var values = DashboardAnswerReader.GetDisplayValues(
+            [
+                "visitOrganisations.organisationTypeSelection",
+                "visitOrganisations.visitLocationSelection"
+            ],
+            formData);
+
+        Assert.Equal(["Trust", "On-site", "School", "Remote"], values);
+
+        var swapped = DashboardAnswerReader.GetDisplayValues(
+            [
+                "visitOrganisations.visitLocationSelection",
+                "visitOrganisations.organisationTypeSelection"
+            ],
+            formData);
+
+        Assert.Equal(["On-site", "Trust", "Remote", "School"], swapped);
+    }
+
+    [Fact]
+    public void GetDisplayValues_WithDerivedCollectionFlow_ReadsPrefixedUnprefixedAndMultipleFields()
+    {
+        var body = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["sampleItemDeclarations_status_item-1"] = "Signed",
+            ["sampleItemDeclarations_data_item-1"] = """{"declarationName":"Decl One","declarationRole":"Chair"}""",
+            ["sampleItemDeclarations_status_item-2"] = "Signed",
+            ["sampleItemDeclarations_data_item-2"] = """{"declarationName":"Decl Two","declarationRole":"CEO"}""",
+            ["sampleItemDeclarations_data_item-3"] = "{not-valid-json"
+        });
+
+        var formData = DashboardAnswerReader.ParseFormData(body);
+
+        Assert.Equal(
+            ["Decl One", "Decl Two"],
+            DashboardAnswerReader.GetDisplayValues("sampleItemDeclarations.declarationName", formData));
+
+        Assert.Equal(
+            ["Decl One", "Decl Two"],
+            DashboardAnswerReader.GetDisplayValues("declarationName", formData));
+
+        Assert.Equal(
+            ["Decl Two"],
+            DashboardAnswerReader.GetDisplayValues("sampleItemDeclarations[1].declarationName", formData));
+
+        Assert.Equal(
+            ["Decl One", "Chair", "Decl Two", "CEO"],
+            DashboardAnswerReader.GetDisplayValues(
+                ["sampleItemDeclarations.declarationName", "sampleItemDeclarations.declarationRole"],
+                formData));
+    }
 }

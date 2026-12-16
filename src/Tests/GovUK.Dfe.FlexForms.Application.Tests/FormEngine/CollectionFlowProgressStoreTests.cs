@@ -34,6 +34,17 @@ public class CollectionFlowProgressStoreTests
     }
 
     [Fact]
+    public void RemoveFields_removes_only_the_named_keys()
+    {
+        _store.Save("flow", "instance", new Dictionary<string, object> { ["a"] = "1", ["B"] = "2", ["c"] = "3" });
+
+        _store.RemoveFields("flow", "instance", ["a", "b", "missing"]);
+
+        var result = _store.Load("flow", "instance");
+        Assert.Equal(["c"], result.Keys);
+    }
+
+    [Fact]
     public void SetField_updates_a_single_key()
     {
         _store.Save("flow", "instance", new Dictionary<string, object> { ["a"] = "1" });

@@ -227,7 +227,7 @@ Answers inside a `multiCollectionFlow` are stored under the **flow** `fieldId` a
 | `incomingTrustsSearch-field-flow.name` | Same, but forces a nested property (same pattern as `itemTitleBinding`). Use this for any child of a complex/autocomplete object (`ukprn`, `companiesHouseNumber`, etc.). |
 | `detailsOfIncomingTrust.incomingTrustsSearch-field-flow` | Explicit path: collection → nested field. |
 
-When a repeatable list has mutually exclusive conditional fields (for example, different organisation-name questions depending on organisation type), use `fieldIds` with each candidate path under the same collection. Each item in the list contributes its first non-empty matching field, rendered as plain text for one item or a bullet list for multiple items:
+When a column should show more than one question from a repeatable list (for example, organisation type and location, or different organisation-name questions depending on organisation type), use `fieldIds` with each path under the same collection. Each item in the list contributes every answered question, in `fieldIds` order, rendered as plain text for one value or a bullet list for several. Answers to questions that an item's own answers hide are removed when the item is saved, so after changing an organisation's type only the answers for the new type remain. The same applies outside lists: when a saved answer hides other questions (for example changing the engagement type hides the priorities and outcome pages), their saved answers are removed. Uploaded files are kept:
 
 ```json
 {
@@ -241,6 +241,10 @@ When a repeatable list has mutually exclusive conditional fields (for example, d
   "order": 40
 }
 ```
+
+**Repeated pages (`derivedCollectionFlow`)**
+
+Answers on repeated pages are stored per item of the source list. Use the derived flow's `fieldId` as the prefix (for example `sampleItemDeclarations.declarationName`), or the inner field id on its own. The dashboard lists one answer per item **in the source list's order**, and only for items still in the source list: a declaration for a sample item that was later removed is not shown. `sampleItemDeclarations[0].declarationName` means the first item of the source list, and is blank until that item is signed.
 
 Example (trust search inside “Trust details” flow):
 

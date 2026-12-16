@@ -86,6 +86,7 @@ public sealed class SaveFormPageService(
         var isDerivedFlowSave = FormRouteParser.TryParseDerivedFlow(state.CurrentPageId, out _);
         if (state.ApplicationId.HasValue && state.Data.Count > 0 && !isSubFlow && !isDerivedFlowSave)
         {
+            await RemoveHiddenTopLevelAnswersAsync(state);
             await applicationResponseService.SaveApplicationResponseAsync(state.ApplicationId.Value, state.Data, cancellationToken);
             logger.LogInformation(
                 "Successfully saved response for Application {ApplicationId}, Page {PageId}",
@@ -375,7 +376,7 @@ public sealed class SaveFormPageService(
         if (state.ApplicationId.HasValue)
         {
             var accumulatedProgress = collectionFlowProgressStore.Load(flowRoute.FlowId, flowRoute.InstanceId);
-            AppendCollectionItemToSession(flowPages, flowFieldId, flowRoute.InstanceId, accumulatedProgress);
+            await AppendCollectionItemToSessionAsync(state, flowRoute.FlowId, flowPages, flowFieldId, flowRoute.InstanceId, accumulatedProgress);
 
             var accData = applicationResponseService.GetAccumulatedFormData();
             if (accData.TryGetValue(flowFieldId, out var collectionValue))
@@ -459,7 +460,7 @@ public sealed class SaveFormPageService(
                 accumulated[kv.Key] = kv.Value;
         }
 
-        AppendCollectionItemToSession(flowPages, flowFieldId, flowRoute.InstanceId, accumulated);
+        await AppendCollectionItemToSessionAsync(state, flowRoute.FlowId, flowPages, flowFieldId, flowRoute.InstanceId, accumulated);
 
         var flow = state.CurrentTask!.Summary?.Flows?.FirstOrDefault(f => f.FlowId == flowRoute.FlowId);
         var taskTitle = state.CurrentTask?.TaskName ?? flow?.Title ?? "Item";
@@ -820,7 +821,9 @@ public sealed class SaveFormPageService(
         return items.Any(item => item.TryGetValue("id", out var id) && id?.ToString() == instanceId);
     }
 
-    private void AppendCollectionItemToSession(
+    private async Task AppendCollectionItemToSessionAsync(
+        FormEngineWorkState state,
+        string flowId,
         List<PageModel> pages,
         string fieldId,
         string instanceId,
@@ -872,6 +875,8 @@ public sealed class SaveFormPageService(
 
         item["id"] = instanceId;
 
+        await RemoveHiddenItemAnswersAsync(state, flowId, pages, acc, item);
+
         if (idx >= 0)
             list[idx] = item;
         else
@@ -879,6 +884,132 @@ public sealed class SaveFormPageService(
 
         var serialized = JsonSerializer.Serialize(list);
         applicationResponseService.AccumulateFormData(new Dictionary<string, object> { [fieldId] = serialized });
+    }
+
+    /// <summary>
+    /// Removes answers to list-item questions that the item's current answers hide (a hidden or skipped page, or a
+    /// hidden field), repeating until no dependent answer is left (<see cref="HiddenAnswerPruner"/>). Editing an item
+    /// merges new answers into the stored item, so without this an answer given before a conditional choice changed
+    /// (a school name kept after switching the type to Trust) stays in the item and shows in dashboard columns and
+    /// reports. Removed answers are also taken out of the flow progress, so a later page of the same edit cannot put
+    /// them back or steer navigation with them. Upload answers are kept, so stored files are not orphaned.
+    /// </summary>
+    private async Task RemoveHiddenItemAnswersAsync(
+        FormEngineWorkState state,
+        string flowId,
+        List<PageModel> pages,
+        Dictionary<string, object> rootFormData,
+        Dictionary<string, object> item)
+    {
+        if (state.Template?.ConditionalLogic is not { Count: > 0 })
+            return;
+
+        var evaluationData = TaskCompletionCriteria.BuildItemVisibilityData(rootFormData, item);
+        var removed = await HiddenAnswerPruner.RemoveHiddenAnswersAsync(
+            state.Template,
+            pages,
+            evaluationData,
+            isRemovable: item.ContainsKey,
+            keepField: IsUploadField,
+            conditionalLogicOrchestrator,
+            HiddenAnswerContext(state));
+        if (removed.Count == 0)
+            return;
+
+        var instanceId = item.TryGetValue("id", out var id) ? id?.ToString() : null;
+        foreach (var fieldId in removed)
+            item.Remove(fieldId);
+
+        if (!string.IsNullOrEmpty(instanceId))
+            collectionFlowProgressStore.RemoveFields(flowId, instanceId, removed);
+
+        logger.LogInformation(
+            "Removed answers to hidden questions {FieldIds} from collection item {InstanceId}",
+            string.Join(", ", removed),
+            instanceId);
+    }
+
+    /// <summary>
+    /// Removes saved answers outside lists that this save hides: a question that was visible before the save and is
+    /// hidden after it (for example the priorities, outcome and link pages after the engagement type changes to
+    /// Other), plus anything that depends on those. Answers already hidden before the save, such as prefilled data
+    /// on a page not yet revealed, are left alone. Upload answers are kept.
+    /// </summary>
+    private async Task RemoveHiddenTopLevelAnswersAsync(FormEngineWorkState state)
+    {
+        if (state.Template?.ConditionalLogic is not { Count: > 0 })
+            return;
+
+        var pages = state.Template.TaskGroups?
+            .SelectMany(group => group.Tasks ?? [])
+            .SelectMany(task => task.Pages ?? [])
+            .ToList() ?? [];
+        if (pages.Count == 0)
+            return;
+
+        var before = applicationResponseService.GetAccumulatedFormData();
+        var context = HiddenAnswerContext(state);
+        var hiddenBefore = await HiddenAnswerPruner.FindHiddenFieldIdsAsync(
+            state.Template, pages, before, IsUploadField, conditionalLogicOrchestrator, context);
+        if (hiddenBefore is null)
+            return;
+
+        var after = new Dictionary<string, object>(before, StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in state.Data)
+            after[key] = value;
+
+        var removed = await HiddenAnswerPruner.RemoveHiddenAnswersAsync(
+            state.Template,
+            pages,
+            after,
+            isRemovable: id => !hiddenBefore.Contains(id),
+            keepField: IsUploadField,
+            conditionalLogicOrchestrator,
+            context);
+        if (removed.Count == 0)
+            return;
+
+        applicationResponseService.RemoveFormData(removed);
+        foreach (var fieldId in removed)
+        {
+            state.Data.Remove(fieldId);
+            state.FormData.Remove(fieldId);
+        }
+
+        logger.LogInformation(
+            "Removed answers to questions hidden by this save: {FieldIds}",
+            string.Join(", ", removed));
+    }
+
+    private static ConditionalLogicContext HiddenAnswerContext(FormEngineWorkState state) =>
+        new()
+        {
+            CurrentPageId = state.CurrentPageId,
+            CurrentTaskId = state.TaskId,
+            IsClientSide = false,
+            Trigger = "change"
+        };
+
+    private bool IsUploadField(Field field)
+    {
+        if (string.Equals(field.Type, "upload", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (string.IsNullOrEmpty(field.ComplexField?.Id))
+            return false;
+
+        try
+        {
+            return string.Equals(
+                complexFieldConfigurationService.GetConfiguration(field.ComplexField.Id)?.FieldType,
+                "upload",
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read complex field configuration {ComplexFieldId}", field.ComplexField.Id);
+            return true;
+        }
     }
 
     private Dictionary<string, object> BuildNavigationData(FormEngineWorkState state) =>

@@ -48,6 +48,23 @@ public sealed class CollectionFlowProgressStore(IFormSessionStore sessionStore) 
         sessionStore.SetString(FormSessionKeys.FlowProgress(flowId, instanceId), JsonSerializer.Serialize(existing));
     }
 
+    public void RemoveFields(string flowId, string instanceId, IEnumerable<string> fieldIds)
+    {
+        if (string.IsNullOrEmpty(flowId) || string.IsNullOrEmpty(instanceId))
+            return;
+
+        var existing = Load(flowId, instanceId);
+        var removedAny = false;
+        foreach (var fieldId in fieldIds)
+        {
+            foreach (var key in existing.Keys.Where(k => string.Equals(k, fieldId, StringComparison.OrdinalIgnoreCase)).ToList())
+                removedAny |= existing.Remove(key);
+        }
+
+        if (removedAny)
+            sessionStore.SetString(FormSessionKeys.FlowProgress(flowId, instanceId), JsonSerializer.Serialize(existing));
+    }
+
     public void Clear(string flowId, string instanceId)
     {
         if (string.IsNullOrEmpty(flowId) || string.IsNullOrEmpty(instanceId))

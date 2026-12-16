@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Enums;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Request;
 using GovUK.Dfe.CoreLibs.Contracts.ExternalApplications.Models.Response;
@@ -17,6 +18,7 @@ public class DashboardApplicationsServiceTests
     private readonly IApplicationsClient _applications = Substitute.For<IApplicationsClient>();
     private readonly IFormTemplateProvider _templates = Substitute.For<IFormTemplateProvider>();
     private readonly IContributorPatternService _contributors = Substitute.For<IContributorPatternService>();
+    private readonly IDerivedCollectionFlowService _derivedFlows = Substitute.For<IDerivedCollectionFlowService>();
     private readonly DashboardApplicationsService _service;
 
     public DashboardApplicationsServiceTests()
@@ -26,6 +28,7 @@ public class DashboardApplicationsServiceTests
             _templates,
             _contributors,
             new TemplateCopyContext(),
+            _derivedFlows,
             NullLogger<DashboardApplicationsService>.Instance);
     }
 
@@ -315,4 +318,143 @@ public class DashboardApplicationsServiceTests
         Assert.Empty(item.CustomColumnValues);
         Assert.Empty(item.CustomColumnValueLists);
     }
+
+    [Fact]
+    public async Task ListAsync_ShouldReadRepeatedPageAnswersInSourceOrder_AndSkipRemovedItems()
+    {
+        var templateId = Guid.NewGuid();
+        var flow = new DerivedCollectionFlowConfiguration
+        {
+            FlowId = "declarations-flow",
+            FieldId = "sampleItemDeclarations",
+            SourceFieldId = "sampleItems",
+            SourceType = "collection"
+        };
+        _templates.GetTemplateAsync(templateId.ToString(), Arg.Any<CancellationToken>()).Returns(new FormTemplate
+        {
+            TemplateId = templateId.ToString(),
+            TemplateName = "tpl",
+            Description = "tpl",
+            TaskGroups =
+            [
+                new TaskGroup
+                {
+                    GroupId = "g1",
+                    GroupName = "g",
+                    GroupOrder = 1,
+                    GroupStatus = "NotStarted",
+                    Tasks =
+                    [
+                        new Domain.Models.Task
+                        {
+                            TaskId = "t1",
+                            TaskName = "Declarations",
+                            TaskOrder = 1,
+                            TaskStatusString = "NotStarted",
+                            Pages = [],
+                            Summary = new TaskSummaryConfiguration
+                            {
+                                Mode = "derivedCollectionFlow",
+                                DerivedFlows = [flow]
+                            }
+                        }
+                    ]
+                }
+            ]
+        });
+
+        Dictionary<string, object>? sourceSeen = null;
+        _derivedFlows.GenerateItemsFromSourceField("sampleItems", Arg.Any<Dictionary<string, object>>(), Arg.Any<DerivedCollectionFlowConfiguration>())
+            .Returns(call =>
+            {
+                sourceSeen = call.ArgAt<Dictionary<string, object>>(1);
+                return [new DerivedCollectionItem { Id = "est-1" }, new DerivedCollectionItem { Id = "est-2" }];
+            });
+
+        var body = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["sampleItems"] = """[{"id":"a","establishment":"{\"id\":\"est-1\"}"},{"id":"b","establishment":"{\"id\":\"est-2\"}"}]""",
+            ["sampleItemDeclarations_data_est-2"] = """{"declarationName":"Decl Two"}""",
+            ["sampleItemDeclarations_data_removed"] = """{"declarationName":"Decl Removed"}""",
+            ["sampleItemDeclarations_data_est-1"] = """{"declarationName":"Decl One"}"""
+        });
+        GivenMyApplications(new ApplicationDto
+        {
+            ApplicationId = Guid.NewGuid(),
+            ApplicationReference = "REF-1",
+            DateCreated = DateTime.UtcNow,
+            LatestResponse = new ApplicationResponseDetailsDto { ResponseBody = body }
+        });
+
+        var column = new DashboardColumn(
+            "field:sampleItemDeclarations.declarationName",
+            "Declaration signed by",
+            DashboardColumnKind.Field,
+            "sampleItemDeclarations.declarationName",
+            10);
+
+        var result = await _service.ListAsync(new DashboardApplicationListQuery
+        {
+            TemplateId = templateId,
+            Scope = DashboardApplicationListScope.Mine,
+            IncludeCustomColumns = true,
+            Columns = [column]
+        });
+
+        var item = Assert.Single(result.Applications);
+        Assert.Equal(["Decl One", "Decl Two"], item.CustomColumnValueLists[column.Key]);
+        Assert.NotNull(sourceSeen);
+        Assert.StartsWith("[", sourceSeen!["sampleItems"].ToString());
+    }
+
+    [Fact]
+    public async Task ListAsync_ShouldStillReadRepeatedPageAnswers_WhenTemplateCannotBeLoaded()
+    {
+        var templateId = Guid.NewGuid();
+        _templates.GetTemplateAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<FormTemplate>(_ => throw new InvalidOperationException("boom"));
+        GivenMyApplications(new ApplicationDto
+        {
+            ApplicationId = Guid.NewGuid(),
+            ApplicationReference = "REF-1",
+            DateCreated = DateTime.UtcNow,
+            LatestResponse = new ApplicationResponseDetailsDto
+            {
+                ResponseBody = """{"decl_data_x":"{\"name\":\"Signed X\"}"}"""
+            }
+        });
+        var column = new DashboardColumn("field:decl.name", "Name", DashboardColumnKind.Field, "decl.name", 10);
+
+        var result = await _service.ListAsync(new DashboardApplicationListQuery
+        {
+            TemplateId = templateId,
+            Scope = DashboardApplicationListScope.Mine,
+            IncludeCustomColumns = true,
+            Columns = [column]
+        });
+
+        Assert.Equal(["Signed X"], Assert.Single(result.Applications).CustomColumnValueLists[column.Key]);
+    }
+
+    private void GivenMyApplications(params ApplicationDto[] apps) =>
+        _applications.GetMyApplicationsAsync(
+                Arg.Any<Guid?>(),
+                Arg.Any<bool?>(),
+                Arg.Any<int?>(),
+                Arg.Any<int?>(),
+                Arg.Any<string>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(),
+                Arg.Any<ApplicationStatus?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PagedResultOfApplicationDto
+            {
+                Items = [.. apps],
+                TotalPages = 1,
+                PageNumber = 1,
+                PageSize = 50,
+                TotalCount = apps.Length
+            });
 }
