@@ -93,6 +93,7 @@ namespace GovUK.Dfe.FlexForms.Web.Extensions
             services.AddScoped<ITenantSettingsAdmin, TenantSettingsAdminService>();
             services.AddScoped<IReportingExportAdmin, ReportingExportAdminService>();
             services.AddScoped<ILedgerAdmin, LedgerAdminService>();
+            services.AddScoped<IPlatformHandoff, PlatformHandoffService>();
             services.AddScoped<IEventMappingsAdmin, EventMappingsAdminService>();
             services.AddScoped<ITemplateManagerAdmin, TemplateManagerAdminService>();
             services.AddScoped<INewTenantAdmin, NewTenantAdminService>();

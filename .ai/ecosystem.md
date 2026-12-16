@@ -100,7 +100,7 @@ Wire format is the MassTransit JSON envelope (`message` property, `messageType` 
 
 ### REST contracts (`GovUK.Dfe.CoreLibs.Contracts.ExternalApplications`)
 
-Request/response DTOs used by the API, `GovUK.Dfe.FlexForms.Api.Client`, Web and Prism (`PrismDtos.cs`). Persisted enums: `ApplicationStatus` Created −1, InProgress 0, Submitted 1, Deleted 2; `FileValidationStatus` NotRequired 0, Pending 1, Passed 2, Failed 3; `FileValidationMode` Off 0, FailOnInvalid 1, RequirePassed 2. Custom application statuses are labels only. Contracts 2.0.8 adds the SuperAdmin Ledger DTOs (`PlatformLedgerDtos.cs`) for `GET /v1/admin/platform/ledger/*`; read by Web `/ledger` only, not by Prism.
+Request/response DTOs used by the API, `GovUK.Dfe.FlexForms.Api.Client`, Web and Prism (`PrismDtos.cs`). Persisted enums: `ApplicationStatus` Created −1, InProgress 0, Submitted 1, Deleted 2; `FileValidationStatus` NotRequired 0, Pending 1, Passed 2, Failed 3; `FileValidationMode` Off 0, FailOnInvalid 1, RequirePassed 2. Custom application statuses are labels only. Contracts 2.0.8 adds the SuperAdmin Ledger DTOs (`PlatformLedgerDtos.cs`) for `GET /v1/admin/platform/ledger/*`; read by Web `/ledger` only, not by Prism. The Ledger's "Open admin" (platform SuperAdmin handoff, API `.ai/decisions/platform-superadmin-handoff.md`) uses string-map bodies, so it needs no Contracts change: Web `/ledger` → API `POST /v1/admin/platform/ledger/tenants/{id}/handoff` → the tenant's own host `/platform-handoff` → API `POST /v1/tokens/platform-handoff/redeem`; the returned assertion is the session's subject token for `/v1/tokens/exchange`.
 
 ### Form template JSON (owned by Web's form engine, stored by the API, flattened by Prism)
 

@@ -87,7 +87,10 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.Admin
                 ErrorMessage = errorMessage;
             }
 
-            DsiToken = await httpContextAccessor.HttpContext?.GetTokenAsync("id_token")!;
+            // A handed-off session's subject token is the API's handoff assertion: never put it in a page.
+            DsiToken = GovUK.Dfe.FlexForms.Web.Security.PlatformHandoffDefaults.IsHandoff(User)
+                ? "(signed in from the Ledger)"
+                : await httpContextAccessor.HttpContext?.GetTokenAsync("id_token")!;
 
             UserToken = tokenStore.GetToken();
 
@@ -227,7 +230,9 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.Admin
 
         private void CaptureSessionTemplate()
         {
-            TestToken = HttpContext.Session.GetString("TestAuth:Token");
+            TestToken = GovUK.Dfe.FlexForms.Web.Security.PlatformHandoffDefaults.IsHandoff(User)
+                ? "(signed in from the Ledger)"
+                : HttpContext.Session.GetString("TestAuth:Token");
             TemplateId = HttpContext.Session.GetString("TemplateId");
             if (!string.IsNullOrEmpty(TemplateId))
                 TemplateCacheKey = FlexFormsCacheKeys.FormTemplate(CacheKeyHelper.GenerateHashedCacheKey(TemplateId));

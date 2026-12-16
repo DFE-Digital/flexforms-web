@@ -1,3 +1,4 @@
+using GovUK.Dfe.FlexForms.Web.Security;
 using GovUK.Dfe.FlexForms.Web.Middleware;
 using GovUK.Dfe.FlexForms.Web.Tenancy;
 using Microsoft.AspNetCore.Authentication;
@@ -65,11 +66,27 @@ public class TestAuthenticationHandler : AuthenticationHandler<TestAuthenticatio
             Context.Session.Remove(SessionKeys.Email);
             Context.Session.Remove(SessionKeys.Token);
             Context.Session.Remove(SessionKeys.TenantId);
+            Context.Session.Remove(PlatformHandoffDefaults.SessionFlagKey);
+            Context.Session.Remove(PlatformHandoffDefaults.SessionExpiresKey);
             return Task.FromResult(AuthenticateResult.Fail("Test authentication tenant mismatch."));
         }
 
-        var claims = CreateUserClaims(email, sessionTenant);
-        var identity = new ClaimsIdentity(claims, SchemeName);
+        var claims = CreateUserClaims(email, sessionTenant).ToList();
+
+        // A SuperAdmin handed off from the Ledger: same session keys, but the subject token is the API's handoff
+        // assertion, so the identity is marked for PlatformHandoffAuthenticationStrategy.
+        var isPlatformHandoff = Context.Session.GetString(PlatformHandoffDefaults.SessionFlagKey) == "true";
+        if (isPlatformHandoff)
+        {
+            claims.Add(new Claim(PlatformHandoffDefaults.MarkerClaimType, "true"));
+            claims.Add(new Claim(
+                PlatformHandoffDefaults.ExpiresClaimType,
+                Context.Session.GetString(PlatformHandoffDefaults.SessionExpiresKey) ?? "0"));
+        }
+
+        var identity = new ClaimsIdentity(
+            claims,
+            isPlatformHandoff ? PlatformHandoffDefaults.AuthenticationType : SchemeName);
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, CreateAuthenticationProperties(token), SchemeName);
 

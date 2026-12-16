@@ -22,7 +22,16 @@ public sealed record LedgerSection<T>(T? Data, int StatusCode, string? Error) wh
 /// </summary>
 public interface ILedgerAdmin
 {
-    Task<LedgerSection<LedgerOverviewDto>> GetOverviewAsync(string? range, bool refresh, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Overview for a fixed range (<c>24h</c>, <c>7d</c>, <c>30d</c>) or, when <paramref name="from"/> or
+    /// <paramref name="to"/> is given, for that custom range of UTC days. The API validates the dates.
+    /// </summary>
+    Task<LedgerSection<LedgerOverviewDto>> GetOverviewAsync(
+        string? range,
+        bool refresh,
+        DateOnly? from = null,
+        DateOnly? to = null,
+        CancellationToken cancellationToken = default);
 
     Task<LedgerSection<LedgerTenantsDto>> GetTenantsAsync(bool refresh, CancellationToken cancellationToken = default);
 
@@ -37,14 +46,27 @@ public sealed class LedgerAdminService(
 {
     public static readonly IReadOnlyList<string> Ranges = ["24h", "7d", "30d"];
 
-    public Task<LedgerSection<LedgerOverviewDto>> GetOverviewAsync(string? range, bool refresh, CancellationToken cancellationToken = default)
+    public Task<LedgerSection<LedgerOverviewDto>> GetOverviewAsync(
+        string? range,
+        bool refresh,
+        DateOnly? from = null,
+        DateOnly? to = null,
+        CancellationToken cancellationToken = default)
     {
+        if (from is not null || to is not null)
+        {
+            return LoadAsync(
+                () => ledgerClient.GetLedgerOverviewAsync(null, refresh, ToDate(from), ToDate(to), cancellationToken),
+                LedgerMessages.OverviewFailed,
+                "custom overview");
+        }
+
         var normalised = string.IsNullOrWhiteSpace(range) ? "7d" : range.Trim().ToLowerInvariant();
         if (!Ranges.Contains(normalised))
             return Task.FromResult(LedgerSection<LedgerOverviewDto>.Failed(400, LedgerMessages.InvalidRange));
 
         return LoadAsync(
-            () => ledgerClient.GetLedgerOverviewAsync(normalised, refresh, cancellationToken),
+            () => ledgerClient.GetLedgerOverviewAsync(normalised, refresh, cancellationToken: cancellationToken),
             LedgerMessages.OverviewFailed,
             "overview");
     }
@@ -77,6 +99,8 @@ public sealed class LedgerAdminService(
             return LedgerSection<T>.Failed(StatusOf(ex), AdminApiErrorMapper.Format(ex, fallback));
         }
     }
+
+    private static DateTime? ToDate(DateOnly? day) => day?.ToDateTime(TimeOnly.MinValue);
 
     private static int StatusOf(Exception ex) =>
         ex is ExternalApplicationsException { StatusCode: 400 or 403 or 404 } apiEx ? apiEx.StatusCode : 502;

@@ -1,0 +1,21 @@
+@page "/platform-handoff"
+@model PlatformHandoffModel
+@{
+    ViewData["Title"] = Model.SignedOut ? "Signed out" : "Could not open this tenant";
+}
+
+<div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+        @if (Model.SignedOut)
+        {
+            <h1 class="govuk-heading-l">You have signed out of this tenant</h1>
+            <p class="govuk-body">You were signed in from the Ledger. To work in this tenant again, open it from the Ledger.</p>
+        }
+        else
+        {
+            <h1 class="govuk-heading-l">Could not open this tenant</h1>
+            <p class="govuk-body" id="platform-handoff-error">@Model.ErrorMessage</p>
+            <p class="govuk-body">Sign-in links from the Ledger work once and only for about a minute.</p>
+        }
+    </div>
+</div>
