@@ -375,7 +375,7 @@ public sealed class SaveFormPageService(
         if (state.ApplicationId.HasValue)
         {
             var accumulatedProgress = collectionFlowProgressStore.Load(flowRoute.FlowId, flowRoute.InstanceId);
-            AppendCollectionItemToSession(flowPages, flowFieldId, flowRoute.InstanceId, accumulatedProgress);
+            AppendCollectionItemToSession(state, flowPages, flowFieldId, flowRoute.InstanceId, accumulatedProgress);
 
             var accData = applicationResponseService.GetAccumulatedFormData();
             if (accData.TryGetValue(flowFieldId, out var collectionValue))
@@ -459,7 +459,7 @@ public sealed class SaveFormPageService(
                 accumulated[kv.Key] = kv.Value;
         }
 
-        AppendCollectionItemToSession(flowPages, flowFieldId, flowRoute.InstanceId, accumulated);
+        AppendCollectionItemToSession(state, flowPages, flowFieldId, flowRoute.InstanceId, accumulated);
 
         var flow = state.CurrentTask!.Summary?.Flows?.FirstOrDefault(f => f.FlowId == flowRoute.FlowId);
         var taskTitle = state.CurrentTask?.TaskName ?? flow?.Title ?? "Item";
@@ -821,6 +821,7 @@ public sealed class SaveFormPageService(
     }
 
     private void AppendCollectionItemToSession(
+        FormEngineWorkState state,
         List<PageModel> pages,
         string fieldId,
         string instanceId,
@@ -872,6 +873,8 @@ public sealed class SaveFormPageService(
 
         item["id"] = instanceId;
 
+        RemoveHiddenItemAnswers(state, pages, acc, item);
+
         if (idx >= 0)
             list[idx] = item;
         else
@@ -879,6 +882,91 @@ public sealed class SaveFormPageService(
 
         var serialized = JsonSerializer.Serialize(list);
         applicationResponseService.AccumulateFormData(new Dictionary<string, object> { [fieldId] = serialized });
+    }
+
+    /// <summary>
+    /// Removes answers to list-item questions that the item's current answers hide (a hidden page or a hidden
+    /// field). Editing an item merges new answers into the stored item, so without this an answer given before a
+    /// conditional choice changed (for example a school name kept after switching the type to Trust) stays in the
+    /// item and shows up in dashboard columns and reports. Uses the same item-level visibility rules as the list
+    /// card and the completion check (<see cref="TaskCompletionCriteria.BuildItemVisibilityData"/>).
+    /// </summary>
+    private void RemoveHiddenItemAnswers(
+        FormEngineWorkState state,
+        List<PageModel> pages,
+        Dictionary<string, object> rootFormData,
+        Dictionary<string, object> item)
+    {
+        if (state.Template?.ConditionalLogic is not { Count: > 0 })
+            return;
+
+        var visibility = new FormEngineVisibilityEvaluator(
+            state.Template,
+            state.ConditionalState,
+            conditionalLogicOrchestrator,
+            state.CurrentPageId,
+            state.TaskId,
+            logger);
+        var itemVisibilityData = TaskCompletionCriteria.BuildItemVisibilityData(rootFormData, item);
+
+        var visibleFieldIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var hiddenFieldIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var page in pages)
+        {
+            if (page?.Fields == null)
+                continue;
+
+            var pageHidden = visibility.IsPageHiddenForItem(page.PageId, itemVisibilityData);
+            if (!pageHidden)
+                visibility.EnsureItemFieldVisibility(itemVisibilityData, page.Fields.Select(f => f.FieldId));
+
+            foreach (var field in page.Fields)
+            {
+                // Upload answers point at stored files; dropping them here would orphan the files, which are only
+                // cleaned up when the item or file is deleted.
+                if (string.IsNullOrEmpty(field.FieldId) || IsUploadField(field))
+                    continue;
+
+                if (pageHidden || visibility.IsFieldHiddenForItem(field.FieldId, itemVisibilityData))
+                    hiddenFieldIds.Add(field.FieldId);
+                else
+                    visibleFieldIds.Add(field.FieldId);
+            }
+        }
+
+        // A field that appears on more than one page is kept while any of its pages shows it.
+        foreach (var fieldId in hiddenFieldIds.Where(id => !visibleFieldIds.Contains(id)))
+        {
+            if (item.Remove(fieldId))
+            {
+                logger.LogInformation(
+                    "Removed answer to hidden question {FieldId} from collection item {InstanceId}",
+                    fieldId,
+                    item.TryGetValue("id", out var id) ? id : null);
+            }
+        }
+    }
+
+    private bool IsUploadField(Field field)
+    {
+        if (string.Equals(field.Type, "upload", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (string.IsNullOrEmpty(field.ComplexField?.Id))
+            return false;
+
+        try
+        {
+            return string.Equals(
+                complexFieldConfigurationService.GetConfiguration(field.ComplexField.Id)?.FieldType,
+                "upload",
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read complex field configuration {ComplexFieldId}", field.ComplexField.Id);
+            return true;
+        }
     }
 
     private Dictionary<string, object> BuildNavigationData(FormEngineWorkState state) =>

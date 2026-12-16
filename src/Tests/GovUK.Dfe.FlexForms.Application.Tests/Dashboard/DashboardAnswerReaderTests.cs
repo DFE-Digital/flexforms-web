@@ -816,6 +816,85 @@ public class DashboardAnswerReaderTests
 
     private static JsonElement StringElement(string value) => Element(JsonSerializer.Serialize(value));
 
+    // ---------------------------------------------------------------------
+    // Derived collection flows (repeated pages) with known current items
+    // ---------------------------------------------------------------------
+
+    private static Dictionary<string, object> SignedDeclarations() => Data(
+        // Stored in signing order: item-2 was signed first, item-gone has left the source list.
+        ("sampleItemDeclarations_status_item-2", "Signed"),
+        ("sampleItemDeclarations_data_item-2", """{"declarationName":"Decl Two","declarationRole":"CEO"}"""),
+        ("sampleItemDeclarations_status_item-gone", "Signed"),
+        ("sampleItemDeclarations_data_item-gone", """{"declarationName":"Decl Gone","declarationRole":"Ex"}"""),
+        ("sampleItemDeclarations_status_item-1", "Signed"),
+        ("sampleItemDeclarations_data_item-1", """{"declarationName":"Decl One","declarationRole":"Chair"}"""));
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> CurrentItems =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["sampleItemDeclarations"] = ["item-1", "item-2", "item-3"]
+        };
+
+    [Fact]
+    public void GetDisplayValues_ShouldReadDerivedItemsInSourceOrder_AndSkipRemovedItems()
+    {
+        var formData = SignedDeclarations();
+
+        Assert.Equal(
+            ["Decl One", "Decl Two"],
+            DashboardAnswerReader.GetDisplayValues("sampleItemDeclarations.declarationName", formData, CurrentItems));
+        Assert.Equal(
+            ["Decl One", "Decl Two"],
+            DashboardAnswerReader.GetDisplayValues("declarationName", formData, CurrentItems));
+        Assert.Equal(
+            ["Decl One", "Chair", "Decl Two", "CEO"],
+            DashboardAnswerReader.GetDisplayValues(
+                ["sampleItemDeclarations.declarationName", "sampleItemDeclarations.declarationRole"],
+                formData,
+                CurrentItems));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldIndexDerivedItemsBySourcePosition()
+    {
+        var formData = SignedDeclarations();
+
+        Assert.Equal(
+            ["Decl One"],
+            DashboardAnswerReader.GetDisplayValues("sampleItemDeclarations[0].declarationName", formData, CurrentItems));
+        Assert.Equal(
+            ["Decl Two"],
+            DashboardAnswerReader.GetDisplayValues("sampleItemDeclarations[1].declarationName", formData, CurrentItems));
+        // Third source item is not signed yet.
+        Assert.Empty(
+            DashboardAnswerReader.GetDisplayValues("sampleItemDeclarations[2].declarationName", formData, CurrentItems));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldShowNothing_WhenDerivedSourceListIsEmpty()
+    {
+        var none = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["sampleItemDeclarations"] = []
+        };
+
+        Assert.Empty(DashboardAnswerReader.GetDisplayValues("sampleItemDeclarations.declarationName", SignedDeclarations(), none));
+        Assert.Empty(DashboardAnswerReader.GetDisplayValues("declarationName", SignedDeclarations(), none));
+    }
+
+    [Fact]
+    public void GetDisplayValues_ShouldFallBackToStoredOrder_WhenDerivedFlowIsNotListed()
+    {
+        var other = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["someOtherFlow"] = ["x"]
+        };
+
+        Assert.Equal(
+            ["Decl Two", "Decl Gone", "Decl One"],
+            DashboardAnswerReader.GetDisplayValues("sampleItemDeclarations.declarationName", SignedDeclarations(), other));
+    }
+
     private static Dictionary<string, object> Data(params (string Key, object Value)[] entries)
     {
         var formData = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);

@@ -297,6 +297,193 @@ public class SaveFormPageServiceCoverageTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ShouldRemoveAnswersOnHiddenPages_WhenEditedCollectionItemChangesConditionalChoice()
+    {
+        var typePage = CreatePage("org-type", returnToSummaryPage: false, fields: [TextField("orgType")]);
+        var schoolPage = CreatePage("school-name", returnToSummaryPage: false, fields: [TextField("schoolName")]);
+        var trustPage = CreatePage("trust-name", returnToSummaryPage: false, fields: [TextField("trustName")]);
+        var task = CreateCollectionFlowTask("orgs", "organisations", typePage, schoolPage, trustPage);
+        Register(task, trustPage);
+        _responses.GetAccumulatedFormData().Returns(new Dictionary<string, object>
+        {
+            ["organisations"] = """[{"id":"i1","orgType":"School","schoolName":"Oak Primary"}]"""
+        });
+        _flowProgress.Load("orgs", "i1").Returns(new Dictionary<string, object>
+        {
+            ["orgType"] = "Trust",
+            ["trustName"] = "Acme Trust"
+        });
+        _conditionalLogic.ApplyConditionalLogicAsync(default!, default!, default)
+            .ReturnsForAnyArgs(call =>
+            {
+                var data = call.ArgAt<Dictionary<string, object>>(1);
+                var isTrust = data.TryGetValue("orgType", out var type) && type?.ToString() == "Trust";
+                var result = new FormConditionalState();
+                result.PageVisibility["school-name"] = !isTrust;
+                result.PageVisibility["trust-name"] = isTrust;
+                return result;
+            });
+
+        Dictionary<string, object>? accumulated = null;
+        _responses.When(x => x.AccumulateFormData(Arg.Any<Dictionary<string, object>>()))
+            .Do(call => accumulated = call.Arg<Dictionary<string, object>>());
+
+        var state = EditablePageState("flow/orgs/i1/trust-name", task.TaskId, task);
+        state.ConditionalState = new FormConditionalState();
+        state.Template!.ConditionalLogic =
+        [
+            ShowPageWhen("school-name", "orgType", "School"),
+            ShowPageWhen("trust-name", "orgType", "Trust")
+        ];
+
+        await _service.ExecuteAsync(state, Posted("Data[trustName]", "Acme Trust"), null);
+
+        Assert.NotNull(accumulated);
+        var item = Assert.Single(JsonSerializer.Deserialize<List<Dictionary<string, JsonElement>>>(
+            accumulated!["organisations"].ToString()!)!);
+        Assert.Equal("Trust", item["orgType"].GetString());
+        Assert.Equal("Acme Trust", item["trustName"].GetString());
+        Assert.False(item.ContainsKey("schoolName"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldRemoveHiddenFieldAnswers_WhenEditedCollectionItemHidesField()
+    {
+        var page = CreatePage("details", returnToSummaryPage: false, fields: [TextField("hasWebsite"), TextField("website")]);
+        var task = CreateCollectionFlowTask("orgs", "organisations", page);
+        Register(task, page);
+        _responses.GetAccumulatedFormData().Returns(new Dictionary<string, object>
+        {
+            ["organisations"] = """[{"id":"i1","hasWebsite":"yes","website":"https://old.example"}]"""
+        });
+        _flowProgress.Load("orgs", "i1").Returns(new Dictionary<string, object> { ["hasWebsite"] = "no" });
+        _conditionalLogic.ApplyFieldVisibilityAsync(default!, default!, default!, default)
+            .ReturnsForAnyArgs(call =>
+            {
+                var data = call.ArgAt<Dictionary<string, object>>(1);
+                var result = new FormConditionalState();
+                result.FieldVisibility["website"] = data.TryGetValue("hasWebsite", out var v) && v?.ToString() == "yes";
+                return result;
+            });
+
+        Dictionary<string, object>? accumulated = null;
+        _responses.When(x => x.AccumulateFormData(Arg.Any<Dictionary<string, object>>()))
+            .Do(call => accumulated = call.Arg<Dictionary<string, object>>());
+
+        var state = EditablePageState("flow/orgs/i1/details", task.TaskId, task);
+        state.ConditionalState = new FormConditionalState();
+        state.Template!.ConditionalLogic =
+        [
+            new ConditionalLogic
+            {
+                Enabled = true,
+                ConditionGroup = new ConditionGroup
+                {
+                    LogicalOperator = "AND",
+                    Conditions = [new Condition { TriggerField = "hasWebsite", Operator = "equals", Value = "yes" }]
+                },
+                AffectedElements = [new AffectedElement { ElementId = "website", ElementType = "field", Action = "show" }]
+            }
+        ];
+
+        await _service.ExecuteAsync(state, Posted("Data[hasWebsite]", "no"), null);
+
+        Assert.NotNull(accumulated);
+        var item = Assert.Single(JsonSerializer.Deserialize<List<Dictionary<string, JsonElement>>>(
+            accumulated!["organisations"].ToString()!)!);
+        Assert.Equal("no", item["hasWebsite"].GetString());
+        Assert.False(item.ContainsKey("website"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldKeepHiddenUploadAnswers_SoStoredFilesAreNotOrphaned()
+    {
+        var page = CreatePage("details", returnToSummaryPage: false, fields:
+        [
+            TextField("hasEvidence"),
+            new Field { FieldId = "evidence", Type = "upload", Label = new Label { Value = "Evidence" }, Order = 2 }
+        ]);
+        var task = CreateCollectionFlowTask("orgs", "organisations", page);
+        Register(task, page);
+        _responses.GetAccumulatedFormData().Returns(new Dictionary<string, object>
+        {
+            ["organisations"] = """[{"id":"i1","hasEvidence":"yes","evidence":"[{\"id\":\"f1\"}]"}]"""
+        });
+        _flowProgress.Load("orgs", "i1").Returns(new Dictionary<string, object> { ["hasEvidence"] = "no" });
+        _conditionalLogic.ApplyFieldVisibilityAsync(default!, default!, default!, default)
+            .ReturnsForAnyArgs(_ =>
+            {
+                var result = new FormConditionalState();
+                result.FieldVisibility["evidence"] = false;
+                return result;
+            });
+
+        Dictionary<string, object>? accumulated = null;
+        _responses.When(x => x.AccumulateFormData(Arg.Any<Dictionary<string, object>>()))
+            .Do(call => accumulated = call.Arg<Dictionary<string, object>>());
+
+        var state = EditablePageState("flow/orgs/i1/details", task.TaskId, task);
+        state.ConditionalState = new FormConditionalState();
+        state.Template!.ConditionalLogic =
+        [
+            new ConditionalLogic
+            {
+                Enabled = true,
+                ConditionGroup = new ConditionGroup
+                {
+                    LogicalOperator = "AND",
+                    Conditions = [new Condition { TriggerField = "hasEvidence", Operator = "equals", Value = "yes" }]
+                },
+                AffectedElements = [new AffectedElement { ElementId = "evidence", ElementType = "field", Action = "show" }]
+            }
+        ];
+
+        await _service.ExecuteAsync(state, Posted("Data[hasEvidence]", "no"), null);
+
+        var item = Assert.Single(JsonSerializer.Deserialize<List<Dictionary<string, JsonElement>>>(
+            accumulated!["organisations"].ToString()!)!);
+        Assert.True(item.ContainsKey("evidence"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ShouldKeepCollectionItemAnswers_WhenTemplateHasNoConditionalLogic()
+    {
+        var page = CreatePage("details", returnToSummaryPage: false, fields: [TextField("name")]);
+        var task = CreateCollectionFlowTask("orgs", "organisations", page);
+        Register(task, page);
+        _responses.GetAccumulatedFormData().Returns(new Dictionary<string, object>
+        {
+            ["organisations"] = """[{"id":"i1","name":"Old","legacy":"kept"}]"""
+        });
+
+        Dictionary<string, object>? accumulated = null;
+        _responses.When(x => x.AccumulateFormData(Arg.Any<Dictionary<string, object>>()))
+            .Do(call => accumulated = call.Arg<Dictionary<string, object>>());
+
+        var state = EditablePageState("flow/orgs/i1/details", task.TaskId, task);
+        await _service.ExecuteAsync(state, Posted("Data[name]", "New"), null);
+
+        var item = Assert.Single(JsonSerializer.Deserialize<List<Dictionary<string, JsonElement>>>(
+            accumulated!["organisations"].ToString()!)!);
+        Assert.Equal("kept", item["legacy"].GetString());
+    }
+
+    private static Field TextField(string fieldId) =>
+        new() { FieldId = fieldId, Type = "text", Label = new Label { Value = fieldId }, Order = 1 };
+
+    private static ConditionalLogic ShowPageWhen(string pageId, string triggerField, string value) =>
+        new()
+        {
+            Enabled = true,
+            ConditionGroup = new ConditionGroup
+            {
+                LogicalOperator = "AND",
+                Conditions = [new Condition { TriggerField = triggerField, Operator = "equals", Value = value }]
+            },
+            AffectedElements = [new AffectedElement { ElementId = pageId, ElementType = "page", Action = "show" }]
+        };
+
+    [Fact]
     public async Task ExecuteAsync_ShouldRedirectWithPersistErrors_WhenCollectionFlowValidationFails()
     {
         var fp1 = CreatePage("fp1", returnToSummaryPage: false);

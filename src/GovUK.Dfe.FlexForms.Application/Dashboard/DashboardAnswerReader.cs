@@ -65,7 +65,16 @@ public static class DashboardAnswerReader
     /// Returns one or more plain-text display values for a single field path.
     /// Arrays (such as checkboxes or repeatable-list items) return one entry per non-empty item.
     /// </summary>
-    public static IReadOnlyList<string> GetDisplayValues(string fieldPath, IReadOnlyDictionary<string, object> formData)
+    /// <param name="derivedItemIds">
+    /// Optional: for each derived collection flow field id, the ids of the items its source list currently holds,
+    /// in source-list order (see <see cref="DashboardDerivedItems"/>). When a flow is listed, its answers are read in
+    /// that order and answers stored for items no longer in the source list are ignored. Flows not listed fall back
+    /// to every stored <c>{flowFieldId}_data_{itemId}</c> entry in storage order.
+    /// </param>
+    public static IReadOnlyList<string> GetDisplayValues(
+        string fieldPath,
+        IReadOnlyDictionary<string, object> formData,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? derivedItemIds = null)
     {
         if (string.IsNullOrWhiteSpace(fieldPath))
             return [];
@@ -101,7 +110,7 @@ public static class DashboardAnswerReader
         }
 
         // Derived collection flow entries stored as {flowFieldId}_data_{itemId}.
-        if (TryGetDerivedCollectionItems(formData, first.Name, out var derivedItems))
+        if (TryGetDerivedCollectionItems(formData, first.Name, derivedItemIds, out var derivedItems))
         {
             derivedItems = ApplyItemIndex(derivedItems, first.Index);
 
@@ -115,7 +124,7 @@ public static class DashboardAnswerReader
 
         // Field lives inside a collection item (e.g. incomingTrustsSearch-field-flow.name).
         var propertyPathRemainder = remainder.Select(s => s.Name).ToList();
-        return CollectFromAllCollections(formData, first.Name, propertyPathRemainder, first.Index);
+        return CollectFromAllCollections(formData, first.Name, propertyPathRemainder, derivedItemIds, first.Index);
     }
 
     /// <summary>
@@ -126,21 +135,22 @@ public static class DashboardAnswerReader
     /// </summary>
     public static IReadOnlyList<string> GetDisplayValues(
         IReadOnlyList<string> fieldPaths,
-        IReadOnlyDictionary<string, object> formData)
+        IReadOnlyDictionary<string, object> formData,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? derivedItemIds = null)
     {
         if (fieldPaths is null || fieldPaths.Count == 0)
             return [];
 
         if (fieldPaths.Count == 1)
-            return GetDisplayValues(fieldPaths[0], formData);
+            return GetDisplayValues(fieldPaths[0], formData, derivedItemIds);
 
-        if (TryGetSharedCollectionValues(fieldPaths, formData, out var sharedValues))
+        if (TryGetSharedCollectionValues(fieldPaths, formData, derivedItemIds, out var sharedValues))
             return sharedValues;
 
         var values = new List<string>();
         foreach (var path in fieldPaths)
         {
-            values.AddRange(GetDisplayValues(path, formData));
+            values.AddRange(GetDisplayValues(path, formData, derivedItemIds));
         }
 
         return values;
@@ -149,6 +159,7 @@ public static class DashboardAnswerReader
     private static bool TryGetSharedCollectionValues(
         IReadOnlyList<string> fieldPaths,
         IReadOnlyDictionary<string, object> formData,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? derivedItemIds,
         out IReadOnlyList<string> values)
     {
         values = [];
@@ -187,7 +198,7 @@ public static class DashboardAnswerReader
         {
             items = directItems;
         }
-        else if (TryGetDerivedCollectionItems(formData, collectionName, out var derivedItems))
+        else if (TryGetDerivedCollectionItems(formData, collectionName, derivedItemIds, out var derivedItems))
         {
             items = derivedItems;
         }
@@ -226,11 +237,21 @@ public static class DashboardAnswerReader
 
     private const string DerivedDataKeySeparator = "_data_";
 
+    private static readonly IReadOnlyDictionary<string, object> EmptyItem =
+        new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
     private static bool TryGetDerivedCollectionItems(
         IReadOnlyDictionary<string, object> formData,
         string flowFieldId,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? derivedItemIds,
         out IReadOnlyList<IReadOnlyDictionary<string, object>> items)
     {
+        if (derivedItemIds is not null && derivedItemIds.TryGetValue(flowFieldId, out var currentIds))
+        {
+            items = ReadCurrentDerivedItems(formData, flowFieldId, currentIds);
+            return true;
+        }
+
         var prefix = $"{flowFieldId}{DerivedDataKeySeparator}";
         var parsed = new List<IReadOnlyDictionary<string, object>>();
 
@@ -256,16 +277,42 @@ public static class DashboardAnswerReader
         return true;
     }
 
-    private static bool IsDerivedCollectionDataKey(string key)
+    /// <summary>
+    /// One entry per item the flow's source list holds now, in source-list order. An item with no saved answers
+    /// is an empty entry, so item-number paths (<c>flow[0]</c>) still point at the source item in that position.
+    /// Answers saved for items that have since left the source list are not read.
+    /// </summary>
+    private static IReadOnlyList<IReadOnlyDictionary<string, object>> ReadCurrentDerivedItems(
+        IReadOnlyDictionary<string, object> formData,
+        string flowFieldId,
+        IReadOnlyList<string> currentItemIds)
     {
+        var items = new List<IReadOnlyDictionary<string, object>>(currentItemIds.Count);
+        foreach (var itemId in currentItemIds)
+        {
+            var key = $"{flowFieldId}{DerivedDataKeySeparator}{itemId}";
+            items.Add(formData.TryGetValue(key, out var raw) && TryParseItem(raw, out var item) ? item : EmptyItem);
+        }
+
+        return items;
+    }
+
+    private static bool TryGetDerivedFlowFieldId(string key, out string flowFieldId)
+    {
+        flowFieldId = string.Empty;
         var sepIndex = key.IndexOf(DerivedDataKeySeparator, StringComparison.OrdinalIgnoreCase);
-        return sepIndex > 0 && sepIndex + DerivedDataKeySeparator.Length < key.Length;
+        if (sepIndex <= 0 || sepIndex + DerivedDataKeySeparator.Length >= key.Length)
+            return false;
+
+        flowFieldId = key[..sepIndex];
+        return true;
     }
 
     private static IReadOnlyList<string> CollectFromAllCollections(
         IReadOnlyDictionary<string, object> formData,
         string fieldId,
         IReadOnlyList<string> propertyPath,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? derivedItemIds,
         int? collectionItemIndex = null)
     {
         var values = new List<string>();
@@ -287,13 +334,24 @@ public static class DashboardAnswerReader
                 continue;
             }
 
+            // Flows with known current items are read below, in source-list order.
             if (collectionItemIndex is null
-                && IsDerivedCollectionDataKey(key)
+                && TryGetDerivedFlowFieldId(key, out var derivedFlowFieldId)
+                && derivedItemIds?.ContainsKey(derivedFlowFieldId) != true
                 && TryParseItem(raw, out var derivedItem)
                 && TryGetItemValue(derivedItem, fieldId, out var derivedFieldRaw)
                 && derivedFieldRaw is not null)
             {
                 values.AddRange(FormatValuesWithPath(derivedFieldRaw, propertyPath));
+            }
+        }
+
+        if (collectionItemIndex is null && derivedItemIds is not null)
+        {
+            foreach (var (flowFieldId, currentIds) in derivedItemIds)
+            {
+                var items = ReadCurrentDerivedItems(formData, flowFieldId, currentIds);
+                values.AddRange(CollectFromItems(items, fieldId, propertyPath));
             }
         }
 
