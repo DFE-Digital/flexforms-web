@@ -48,7 +48,7 @@ internal static class HiddenAnswerPruner
         {
             var hidden = await FindHiddenFieldIdsAsync(template, pages, evaluationData, keepField, orchestrator, context);
             if (hidden is null)
-                break;
+                return [];
 
             var toRemove = hidden.Where(id => isRemovable(id) && evaluationData.ContainsKey(id)).ToList();
             if (toRemove.Count == 0)
