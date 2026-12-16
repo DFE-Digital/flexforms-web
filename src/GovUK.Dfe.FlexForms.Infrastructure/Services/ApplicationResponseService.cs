@@ -148,6 +148,21 @@ public class ApplicationResponseService(
         sessionStore.SetString(SessionKeyFormData, jsonString);
     }
 
+    public void RemoveFormData(IEnumerable<string> fieldIds)
+    {
+        var existingData = GetAccumulatedFormData();
+        var removedAny = false;
+        foreach (var fieldId in fieldIds)
+        {
+            var normalized = NormalizeFieldName(fieldId);
+            foreach (var key in existingData.Keys.Where(key => AreEquivalentFieldNames(key, normalized)).ToList())
+                removedAny |= existingData.Remove(key);
+        }
+
+        if (removedAny)
+            sessionStore.SetString(SessionKeyFormData, JsonSerializer.Serialize(existingData));
+    }
+
     private bool AreEquivalentFieldNames(string fieldName1, string fieldName2)
     {
         var normalized1 = NormalizeFieldName(fieldName1);

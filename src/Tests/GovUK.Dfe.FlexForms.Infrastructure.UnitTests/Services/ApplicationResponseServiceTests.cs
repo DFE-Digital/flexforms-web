@@ -377,6 +377,24 @@ public class ApplicationResponseServiceTests
     }
 
     [Fact]
+    public void RemoveFormData_ShouldRemoveKeysCaseInsensitivelyAndKeepOthers()
+    {
+        var session = CreateSessionStore();
+        var service = CreateService(session);
+        service.AccumulateFormData(new Dictionary<string, object>
+        {
+            ["priorities"] = "Attendance",
+            ["Outcome"] = "Agreed",
+            ["engagementType"] = "Other"
+        });
+
+        service.RemoveFormData(["priorities", "outcome", "notThere"]);
+
+        var accumulated = service.GetAccumulatedFormData();
+        Assert.Equal(["engagementType"], accumulated.Keys);
+    }
+
+    [Fact]
     public void GetAccumulatedFormData_ShouldReturnEmptyDictionary_WhenSessionIsEmpty()
     {
         var service = CreateService(CreateSessionStore());

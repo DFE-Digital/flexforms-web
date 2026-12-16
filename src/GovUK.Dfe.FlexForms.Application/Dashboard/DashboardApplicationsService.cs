@@ -30,6 +30,7 @@ public sealed class DashboardApplicationsService(
     IFormTemplateProvider formTemplateProvider,
     IContributorPatternService contributorPatternService,
     ITemplateCopyContext templateCopyContext,
+    IDerivedCollectionFlowService derivedCollectionFlowService,
     ILogger<DashboardApplicationsService> logger) : IDashboardApplications
 {
     public async Task<IReadOnlyList<DashboardColumn>> ResolveColumnsAsync(
@@ -91,6 +92,9 @@ public sealed class DashboardApplicationsService(
                 .DistinctBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
                 .ToList()
             : [];
+        var derivedFlows = fieldColumns.Count > 0
+            ? await LoadDerivedFlowsAsync(query.TemplateId, cancellationToken)
+            : [];
 
         var applications = result.Items
             .Select(app =>
@@ -103,9 +107,12 @@ public sealed class DashboardApplicationsService(
                 if (fieldColumns.Count > 0)
                 {
                     var formData = DashboardAnswerReader.ParseFormData(app.LatestResponse?.ResponseBody);
+                    var derivedItemIds = derivedFlows.Count > 0
+                        ? DashboardDerivedItems.CurrentItemIds(derivedFlows, formData, derivedCollectionFlowService, logger)
+                        : null;
                     var valueLists = fieldColumns.ToDictionary(
                         c => c.Key,
-                        c => DashboardAnswerReader.GetDisplayValues(c.ResolvedFieldIds, formData),
+                        c => DashboardAnswerReader.GetDisplayValues(c.ResolvedFieldIds, formData, derivedItemIds),
                         StringComparer.OrdinalIgnoreCase);
 
                     customValueLists = valueLists;
@@ -135,6 +142,30 @@ public sealed class DashboardApplicationsService(
             TotalPages = totalPages,
             CurrentPage = currentPage
         };
+    }
+
+    /// <summary>
+    /// Derived collection flows of the latest template (the one the columns come from), so answers on repeated pages
+    /// are read in source-list order and only for items still in the source list. The template is cached by
+    /// <see cref="IFormTemplateProvider"/>; if it cannot be loaded, answers are read without that ordering.
+    /// </summary>
+    private async Task<IReadOnlyList<Domain.Models.DerivedCollectionFlowConfiguration>> LoadDerivedFlowsAsync(
+        Guid templateId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var template = await formTemplateProvider.GetTemplateAsync(templateId.ToString(), cancellationToken);
+            return DashboardDerivedItems.FlowsOf(template);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Failed to load derived flows from latest template {TemplateId}; repeated-page answers use stored order",
+                templateId);
+            return [];
+        }
     }
 
     public async Task<DashboardCreateApplicationResult> CreateAsync(
