@@ -9,10 +9,16 @@ const { openPage, settle, waitFor, normalise } = require('./support/page');
 // The ids and hooks Pages/Admin/Ledger.cshtml renders.
 const PAGE = `
 <div id="ledger" data-overview-url="/ledger?handler=Overview" data-tenants-url="/ledger?handler=Tenants"
-     data-tenant-url="/ledger?handler=Tenant" data-health-url="/ledger?handler=Health">
+     data-tenant-url="/ledger?handler=Tenant" data-health-url="/ledger?handler=Health"
+     data-messaging-url="/ledger?handler=Messaging" data-services-url="/ledger?handler=Services"
+     data-exceptions-url="/ledger?handler=Exceptions" data-changes-url="/ledger?handler=ConfigChanges"
+     data-export-url="/ledger?handler=TenantExport">
   <span id="lg-env" hidden></span><span id="lg-updated"></span>
   <button type="button" id="lg-refresh">Refresh</button>
   <section id="lg-health" data-state="loading"><div class="lg-loading"></div><div class="lg-body"></div></section>
+  <button type="button" class="lg-tab is-on" data-tab="tenants" id="lg-tab-tenants">Tenants</button>
+  <button type="button" class="lg-tab" data-tab="ops" id="lg-tab-ops">Platform health</button>
+  <main id="lg-panel-tenants">
   <button type="button" class="lg-pill" data-range="24h">24h</button>
   <button type="button" class="lg-pill is-on" data-range="7d">7d</button>
   <button type="button" class="lg-pill" data-range="30d">30d</button>
@@ -29,6 +35,21 @@ const PAGE = `
   <section id="lg-alerts" data-state="loading"><div class="lg-loading"></div><div class="lg-body"></div></section>
   <section id="lg-tenants" data-state="loading"><input id="lg-search"><div class="lg-loading"></div><div class="lg-body"></div></section>
   <aside id="lg-detail" data-state="empty"><div class="lg-empty"></div><div class="lg-loading"></div><div class="lg-body"></div></aside>
+  </main>
+  <main id="lg-panel-ops" hidden>
+    <input type="checkbox" id="lg-auto">
+    <section id="lg-services" data-state="loading"><span id="lg-services-note"></span><div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-bus" data-state="loading"><span id="lg-bus-ns"></span><div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-exceptions" data-state="loading"><span id="lg-exc-total"></span>
+      <button type="button" class="lg-pill" data-xrange="1h">1h</button>
+      <button type="button" class="lg-pill is-on" data-xrange="24h">24h</button>
+      <button type="button" class="lg-pill" data-xrange="7d">7d</button>
+      <div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-changes" data-state="loading">
+      <form id="lg-changes-form"><select id="lg-changes-tenant"><option value="">All tenants</option></select>
+        <input type="date" id="lg-changes-from"><input type="date" id="lg-changes-to"><button type="submit" id="lg-changes-apply">Apply</button></form>
+      <div class="lg-loading"></div><div class="lg-body"></div></section>
+  </main>
   <div id="lg-tip" hidden></div>
 </div>
 <div id="lg-handoff" hidden><input name="__RequestVerificationToken" type="hidden" value="anti-forgery-token"></div>`;
@@ -66,6 +87,57 @@ const data = {
         checks: [{ code: 'database', label: 'Database readable', status: 'Pass', detail: '' }], issues: []
     }
 };
+
+const hourly = (v) => Array.from({ length: 24 }, (_, i) => ({ bucketStartUtc: new Date(Date.now() - (24 - i) * 36e5).toISOString(), value: i === 23 ? v : 0 }));
+
+Object.assign(data, {
+    Services: {
+        generatedAtUtc: NOW,
+        telemetry: { name: 'Application Insights', state: 'NotConfigured', detail: 'Add resources.' },
+        services: [
+            { key: 'api', name: 'FlexForms API', description: 'System of record.', status: 'Pass', detail: 'Answering this request.', latencyMs: null, httpStatusCode: null, version: '1.2.3', checkedAtUtc: NOW, telemetry: null },
+            { key: 'prism', name: 'Prism', description: null, status: 'Fail', detail: 'HTTP 503', latencyMs: 40, httpStatusCode: 503, version: null, checkedAtUtc: NOW,
+              telemetry: { requests: 10, failedRequests: 2, exceptions: 1, lastSeenUtc: NOW } },
+            { key: 'clamav', name: 'ClamAV API', description: null, status: 'Unknown', detail: 'Nothing to check it with.', latencyMs: null, httpStatusCode: null, version: null, checkedAtUtc: NOW, telemetry: null }
+        ]
+    },
+    Messaging: {
+        generatedAtUtc: NOW, namespace: 'sb-dev.servicebus.windows.net',
+        queues: { name: 'Service Bus', state: 'Ok', detail: null },
+        metrics: { name: 'Azure Monitor', state: 'Forbidden', detail: 'Give it Monitoring Reader.' },
+        topics: [
+            { name: 'flexforms-prism', purpose: 'Prism nudges.', exists: true, scheduledMessages: 0, sizeInBytes: 0, lastAccessedUtc: NOW,
+              published1h: 5, published24h: 5, delivered1h: 4, delivered24h: 4, publishedSeries: hourly(5), deliveredSeries: hourly(4), status: 'Warn',
+              subscriptions: [{ name: 'prism-projector', activeMessages: 3, deadLetterMessages: 2, transferDeadLetterMessages: 0, totalMessages: 5, lastAccessedUtc: NOW, status: 'Warn' }] },
+            { name: 'file-scanner-requests', purpose: null, exists: false, scheduledMessages: 0, sizeInBytes: 0, lastAccessedUtc: null,
+              published1h: null, published24h: null, delivered1h: null, delivered24h: null, publishedSeries: [], deliveredSeries: [], status: 'Fail', subscriptions: [] }
+        ]
+    },
+    Exceptions: {
+        generatedAtUtc: NOW, range: '24h', fromUtc: NOW, toUtc: NOW, total: 7,
+        sources: [{ name: 'ai-api', state: 'Ok', detail: null }, { name: 'ai-web', state: 'Forbidden', detail: 'no role' }],
+        series: hourly(7),
+        groups: [{ source: 'ai-api', problemId: 'p1', type: 'System.InvalidOperationException', message: '<img src=x onerror=alert(1)>Boom', count: 7,
+                   roles: ['flexforms-api'], tenantNames: ['Transfers'], lastSeenUtc: NOW, detailsUrl: 'https://portal.azure.com/#blade/logs' }],
+        recent: [{ timestampUtc: NOW, source: 'ai-api', role: 'flexforms-api', problemId: 'p1', type: 'System.InvalidOperationException', message: 'Boom',
+                   operation: 'GET /x', operationId: 'op', tenantId: T1, tenantName: 'Transfers', detailsUrl: 'javascript:alert(1)' }]
+    },
+    ConfigChanges: {
+        generatedAtUtc: NOW, hasMore: true,
+        changes: [{ id: T1, tenantId: T1, tenantName: 'Transfers', category: 'AzureAd', target: 'Web', action: 'Updated', actorEmail: 'admin@example.test',
+                    changedAtUtc: NOW, wasSecret: true, details: null }]
+    },
+    TenantExport: {
+        tenantId: T1, generatedAtUtc: NOW, state: { name: 'Reporting', state: 'Ok', detail: null },
+        tenantDefaultMode: 'ApproveFirst', tenantDefaultSet: 'Inherit', tenantDefaultDecidedBy: null, tenantDefaultDecidedAt: null,
+        templates: [
+            { templateId: T1, name: 'Employee Onboarding', inReporting: true, policyVersion: 2, defaultMode: 'ExportAll', defaultSource: 'Template',
+              allowedFields: 4, allowedByDefaultFields: 3, deniedFields: 1, unclassifiedFields: 0, lastDecidedBy: 'a@x', lastDecidedAt: NOW, error: null },
+            { templateId: T2, name: 'Draft form', inReporting: false, policyVersion: null, defaultMode: null, defaultSource: null,
+              allowedFields: 0, allowedByDefaultFields: 0, deniedFields: 0, unclassifiedFields: 0, lastDecidedBy: null, lastDecidedAt: null, error: null }
+        ]
+    }
+});
 
 function tenant(id, name, status, issues) {
     return {
@@ -177,7 +249,7 @@ test.describe('interaction', () => {
         await waitFor(page.window, () => !button.disabled, 'refresh to finish');
 
         const sent = page.requests.slice(before);
-        assert.deepEqual(sent.map((r) => new URL(r.url, 'https://x').searchParams.get('handler')).sort(), ['Health', 'Overview', 'Tenant', 'Tenants']);
+        assert.deepEqual(sent.map((r) => new URL(r.url, 'https://x').searchParams.get('handler')).sort(), ['Health', 'Overview', 'Tenant', 'TenantExport', 'Tenants']);
         assert.ok(sent.every((r) => r.url.includes('refresh=true')));
     });
 
@@ -200,14 +272,14 @@ test.describe('interaction', () => {
         page.document.querySelector('#lg-tenants .lg-tcard').click();
         await waitFor(page.window, () => state(page, 'lg-detail') === 'ready', 'the detail');
 
-        assert.match(page.requests.at(-1).url, new RegExp('handler=Tenant&id=' + T1));
+        assert.ok(page.requests.some((r) => new RegExp('handler=Tenant&id=' + T1).test(r.url)));
         assert.match(text(page, 'lg-detail'), /Employee Onboarding Live 1\.1\.0 \(2\) 3/);
         assert.match(text(page, 'lg-detail'), /Files 2 · 2 KB/);
         assert.equal(page.window.location.hash, '#tenant=' + T1);
 
         page.document.querySelector('#lg-alerts .lg-alert').click();
         await settle(page.window, 6);
-        assert.match(page.requests.at(-1).url, new RegExp('id=' + T2));
+        assert.ok(page.requests.some((r) => new RegExp('handler=Tenant&id=' + T2).test(r.url)));
     });
 
     test('search filters the cards by name or hostname', async () => {
@@ -346,5 +418,94 @@ test.describe('tenant admin link', () => {
 
         assert.equal(page.document.querySelector('#lg-detail form.lg-admin-form'), null);
         assert.match(text(page, 'lg-detail'), /No hostname is mapped, so there is no admin link\./);
+    });
+});
+
+test.describe('platform health tab', () => {
+    const OPS = ['Services', 'Messaging', 'Exceptions', 'ConfigChanges'];
+
+    test('loads nothing from it until the tab is opened, then fills each section', async () => {
+        const page = await open();
+        for (const h of OPS) assert.ok(!handlers(page).includes(h), h + ' loaded too early');
+
+        page.document.getElementById('lg-tab-ops').click();
+        await settle(page.window, 6);
+
+        for (const h of OPS) assert.ok(handlers(page).includes(h), h);
+        for (const id of ['lg-services', 'lg-bus', 'lg-exceptions', 'lg-changes']) assert.equal(state(page, id), 'ready', id);
+        assert.equal(page.document.getElementById('lg-panel-ops').hidden, false);
+        assert.equal(page.document.getElementById('lg-panel-tenants').hidden, true);
+        assert.match(page.window.location.hash, /tab=ops/);
+
+        assert.match(text(page, 'lg-services'), /Prism Critical HTTP 503/);
+        assert.match(text(page, 'lg-services'), /Last hour: 10 req · 2 failed · 1 exceptions/);
+        assert.match(text(page, 'lg-services'), /Application Insights: Not set up · Add resources\./);
+        assert.match(text(page, 'lg-bus'), /Azure Monitor: No permission · Give it Monitoring Reader\./);
+        assert.match(text(page, 'lg-bus'), /prism-projector 3 2 0/);
+        assert.match(text(page, 'lg-bus'), /Missing/);
+        assert.match(text(page, 'lg-changes'), /Transfers AzureAd Secret Web Updated admin@example\.test/);
+        assert.match(text(page, 'lg-changes'), /Showing the newest 1\./);
+        assert.deepEqual(page.scriptErrors, []);
+    });
+
+    test('opens on the tab named in the address', async () => {
+        const page = await open({}, '#tab=ops&xrange=7d');
+        assert.ok(handlers(page).includes('Services'));
+        const exc = page.requests.find((r) => r.url.includes('handler=Exceptions'));
+        assert.match(exc.url, /range=7d/);
+    });
+
+    test('shows exception text as text and links only to https', async () => {
+        const page = await open({}, '#tab=ops');
+        const section = page.document.getElementById('lg-exceptions');
+        assert.equal(section.querySelector('img'), null);
+        assert.match(text(page, 'lg-exceptions'), /<img src=x onerror=alert\(1\)>Boom/);
+        const links = [...section.querySelectorAll('a')];
+        assert.deepEqual(links.map((a) => a.getAttribute('href')), ['https://portal.azure.com/#blade/logs']);
+        assert.equal(links[0].getAttribute('rel'), 'noopener noreferrer');
+        assert.equal(links[0].getAttribute('target'), '_blank');
+        assert.match(text(page, 'lg-exceptions'), /ai-web: No permission · no role/);
+        assert.equal(page.document.getElementById('lg-exc-total').textContent, '7 exceptions in 24h');
+    });
+
+    test('changing the exceptions range reloads only exceptions', async () => {
+        const page = await open({}, '#tab=ops');
+        const before = page.requests.length;
+        page.document.querySelector('[data-xrange="1h"]').click();
+        await settle(page.window, 4);
+        const after = page.requests.slice(before);
+        assert.deepEqual(after.map((r) => new URL(r.url, 'https://x').searchParams.get('handler')), ['Exceptions']);
+        assert.match(after[0].url, /range=1h/);
+    });
+
+    test('filters setting changes by tenant and dates', async () => {
+        const page = await open({}, '#tab=ops');
+        const select = page.document.getElementById('lg-changes-tenant');
+        assert.equal(select.options.length, 3);
+        select.value = T2;
+        page.document.getElementById('lg-changes-from').value = '2026-12-01';
+        page.document.getElementById('lg-changes-to').value = '2026-12-15';
+        page.document.getElementById('lg-changes-form').dispatchEvent(new page.window.Event('submit', { cancelable: true }));
+        await settle(page.window, 4);
+        const last = page.requests[page.requests.length - 1].url;
+        assert.match(last, /handler=ConfigChanges/);
+        assert.match(last, new RegExp('tenantId=' + T2));
+        assert.match(last, /from=2026-12-01/);
+        assert.match(last, /to=2026-12-15/);
+    });
+
+    test('the tenant panel loads the reporting export settings on their own', async () => {
+        const page = await open({}, '#tenant=' + T1);
+        assert.ok(handlers(page).includes('TenantExport'));
+        assert.equal(state(page, 'lg-export'), 'ready');
+        assert.match(text(page, 'lg-export'), /Tenant default for undecided fields: Approve first \(inherited\)/);
+        assert.match(text(page, 'lg-export'), /Employee Onboarding Export all 4 allowed 3 by default 1 denied 0 waiting Last decision by a@x/);
+        assert.match(text(page, 'lg-export'), /Draft form Not in reporting yet/);
+    });
+
+    test('a failed export read stays inside its block', async () => {
+        const page = await open({ TenantExport: json(502, { error: 'Could not load this tenant\'s reporting export settings.' }) }, '#tenant=' + T1);
+        assert.match(text(page, 'lg-export'), /Could not load this tenant's reporting export settings\. Try again/);
+        assert.match(text(page, 'lg-detail'), /Employee Onboarding/);
     });
 });

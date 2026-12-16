@@ -2,7 +2,7 @@
 
 ## flexforms-api
 
-Typed clients from `AddExternalApplicationsApiClients`: applications, templates, users, roles, notifications, tenant admin, tokens, hub auth, feedback, reporting export, application owner, platform ledger (`IPlatformLedgerClient`, `GET /v1/admin/platform/ledger/*`, SuperAdmin only; needs Api.Client 0.0.64+ and Contracts 2.0.8+).
+Typed clients from `AddExternalApplicationsApiClients`: applications, templates, users, roles, notifications, tenant admin, tokens, hub auth, feedback, reporting export, application owner, platform ledger (`IPlatformLedgerClient`, `GET /v1/admin/platform/ledger/*`, SuperAdmin only; needs Api.Client 0.0.64+ and Contracts 2.0.9+). The Ledger Platform health tab reads Service Bus, Azure Monitor and App Insights only through the API (`messaging`, `services`, `exceptions`, `config-changes`, `tenants/{id}/reporting-export`); Web holds no Azure credentials or Service Bus admin rights for it.
 
 All business calls: exchanged JWT + `X-Tenant-ID` + `x-correlationId` (+ optional `X-Template-Id` / `X-Application-Reference`).
 

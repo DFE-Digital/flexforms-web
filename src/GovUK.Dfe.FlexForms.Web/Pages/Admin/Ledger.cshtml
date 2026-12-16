@@ -18,7 +18,12 @@
      data-overview-url="@Url.Page("/Admin/Ledger", "Overview")"
      data-tenants-url="@Url.Page("/Admin/Ledger", "Tenants")"
      data-tenant-url="@Url.Page("/Admin/Ledger", "Tenant")"
-     data-health-url="@Url.Page("/Admin/Ledger", "Health")">
+     data-health-url="@Url.Page("/Admin/Ledger", "Health")"
+     data-messaging-url="@Url.Page("/Admin/Ledger", "Messaging")"
+     data-services-url="@Url.Page("/Admin/Ledger", "Services")"
+     data-exceptions-url="@Url.Page("/Admin/Ledger", "Exceptions")"
+     data-changes-url="@Url.Page("/Admin/Ledger", "ConfigChanges")"
+     data-export-url="@Url.Page("/Admin/Ledger", "TenantExport")">
 
     <header class="lg-top">
         <div class="lg-brand">
@@ -41,7 +46,12 @@
         <div class="lg-body"></div>
     </section>
 
-    <main class="lg-main">
+    <nav class="lg-tabs" role="tablist" aria-label="Ledger views">
+        <button type="button" class="lg-tab is-on" role="tab" id="lg-tab-tenants" aria-controls="lg-panel-tenants" aria-selected="true" data-tab="tenants">Tenants &amp; activity</button>
+        <button type="button" class="lg-tab" role="tab" id="lg-tab-ops" aria-controls="lg-panel-ops" aria-selected="false" tabindex="-1" data-tab="ops">Platform health</button>
+    </nav>
+
+    <main class="lg-main" id="lg-panel-tenants" role="tabpanel" aria-labelledby="lg-tab-tenants">
         <div class="lg-row">
             <h1>Platform overview</h1>
             <div class="lg-grow"></div>
@@ -116,6 +126,65 @@
                 <div class="lg-body"></div>
             </aside>
         </div>
+    </main>
+
+    <main class="lg-main" id="lg-panel-ops" role="tabpanel" aria-labelledby="lg-tab-ops" hidden>
+        <div class="lg-row">
+            <h1>Platform health</h1>
+            <div class="lg-grow"></div>
+            <label class="lg-toggle lg-small"><input type="checkbox" id="lg-auto" checked /> Update every minute</label>
+        </div>
+
+        <section class="lg-card" id="lg-services" aria-label="Services" data-state="loading">
+            <div class="lg-card-head"><h2>Services</h2><div class="lg-grow"></div><span class="lg-muted lg-small" id="lg-services-note"></span></div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Checking services…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-bus" aria-label="Service Bus" data-state="loading">
+            <div class="lg-card-head">
+                <h2>Service Bus</h2>
+                <span class="lg-muted lg-small" id="lg-bus-ns"></span>
+                <div class="lg-grow"></div>
+                <span class="lg-key"><span class="lg-swatch lg-c1"></span>Published</span>
+                <span class="lg-key"><span class="lg-swatch lg-c2"></span>Delivered</span>
+            </div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Reading topics and subscriptions…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-exceptions" aria-label="Exceptions" data-state="loading">
+            <div class="lg-card-head">
+                <h2>Exceptions</h2>
+                <span class="lg-muted lg-small" id="lg-exc-total"></span>
+                <div class="lg-grow"></div>
+                <div class="lg-pills" role="group" aria-label="Exceptions time range">
+                    <button type="button" class="lg-pill" data-xrange="1h">1h</button>
+                    <button type="button" class="lg-pill is-on" data-xrange="24h" aria-pressed="true">24h</button>
+                    <button type="button" class="lg-pill" data-xrange="7d">7d</button>
+                </div>
+            </div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Querying Application Insights…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-changes" aria-label="Setting changes" data-state="loading">
+            <div class="lg-card-head">
+                <h2>Setting changes <span class="lg-muted lg-normal">· newest first</span></h2>
+                <div class="lg-grow"></div>
+                <form class="lg-filters" id="lg-changes-form" novalidate aria-label="Filter setting changes">
+                    <label class="lg-visually-hidden" for="lg-changes-tenant">Tenant</label>
+                    <select id="lg-changes-tenant" class="lg-input lg-select"><option value="">All tenants</option></select>
+                    <label class="lg-visually-hidden" for="lg-changes-from">From</label>
+                    <input type="date" id="lg-changes-from" class="lg-input lg-date" />
+                    <label class="lg-visually-hidden" for="lg-changes-to">To</label>
+                    <input type="date" id="lg-changes-to" class="lg-input lg-date" />
+                    <button type="submit" class="lg-btn">Apply</button>
+                </form>
+            </div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Reading the settings audit…</div>
+            <div class="lg-body"></div>
+        </section>
     </main>
     <div class="lg-tip" id="lg-tip" role="status" hidden></div>
 </div>

@@ -42,6 +42,27 @@ public sealed class LedgerModel(ILedgerAdmin ledger, IPlatformHandoff handoff) :
     public async Task<IActionResult> OnGetHealthAsync(bool refresh, CancellationToken cancellationToken) =>
         ToJson(await ledger.GetHealthAsync(refresh, cancellationToken));
 
+    public async Task<IActionResult> OnGetMessagingAsync(bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetMessagingAsync(refresh, cancellationToken));
+
+    public async Task<IActionResult> OnGetServicesAsync(bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetServicesAsync(refresh, cancellationToken));
+
+    public async Task<IActionResult> OnGetExceptionsAsync(string? range, bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetExceptionsAsync(range, refresh, cancellationToken));
+
+    /// <param name="tenantId">Only this tenant's changes; empty for every tenant.</param>
+    public async Task<IActionResult> OnGetConfigChangesAsync(
+        Guid? tenantId,
+        DateOnly? from,
+        DateOnly? to,
+        int? take,
+        CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetConfigChangesAsync(tenantId, from, to, take, cancellationToken));
+
+    public async Task<IActionResult> OnGetTenantExportAsync(Guid id, bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetTenantExportAsync(id, refresh, cancellationToken));
+
     /// <summary>
     /// "Open admin" on a tenant: gets a single-use handoff code from the API and sends this (new) tab to the
     /// tenant's own host, where <c>/platform-handoff</c> redeems it and signs the SuperAdmin in.

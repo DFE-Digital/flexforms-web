@@ -78,6 +78,31 @@ public class LedgerModelTests
         };
     }
 
+    [Fact]
+    public async Task OnGetExceptionsAsync_ReturnsTheSectionErrorWithItsStatus()
+    {
+        _ledger.GetExceptionsAsync("30d", false, Arg.Any<CancellationToken>())
+            .Returns(LedgerSection<LedgerExceptionsDto>.Failed(400, LedgerMessages.InvalidExceptionRange));
+
+        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger, _handoff).OnGetExceptionsAsync("30d", false, CancellationToken.None));
+
+        Assert.Equal(400, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task OnGetConfigChangesAsync_PassesTheFilters()
+    {
+        var tenant = Guid.NewGuid();
+        var from = new DateOnly(2026, 1, 1);
+        var dto = new LedgerConfigChangesDto(DateTimeOffset.UtcNow, [], false);
+        _ledger.GetConfigChangesAsync(tenant, from, null, 50, Arg.Any<CancellationToken>())
+            .Returns(LedgerSection<LedgerConfigChangesDto>.Ok(dto));
+
+        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger, _handoff).OnGetConfigChangesAsync(tenant, from, null, 50, CancellationToken.None));
+
+        Assert.Same(dto, result.Value);
+    }
+
     [Theory]
     [InlineData("https", "transfers.dev-flexforms.example", "visits.dev-flexforms.example", "https://visits.dev-flexforms.example/platform-handoff?code=a%2Bb")]
     [InlineData("https", "localhost:7020", "visits.localhost", "https://visits.localhost:7020/platform-handoff?code=a%2Bb")]
