@@ -448,6 +448,24 @@ test.describe('platform health tab', () => {
         assert.deepEqual(page.scriptErrors, []);
     });
 
+    test('shows topics as not read when the Service Bus read was refused, never as healthy and empty', async () => {
+        const refused = {
+            generatedAtUtc: NOW, namespace: 'sb-dev.servicebus.windows.net',
+            queues: { name: 'Service Bus', state: 'Forbidden', detail: 'Service Bus refused the management read.' },
+            metrics: { name: 'Azure Monitor', state: 'Ok', detail: null },
+            topics: [{ name: 'flexforms-prism', purpose: 'Prism nudges.', exists: true, scheduledMessages: 0, sizeInBytes: 0, lastAccessedUtc: null,
+                       published1h: 1, published24h: 6, delivered1h: 1, delivered24h: 6, publishedSeries: hourly(6), deliveredSeries: hourly(6),
+                       status: 'Pass', subscriptions: [] }]
+        };
+        const page = await open({ Messaging: json(200, refused) }, '#tab=ops');
+        const bus = text(page, 'lg-bus');
+        assert.match(bus, /Service Bus: No permission · Service Bus refused the management read\./);
+        assert.match(bus, /flexforms-prism Prism nudges\. – waiting – dead-lettered 6 \/ 6 published \/ delivered \(24h\)/);
+        assert.match(bus, /Not read/);
+        assert.doesNotMatch(bus, /No subscriptions|0 waiting|\bOK\b/);
+        assert.deepEqual(page.scriptErrors, []);
+    });
+
     test('opens on the tab named in the address', async () => {
         const page = await open({}, '#tab=ops&xrange=7d');
         assert.ok(handlers(page).includes('Services'));

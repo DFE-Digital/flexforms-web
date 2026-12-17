@@ -858,8 +858,12 @@
         [data.queues, data.metrics].forEach(function (src) { var n = sourceNote(src); if (n) target.appendChild(n); });
         if (data.queues && data.queues.state === 'NotConfigured') return;
 
+        // When the queue read failed the API still lists the topics, with no data and a pass status.
+        // Show them as not read, so a refused read never looks like healthy, empty topics.
+        var unread = !data.queues || data.queues.state !== 'Ok';
         var list = h('div', { class: 'lg-topics' });
         (data.topics || []).forEach(function (t) {
+            if (unread) { list.appendChild(unreadTopic(t)); return; }
             var subs = t.subscriptions || [];
             var dead = subs.reduce(function (a, x) { return a + x.deadLetterMessages; }, 0);
             var active = subs.reduce(function (a, x) { return a + x.activeMessages; }, 0);
@@ -900,6 +904,27 @@
             list.appendChild(h('div', { class: 'lg-topic' }, [head, table]));
         });
         target.appendChild(list);
+    }
+
+    function unreadTopic(t) {
+        var head = h('div', { class: 'lg-topic-head' }, [
+            h('span', { class: 'lg-dot is-Unknown', 'aria-hidden': 'true' }),
+            h('div', { class: 'lg-topic-name' }, [
+                h('strong', { class: 'lg-num', text: t.name }),
+                t.purpose ? h('div', { class: 'lg-muted lg-small', text: t.purpose }) : null
+            ]),
+            h('div', { class: 'lg-topic-figs lg-small' }, [
+                h('span', null, [h('b', { class: 'lg-num', text: '–' }), ' waiting']),
+                h('span', null, [h('b', { class: 'lg-num', text: '–' }), ' dead-lettered']),
+                t.published24h !== null && t.published24h !== undefined
+                    ? h('span', null, [h('b', { class: 'lg-num', text: fmt(t.published24h) }), ' / ', h('b', { class: 'lg-num', text: fmt(t.delivered24h) }), ' published / delivered (24h)'])
+                    : null
+            ]),
+            (t.publishedSeries || []).length ? sparkPair(t.publishedSeries, t.deliveredSeries) : null,
+            h('span', { class: 'lg-status is-Unknown', text: 'Not read' })
+        ]);
+        return h('div', { class: 'lg-topic' }, [head,
+            h('div', { class: 'lg-muted lg-small', text: 'Queue depths and subscriptions could not be read. See the Service Bus message above.' })]);
     }
 
     // ----- Exceptions -----

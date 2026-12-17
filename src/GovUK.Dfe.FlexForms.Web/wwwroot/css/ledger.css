@@ -55,6 +55,7 @@ body.lg { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, s
 .lg-dot.is-Pass { background: var(--lg-ok); }
 .lg-dot.is-Warn { background: var(--lg-warn); }
 .lg-dot.is-Fail { background: var(--lg-fail); }
+.lg-dot.is-Unknown { background: var(--lg-line-strong); }
 
 /* Layout */
 .lg-main { max-width: 1440px; margin: 0 auto; padding: 24px 32px 48px; display: flex; flex-direction: column; gap: 24px; }
