@@ -47,10 +47,23 @@ public class LedgerModelTests
         _ledger.GetOverviewAsync(null, true, from, to, Arg.Any<CancellationToken>())
             .Returns(LedgerSection<LedgerOverviewDto>.Failed(400, "nope"));
 
-        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger, _handoff).OnGetOverviewAsync(null, true, from, to, CancellationToken.None));
+        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger, _handoff).OnGetOverviewAsync(null, true, "2026-01-01", "2026-02-01", CancellationToken.None));
 
         Assert.Equal(400, result.StatusCode);
         await _ledger.Received(1).GetOverviewAsync(null, true, from, to, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("01/02/2026", null)]
+    [InlineData("2026-01-01", "2026-13-01")]
+    [InlineData("yesterday", "2026-01-01")]
+    public async Task OnGetOverviewAsync_RejectsDatesThatAreNotIsoDays(string? from, string? to)
+    {
+        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger, _handoff).OnGetOverviewAsync(null, false, from, to, CancellationToken.None));
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal(LedgerMessages.InvalidDates, result.Value!.GetType().GetProperty("error")!.GetValue(result.Value));
+        await _ledger.DidNotReceiveWithAnyArgs().GetOverviewAsync(default, default, default, default, default);
     }
 
     [Fact]
@@ -98,7 +111,7 @@ public class LedgerModelTests
         _ledger.GetConfigChangesAsync(tenant, from, null, 50, Arg.Any<CancellationToken>())
             .Returns(LedgerSection<LedgerConfigChangesDto>.Ok(dto));
 
-        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger, _handoff).OnGetConfigChangesAsync(tenant, from, null, 50, CancellationToken.None));
+        var result = Assert.IsType<JsonResult>(await new LedgerModel(_ledger, _handoff).OnGetConfigChangesAsync(tenant, "2026-01-01", null, 50, CancellationToken.None));
 
         Assert.Same(dto, result.Value);
     }

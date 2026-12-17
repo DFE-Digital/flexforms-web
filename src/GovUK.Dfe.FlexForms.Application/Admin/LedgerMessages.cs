@@ -16,6 +16,7 @@ public static class LedgerMessages
     public const string ConfigChangesFailed = "Could not load setting changes.";
     public const string ExportFailed = "Could not load this tenant's reporting export settings.";
     public const string InvalidExceptionRange = "Range must be 1h, 24h or 7d.";
+    public const string InvalidDates = "Dates must be in yyyy-MM-dd format.";
 }
 
 

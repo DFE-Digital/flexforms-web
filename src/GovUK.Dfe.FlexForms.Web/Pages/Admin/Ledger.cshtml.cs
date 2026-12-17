@@ -1,3 +1,4 @@
+using System.Globalization;
 using GovUK.Dfe.FlexForms.Application.Admin;
 using GovUK.Dfe.FlexForms.Web.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -23,15 +24,22 @@ public sealed class LedgerModel(ILedgerAdmin ledger, IPlatformHandoff handoff) :
         DisplayName = User.Identity?.Name ?? "SuperAdmin";
     }
 
+    // Dates arrive as strings: GovUk.Frontend.AspNetCore's date-input binder owns DateOnly and only reads
+    // from.Day / from.Month / from.Year, so a DateOnly? parameter here is always null for ?from=yyyy-MM-dd.
+
     /// <param name="from">First day of a custom range (<c>yyyy-MM-dd</c>); with <paramref name="to"/>, replaces <paramref name="range"/>.</param>
     /// <param name="to">Last day of a custom range, inclusive.</param>
     public async Task<IActionResult> OnGetOverviewAsync(
         string? range,
         bool refresh,
-        DateOnly? from,
-        DateOnly? to,
-        CancellationToken cancellationToken) =>
-        ToJson(await ledger.GetOverviewAsync(range, refresh, from, to, cancellationToken));
+        string? from,
+        string? to,
+        CancellationToken cancellationToken)
+    {
+        if (!TryParseDay(from, out var fromDay) || !TryParseDay(to, out var toDay))
+            return InvalidDates();
+        return ToJson(await ledger.GetOverviewAsync(range, refresh, fromDay, toDay, cancellationToken));
+    }
 
     public async Task<IActionResult> OnGetTenantsAsync(bool refresh, CancellationToken cancellationToken) =>
         ToJson(await ledger.GetTenantsAsync(refresh, cancellationToken));
@@ -54,11 +62,15 @@ public sealed class LedgerModel(ILedgerAdmin ledger, IPlatformHandoff handoff) :
     /// <param name="tenantId">Only this tenant's changes; empty for every tenant.</param>
     public async Task<IActionResult> OnGetConfigChangesAsync(
         Guid? tenantId,
-        DateOnly? from,
-        DateOnly? to,
+        string? from,
+        string? to,
         int? take,
-        CancellationToken cancellationToken) =>
-        ToJson(await ledger.GetConfigChangesAsync(tenantId, from, to, take, cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (!TryParseDay(from, out var fromDay) || !TryParseDay(to, out var toDay))
+            return InvalidDates();
+        return ToJson(await ledger.GetConfigChangesAsync(tenantId, fromDay, toDay, take, cancellationToken));
+    }
 
     public async Task<IActionResult> OnGetTenantExportAsync(Guid id, bool refresh, CancellationToken cancellationToken) =>
         ToJson(await ledger.GetTenantExportAsync(id, refresh, cancellationToken));
@@ -91,6 +103,21 @@ public sealed class LedgerModel(ILedgerAdmin ledger, IPlatformHandoff handoff) :
             : $"{ticket.Hostname}:{request.Host.Port}";
         return $"{request.Scheme}://{host}{PlatformHandoffDefaults.PagePath}?code={Uri.EscapeDataString(ticket.Code)}";
     }
+
+    /// <summary>True for a missing value or a <c>yyyy-MM-dd</c> day; false for anything else.</summary>
+    internal static bool TryParseDay(string? value, out DateOnly? day)
+    {
+        day = null;
+        if (string.IsNullOrWhiteSpace(value))
+            return true;
+        if (!DateOnly.TryParseExact(value.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+            return false;
+        day = parsed;
+        return true;
+    }
+
+    private static JsonResult InvalidDates() =>
+        new(new { error = LedgerMessages.InvalidDates }) { StatusCode = StatusCodes.Status400BadRequest };
 
     internal static IActionResult ToJson<T>(LedgerSection<T> section) where T : class =>
         section.IsSuccess
