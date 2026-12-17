@@ -58,6 +58,22 @@ public interface ILedgerAdmin
 
     /// <summary>A tenant's reporting (Prism) export settings, for the tenant panel.</summary>
     Task<LedgerSection<LedgerTenantExportDto>> GetTenantExportAsync(Guid tenantId, bool refresh, CancellationToken cancellationToken = default);
+
+    /// <summary>Peeks a monitored subscription's dead-letter queue (read-only, scrubbed by the API).</summary>
+    Task<LedgerSection<LedgerDeadLettersDto>> GetDeadLettersAsync(string topic, string subscription, int? take, CancellationToken cancellationToken = default);
+
+    Task<LedgerSection<LedgerPrismDto>> GetPrismAsync(bool refresh, CancellationToken cancellationToken = default);
+
+    Task<LedgerSection<LedgerScanningDto>> GetScanningAsync(bool refresh, CancellationToken cancellationToken = default);
+
+    Task<LedgerSection<LedgerExpiriesDto>> GetExpiriesAsync(bool refresh, CancellationToken cancellationToken = default);
+
+    Task<LedgerSection<LedgerSignInsDto>> GetSignInsAsync(bool refresh, CancellationToken cancellationToken = default);
+
+    Task<LedgerSection<LedgerTenantErrorsDto>> GetTenantErrorsAsync(string? range, bool refresh, CancellationToken cancellationToken = default);
+
+    /// <summary>What each service runs and which client and contracts Web was built with, flagging drift against the API.</summary>
+    Task<LedgerSection<LedgerVersionsView>> GetVersionsAsync(bool refresh, CancellationToken cancellationToken = default);
 }
 
 public sealed class LedgerAdminService(
@@ -128,6 +144,45 @@ public sealed class LedgerAdminService(
 
     public Task<LedgerSection<LedgerTenantExportDto>> GetTenantExportAsync(Guid tenantId, bool refresh, CancellationToken cancellationToken = default) =>
         LoadAsync(() => ledgerClient.GetLedgerTenantReportingExportAsync(tenantId, refresh, cancellationToken), LedgerMessages.ExportFailed, "reporting export");
+
+    public Task<LedgerSection<LedgerDeadLettersDto>> GetDeadLettersAsync(
+        string topic, string subscription, int? take, CancellationToken cancellationToken = default) =>
+        string.IsNullOrWhiteSpace(topic) || string.IsNullOrWhiteSpace(subscription)
+            ? Task.FromResult(LedgerSection<LedgerDeadLettersDto>.Failed(400, LedgerMessages.DeadLettersFailed))
+            : LoadAsync(() => ledgerClient.GetLedgerDeadLettersAsync(topic.Trim(), subscription.Trim(), take, cancellationToken),
+                LedgerMessages.DeadLettersFailed, "dead letters");
+
+    public Task<LedgerSection<LedgerPrismDto>> GetPrismAsync(bool refresh, CancellationToken cancellationToken = default) =>
+        LoadAsync(() => ledgerClient.GetLedgerPrismAsync(refresh, cancellationToken), LedgerMessages.PrismFailed, "reporting");
+
+    public Task<LedgerSection<LedgerScanningDto>> GetScanningAsync(bool refresh, CancellationToken cancellationToken = default) =>
+        LoadAsync(() => ledgerClient.GetLedgerScanningAsync(refresh, cancellationToken), LedgerMessages.ScanningFailed, "scanning");
+
+    public Task<LedgerSection<LedgerExpiriesDto>> GetExpiriesAsync(bool refresh, CancellationToken cancellationToken = default) =>
+        LoadAsync(() => ledgerClient.GetLedgerExpiriesAsync(refresh, cancellationToken), LedgerMessages.ExpiriesFailed, "expiries");
+
+    public Task<LedgerSection<LedgerSignInsDto>> GetSignInsAsync(bool refresh, CancellationToken cancellationToken = default) =>
+        LoadAsync(() => ledgerClient.GetLedgerSignInsAsync(refresh, cancellationToken), LedgerMessages.SignInsFailed, "sign-ins");
+
+    public Task<LedgerSection<LedgerTenantErrorsDto>> GetTenantErrorsAsync(string? range, bool refresh, CancellationToken cancellationToken = default)
+    {
+        var normalised = string.IsNullOrWhiteSpace(range) ? "24h" : range.Trim().ToLowerInvariant();
+        if (!ExceptionRanges.Contains(normalised))
+            return Task.FromResult(LedgerSection<LedgerTenantErrorsDto>.Failed(400, LedgerMessages.InvalidExceptionRange));
+
+        return LoadAsync(() => ledgerClient.GetLedgerTenantErrorsAsync(normalised, refresh, cancellationToken),
+            LedgerMessages.TenantErrorsFailed, "tenant errors");
+    }
+
+    public async Task<LedgerSection<LedgerVersionsView>> GetVersionsAsync(bool refresh, CancellationToken cancellationToken = default)
+    {
+        var health = GetHealthAsync(refresh, cancellationToken);
+        var services = GetServicesAsync(refresh, cancellationToken);
+        await Task.WhenAll(health, services);
+        var h = await health;
+        if (h.Data is null) return LedgerSection<LedgerVersionsView>.Failed(h.StatusCode, LedgerMessages.VersionsFailed);
+        return LedgerSection<LedgerVersionsView>.Ok(LedgerVersions.Build(h.Data, (await services).Data));
+    }
 
     private async Task<LedgerSection<T>> LoadAsync<T>(Func<Task<T>> call, string fallback, string section) where T : class
     {

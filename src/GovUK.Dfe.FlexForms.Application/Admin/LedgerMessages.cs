@@ -17,6 +17,13 @@ public static class LedgerMessages
     public const string ExportFailed = "Could not load this tenant's reporting export settings.";
     public const string InvalidExceptionRange = "Range must be 1h, 24h or 7d.";
     public const string InvalidDates = "Dates must be in yyyy-MM-dd format.";
+    public const string DeadLettersFailed = "Could not read the dead-lettered messages.";
+    public const string PrismFailed = "Could not load reporting freshness.";
+    public const string ScanningFailed = "Could not load file scanning.";
+    public const string ExpiriesFailed = "Could not load expiry dates.";
+    public const string SignInsFailed = "Could not load sign-in health.";
+    public const string TenantErrorsFailed = "Could not load errors by tenant.";
+    public const string VersionsFailed = "Could not load the API's versions.";
 }
 
 

@@ -23,7 +23,14 @@
      data-services-url="@Url.Page("/Admin/Ledger", "Services")"
      data-exceptions-url="@Url.Page("/Admin/Ledger", "Exceptions")"
      data-changes-url="@Url.Page("/Admin/Ledger", "ConfigChanges")"
-     data-export-url="@Url.Page("/Admin/Ledger", "TenantExport")">
+     data-export-url="@Url.Page("/Admin/Ledger", "TenantExport")"
+     data-deadletters-url="@Url.Page("/Admin/Ledger", "DeadLetters")"
+     data-prism-url="@Url.Page("/Admin/Ledger", "Prism")"
+     data-scanning-url="@Url.Page("/Admin/Ledger", "Scanning")"
+     data-expiries-url="@Url.Page("/Admin/Ledger", "Expiries")"
+     data-signins-url="@Url.Page("/Admin/Ledger", "SignIns")"
+     data-tenanterrors-url="@Url.Page("/Admin/Ledger", "TenantErrors")"
+     data-versions-url="@Url.Page("/Admin/Ledger", "Versions")">
 
     <header class="lg-top">
         <div class="lg-brand">
@@ -165,6 +172,46 @@
                 </div>
             </div>
             <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Querying Application Insights…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-terrors" aria-label="Errors by tenant" data-state="loading">
+            <div class="lg-card-head"><h2>Errors by tenant</h2><span class="lg-muted lg-small" id="lg-terrors-note"></span><div class="lg-grow"></div><div class="lg-pills" role="group" aria-label="Errors by tenant time range">
+                    <button type="button" class="lg-pill" data-trange="1h">1h</button>
+                    <button type="button" class="lg-pill is-on" data-trange="24h" aria-pressed="true">24h</button>
+                    <button type="button" class="lg-pill" data-trange="7d">7d</button>
+                </div></div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Querying request telemetry…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-signins" aria-label="Sign-in health" data-state="loading">
+            <div class="lg-card-head"><h2>Sign-ins <span class="lg-muted lg-normal">· last 24 hours</span></h2><span class="lg-muted lg-small" id="lg-signins-note"></span><div class="lg-grow"></div></div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Reading token exchanges and locks…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-scanning" aria-label="File scanning" data-state="loading">
+            <div class="lg-card-head"><h2>File scanning <span class="lg-muted lg-normal">· last 24 hours</span></h2><span class="lg-muted lg-small" id="lg-scanning-note"></span><div class="lg-grow"></div></div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Reading scan results and ClamAV…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-prism" aria-label="Reporting freshness" data-state="loading">
+            <div class="lg-card-head"><h2>Reporting (Prism)</h2><span class="lg-muted lg-small" id="lg-prism-note"></span><div class="lg-grow"></div></div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Asking reporting how far behind it is…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-expiries" aria-label="Expiry dates" data-state="loading">
+            <div class="lg-card-head"><h2>Expiry dates <span class="lg-muted lg-normal">· soonest first</span></h2><span class="lg-muted lg-small" id="lg-expiries-note"></span><div class="lg-grow"></div></div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Checking certificates, secrets and keys…</div>
+            <div class="lg-body"></div>
+        </section>
+
+        <section class="lg-card" id="lg-versions" aria-label="Versions" data-state="loading">
+            <div class="lg-card-head"><h2>Versions</h2><span class="lg-muted lg-small" id="lg-versions-note"></span><div class="lg-grow"></div></div>
+            <div class="lg-loading"><span class="lg-spinner" aria-hidden="true"></span>Comparing versions…</div>
             <div class="lg-body"></div>
         </section>
 

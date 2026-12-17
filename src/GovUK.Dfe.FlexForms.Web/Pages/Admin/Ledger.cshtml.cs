@@ -75,6 +75,27 @@ public sealed class LedgerModel(ILedgerAdmin ledger, IPlatformHandoff handoff) :
     public async Task<IActionResult> OnGetTenantExportAsync(Guid id, bool refresh, CancellationToken cancellationToken) =>
         ToJson(await ledger.GetTenantExportAsync(id, refresh, cancellationToken));
 
+    public async Task<IActionResult> OnGetDeadLettersAsync(string? topic, string? subscription, int? take, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetDeadLettersAsync(topic ?? string.Empty, subscription ?? string.Empty, take, cancellationToken));
+
+    public async Task<IActionResult> OnGetPrismAsync(bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetPrismAsync(refresh, cancellationToken));
+
+    public async Task<IActionResult> OnGetScanningAsync(bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetScanningAsync(refresh, cancellationToken));
+
+    public async Task<IActionResult> OnGetExpiriesAsync(bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetExpiriesAsync(refresh, cancellationToken));
+
+    public async Task<IActionResult> OnGetSignInsAsync(bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetSignInsAsync(refresh, cancellationToken));
+
+    public async Task<IActionResult> OnGetTenantErrorsAsync(string? range, bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetTenantErrorsAsync(range, refresh, cancellationToken));
+
+    public async Task<IActionResult> OnGetVersionsAsync(bool refresh, CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetVersionsAsync(refresh, cancellationToken));
+
     /// <summary>
     /// "Open admin" on a tenant: gets a single-use handoff code from the API and sends this (new) tab to the
     /// tenant's own host, where <c>/platform-handoff</c> redeems it and signs the SuperAdmin in.

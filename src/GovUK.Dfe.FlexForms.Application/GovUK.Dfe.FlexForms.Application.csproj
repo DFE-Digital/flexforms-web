@@ -8,7 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="GovUK.Dfe.CoreLibs.Http" Version="2.0.0" />
-    <PackageReference Include="GovUK.Dfe.FlexForms.Api.Client" Version="0.0.64" />
+    <PackageReference Include="GovUK.Dfe.FlexForms.Api.Client" Version="0.0.65" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />

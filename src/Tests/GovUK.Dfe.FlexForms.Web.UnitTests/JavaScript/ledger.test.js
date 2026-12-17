@@ -12,7 +12,9 @@ const PAGE = `
      data-tenant-url="/ledger?handler=Tenant" data-health-url="/ledger?handler=Health"
      data-messaging-url="/ledger?handler=Messaging" data-services-url="/ledger?handler=Services"
      data-exceptions-url="/ledger?handler=Exceptions" data-changes-url="/ledger?handler=ConfigChanges"
-     data-export-url="/ledger?handler=TenantExport">
+     data-export-url="/ledger?handler=TenantExport" data-deadletters-url="/ledger?handler=DeadLetters"
+     data-prism-url="/ledger?handler=Prism" data-scanning-url="/ledger?handler=Scanning" data-expiries-url="/ledger?handler=Expiries"
+     data-signins-url="/ledger?handler=SignIns" data-tenanterrors-url="/ledger?handler=TenantErrors" data-versions-url="/ledger?handler=Versions">
   <span id="lg-env" hidden></span><span id="lg-updated"></span>
   <button type="button" id="lg-refresh">Refresh</button>
   <section id="lg-health" data-state="loading"><div class="lg-loading"></div><div class="lg-body"></div></section>
@@ -45,6 +47,16 @@ const PAGE = `
       <button type="button" class="lg-pill is-on" data-xrange="24h">24h</button>
       <button type="button" class="lg-pill" data-xrange="7d">7d</button>
       <div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-terrors" data-state="loading"><span id="lg-terrors-note"></span>
+      <button type="button" class="lg-pill" data-trange="1h">1h</button>
+      <button type="button" class="lg-pill is-on" data-trange="24h">24h</button>
+      <button type="button" class="lg-pill" data-trange="7d">7d</button>
+      <div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-signins" data-state="loading"><span id="lg-signins-note"></span><div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-scanning" data-state="loading"><span id="lg-scanning-note"></span><div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-prism" data-state="loading"><span id="lg-prism-note"></span><div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-expiries" data-state="loading"><span id="lg-expiries-note"></span><div class="lg-loading"></div><div class="lg-body"></div></section>
+    <section id="lg-versions" data-state="loading"><span id="lg-versions-note"></span><div class="lg-loading"></div><div class="lg-body"></div></section>
     <section id="lg-changes" data-state="loading">
       <form id="lg-changes-form"><select id="lg-changes-tenant"><option value="">All tenants</option></select>
         <input type="date" id="lg-changes-from"><input type="date" id="lg-changes-to"><button type="submit" id="lg-changes-apply">Apply</button></form>
@@ -126,6 +138,46 @@ Object.assign(data, {
         generatedAtUtc: NOW, hasMore: true,
         changes: [{ id: T1, tenantId: T1, tenantName: 'Transfers', category: 'AzureAd', target: 'Web', action: 'Updated', actorEmail: 'admin@example.test',
                     changedAtUtc: NOW, wasSecret: true, details: null }]
+    },
+    DeadLetters: {
+        generatedAtUtc: NOW, topic: 'flexforms-prism', subscription: 'prism-projector', state: { name: 'Service Bus', state: 'Ok', detail: null },
+        deadLetterMessages: 2,
+        messages: [{ sequenceNumber: 7, messageId: 'm-7', enqueuedUtc: NOW, deliveryCount: 10, reason: 'MaxDeliveryCountExceeded',
+                     errorDescription: '<b>Timeout</b>', deadLetterSource: null, messageType: 'PrismProjectionRequested', tenantId: T1, tenantName: 'Transfers',
+                     properties: { 'MT-Fault-ExceptionType': 'System.TimeoutException' }, bodyPreview: '{"applicationId":"[email]"}', bodyBytes: 120 }]
+    },
+    TenantErrors: {
+        generatedAtUtc: NOW, range: '24h', sources: [{ name: 'Application Insights', state: 'Ok', detail: null }], untaggedRequests: 40,
+        tenants: [{ tenantId: T1, tenantName: 'Transfers', requests: 200, failedRequests: 30, failureRate: 0.15, p95Ms: 900, exceptions: 4, notifyFailures: 1, status: 'Fail' }],
+        slowOperations: [{ operation: 'POST Applications/Submit', requests: 12, failedRequests: 1, p95Ms: 4200 }]
+    },
+    SignIns: {
+        generatedAtUtc: NOW, telemetry: { name: 'Application Insights', state: 'Forbidden', detail: 'Give it Monitoring Reader.' },
+        locks: { name: 'Test Auth locks', state: 'Ok', detail: null },
+        tenants: [{ tenantId: T1, tenantName: 'Transfers', exchanges: null, refused: null, failed: null, lockedAccounts: 1, status: 'Warn' }],
+        recentLocks: [{ tenantId: T1, tenantName: 'Transfers', maskedEmail: 'jo***@ex***.test', lockedUtc: NOW, lockedBy: 'ad***@ex***.test' }]
+    },
+    Scanning: {
+        generatedAtUtc: NOW, telemetry: { name: 'Application Insights', state: 'Ok', detail: null }, engine: { name: 'ClamAV', state: 'Ok', detail: null },
+        clean: 120, infected: 2, errors: 0, requestsWaiting: 3,
+        definitions: { engineVersion: '1.4.1', signatureVersion: '27500', signatureDateUtc: new Date(Date.now() - 4 * 864e5).toISOString(), status: 'Fail' },
+        recentInfected: [{ timestampUtc: NOW, tenantId: T1, tenantName: 'Transfers', malwareName: 'Eicar-Signature' }]
+    },
+    Prism: {
+        generatedAtUtc: NOW, state: { name: 'Reporting', state: 'Ok', detail: null }, projectorVersion: 4, contractVersion: 1,
+        tenants: [{ tenantId: T1, tenantName: 'Transfers', applications: 10, projectedApplications: 9, lastChangeUtc: NOW, lastProjectedChangeUtc: NOW,
+                    lagMinutes: 125, outdatedProjections: 2, excluded: false, status: 'Warn' }],
+        operations: [{ operationId: T1, kind: 'Backfill', tenantId: T1, tenantName: 'Transfers', status: 'Running', applicationsScanned: 5,
+                       messagesEnqueued: 5, createdUtc: NOW, completedUtc: null, error: null }]
+    },
+    Expiries: {
+        generatedAtUtc: NOW,
+        sources: [{ name: 'Entra app registrations', state: 'Forbidden', detail: 'It needs Application.Read.All.' }],
+        items: [{ kind: 'Certificate', name: 'transfers.example', detail: 'Issued by R11', expiresUtc: NOW, daysLeft: 5, status: 'Fail' }]
+    },
+    Versions: {
+        generatedAtUtc: NOW, drift: true,
+        rows: [{ component: 'Contracts in Web', version: '2.0.10', source: 'this site', status: 'Warn', detail: 'The API was built with 2.0.9.' }]
     },
     TenantExport: {
         tenantId: T1, generatedAtUtc: NOW, state: { name: 'Reporting', state: 'Ok', detail: null },
@@ -422,7 +474,7 @@ test.describe('tenant admin link', () => {
 });
 
 test.describe('platform health tab', () => {
-    const OPS = ['Services', 'Messaging', 'Exceptions', 'ConfigChanges'];
+    const OPS = ['Services', 'Messaging', 'Exceptions', 'ConfigChanges', 'TenantErrors', 'SignIns', 'Scanning', 'Prism', 'Expiries', 'Versions'];
 
     test('loads nothing from it until the tab is opened, then fills each section', async () => {
         const page = await open();
@@ -441,7 +493,7 @@ test.describe('platform health tab', () => {
         assert.match(text(page, 'lg-services'), /Last hour: 10 req · 2 failed · 1 exceptions/);
         assert.match(text(page, 'lg-services'), /Application Insights: Not set up · Add resources\./);
         assert.match(text(page, 'lg-bus'), /Azure Monitor: No permission · Give it Monitoring Reader\./);
-        assert.match(text(page, 'lg-bus'), /prism-projector 3 2 0/);
+        assert.match(text(page, 'lg-bus'), /prism-projector 3 2 View 0/);
         assert.match(text(page, 'lg-bus'), /Missing/);
         assert.match(text(page, 'lg-changes'), /Transfers AzureAd Secret Web Updated admin@example\.test/);
         assert.match(text(page, 'lg-changes'), /Showing the newest 1\./);
@@ -463,6 +515,71 @@ test.describe('platform health tab', () => {
         assert.match(bus, /flexforms-prism Prism nudges\. – waiting – dead-lettered 6 \/ 6 published \/ delivered \(24h\)/);
         assert.match(bus, /Not read/);
         assert.doesNotMatch(bus, /No subscriptions|0 waiting|\bOK\b/);
+        assert.deepEqual(page.scriptErrors, []);
+    });
+
+    test('fills the maintenance sections from their own handlers', async () => {
+        const page = await open({}, '#tab=ops');
+        for (const id of ['lg-terrors', 'lg-signins', 'lg-scanning', 'lg-prism', 'lg-expiries', 'lg-versions']) assert.equal(state(page, id), 'ready', id);
+
+        assert.match(text(page, 'lg-terrors'), /Transfers 200 30 15\.0% 900 ms 4 1 CRIT/);
+        assert.match(text(page, 'lg-terrors'), /40 requests had no tenant/);
+        assert.match(text(page, 'lg-terrors'), /POST Applications\/Submit 12 1 4,200 ms/);
+        assert.match(text(page, 'lg-signins'), /Application Insights: No permission/);
+        assert.match(text(page, 'lg-signins'), /Transfers – – – 1 WARN/);
+        assert.match(text(page, 'lg-signins'), /jo\*\*\*@ex\*\*\*\.test/);
+        assert.match(text(page, 'lg-scanning'), /Infected 2/);
+        assert.match(text(page, 'lg-scanning'), /Virus definitions 4 d ago ClamAV 1\.4\.1 · db 27500 · Critical/);
+        assert.match(text(page, 'lg-scanning'), /Transfers Eicar-Signature/);
+        assert.match(text(page, 'lg-prism'), /Transfers 10 9 2 h 2 WARN/);
+        assert.match(text(page, 'lg-prism'), /Backfill Transfers RUNNING 5 5/);
+        assert.match(text(page, 'lg-expiries'), /Entra app registrations: No permission · It needs Application\.Read\.All\./);
+        assert.match(text(page, 'lg-expiries'), /Certificate transfers\.example Issued by R11 .* 5 CRIT/);
+        assert.match(text(page, 'lg-versions'), /Contracts in Web 2\.0\.10 this site WARN The API was built with 2\.0\.9\./);
+        assert.deepEqual(page.scriptErrors, []);
+    });
+
+    test('changing the errors-by-tenant range reloads only that section', async () => {
+        const page = await open({}, '#tab=ops');
+        const before = page.requests.length;
+        page.document.querySelector('[data-trange="7d"]').click();
+        await settle(page.window, 6);
+        assert.deepEqual(handlers(page).slice(before), ['TenantErrors']);
+        assert.match(page.requests.at(-1).url, /handler=TenantErrors&range=7d/);
+    });
+
+    test('marks abandoned subscriptions, shows topic fullness and pending migrations', async () => {
+        const messaging = structuredClone(data.Messaging);
+        messaging.topics[0].sizeInBytes = 800 * 1024 * 1024;
+        messaging.topics[0].maxSizeInBytes = 1024 * 1024 * 1024;
+        messaging.topics[0].subscriptions[0].abandoned = true;
+        const health = structuredClone(data.Health);
+        health.databases[0].pendingMigrations = 2;
+        health.databases[0].lastMigration = '20261201_AddThing';
+        const page = await open({ Messaging: json(200, messaging), Health: json(200, health) }, '#tab=ops');
+
+        assert.match(text(page, 'lg-bus'), /78% full \(800 MB of 1 GB\)/);
+        assert.match(text(page, 'lg-bus'), /ABANDONED/);
+        assert.match(text(page, 'lg-health'), /Database 1 4 ms · outbox 0 · 2 migrations pending/);
+    });
+
+    test('peeks dead letters under the subscription row and shows them as text', async () => {
+        const page = await open({}, '#tab=ops');
+        const view = page.document.querySelector('#lg-bus button[aria-label="View dead letters of prism-projector"]');
+        assert.ok(view, 'a View button on the subscription with dead letters');
+        view.click();
+        await settle(page.window, 6);
+
+        assert.match(page.requests.at(-1).url, /handler=DeadLetters&topic=flexforms-prism&subscription=prism-projector&take=10/);
+        const panel = normalise(page.document.querySelector('#lg-bus .lg-dlq').textContent);
+        assert.match(panel, /Oldest 1 of 2 \(peeked, nothing removed\)/);
+        assert.match(panel, /MaxDeliveryCountExceeded · PrismProjectionRequested · Transfers · 10 deliveries/);
+        assert.match(panel, /<b>Timeout<\/b>/);
+        assert.match(panel, /MT-Fault-ExceptionType\s*System\.TimeoutException/);
+        assert.equal(page.document.querySelector('#lg-bus .lg-dlq b'), null);
+
+        view.click();
+        assert.equal(page.document.querySelector('#lg-bus .lg-dlq'), null, 'a second click closes it');
         assert.deepEqual(page.scriptErrors, []);
     });
 

@@ -275,3 +275,16 @@ body.lg { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, s
 .lg-xcounts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--lg-muted); }
 .lg-xcounts b { color: var(--lg-text); font-weight: 600; }
 .lg-xcounts .is-warn, .lg-xcounts .is-warn b { color: var(--lg-warn); }
+
+/* Maintenance views (errors by tenant, sign-ins, scanning, reporting, expiries, versions) */
+.lg-h3 { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+.lg-table .lg-badge + .lg-badge { margin-left: 4px; }
+
+/* Dead-letter peek, opened under a subscription row */
+.lg-dlq { padding: 8px 4px; display: grid; gap: 6px; }
+.lg-dlq-msg { border: 1px solid var(--lg-line); border-radius: 6px; padding: 6px 10px; }
+.lg-dlq-msg summary { cursor: pointer; font-size: 13px; }
+.lg-dlq-props { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0; }
+.lg-dlq-props dt { color: var(--lg-muted); }
+.lg-dlq-props dd { margin: 0; word-break: break-all; }
+.lg-dlq-body { white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; font-size: 12px; background: rgba(0, 0, 0, 0.25); padding: 8px; border-radius: 4px; margin: 6px 0; }
