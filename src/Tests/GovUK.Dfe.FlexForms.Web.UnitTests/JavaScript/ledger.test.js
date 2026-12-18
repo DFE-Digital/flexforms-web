@@ -213,10 +213,12 @@ function html() {
 }
 
 /** <answers> maps a handler name to a response or a function of the URL; the rest get the sample data. */
-async function open(answers = {}, hash = '', origin = 'https://alpha.integration.test') {
-    const page = openPage(PAGE, ['ledger/ledger.js'], {
+async function open(answers = {}, hash = '', origin = 'https://alpha.integration.test', options = {}) {
+    const page = openPage(options.page || PAGE, options.scripts || ['ledger/ledger.js'], {
         url: origin + '/ledger' + hash,
-        fetch: (url) => {
+        beforeScripts: options.beforeScripts,
+        fetch: (url, init) => {
+            if (options.outside && !url.startsWith('/')) return options.outside(url, init);
             const handler = new URL(url, 'https://alpha.integration.test').searchParams.get('handler');
             const answer = answers[handler];
             if (typeof answer === 'function') return answer(url);
@@ -642,5 +644,190 @@ test.describe('platform health tab', () => {
         const page = await open({ TenantExport: json(502, { error: 'Could not load this tenant\'s reporting export settings.' }) }, '#tenant=' + T1);
         assert.match(text(page, 'lg-export'), /Could not load this tenant's reporting export settings\. Try again/);
         assert.match(text(page, 'lg-detail'), /Employee Onboarding/);
+    });
+});
+
+// ---------- Azure sign-in (ledger-azure.js) ----------
+
+const AZ_CLIENT = '33333333-3333-4333-8333-333333333333';
+const AZ_TENANT = '44444444-4444-4444-8444-444444444444';
+const AI_API = '/subscriptions/s1/resourceGroups/rg1/providers/microsoft.insights/components/ai-api';
+const SB = '/subscriptions/s1/resourceGroups/rg2/providers/Microsoft.ServiceBus/namespaces/sb1';
+
+function azurePage(configured = true) {
+    const attrs = configured
+        ? `data-targets-url="/ledger?handler=MonitoringTargets" data-azure-client-id="${AZ_CLIENT}" data-azure-tenant-id="${AZ_TENANT}" data-azure-redirect-url="https://alpha.integration.test/ledger-signin.html"`
+        : 'data-targets-url="/ledger?handler=MonitoringTargets"';
+    const header = configured
+        ? '<span id="lg-azure-error" hidden></span><span id="lg-azure-who" hidden></span><button type="button" id="lg-azure"><span id="lg-azure-label">Sign in to Azure</span></button>'
+        : '';
+    return PAGE.replace('<div id="ledger" ', `<div id="ledger" ${attrs} `).replace('<span id="lg-env" hidden></span>', '<span id="lg-env" hidden></span>' + header);
+}
+
+const TARGETS = {
+    applicationInsights: [{ name: 'flexforms-api', resourceId: AI_API }],
+    serviceBusResourceId: SB,
+    services: [{ key: 'prism', name: 'Prism', roleName: 'flexforms-prism' }, { key: 'api', name: 'FlexForms API', roleName: null }],
+    topics: ['flexforms-prism'],
+    portalBaseUrl: 'https://portal.azure.com'
+};
+
+function table(columns, rows) { return { tables: [{ columns: columns.map((name) => ({ name })), rows }] }; }
+
+/** Answers Log Analytics and Azure Monitor as the signed-in user; <status> overrides every answer. */
+function azureAnswers(status = 200) {
+    return (url, init) => {
+        if (status !== 200) return json(status, { error: { code: 'AuthorizationFailed' } });
+        if (url.startsWith('https://management.azure.com' + SB + '/providers/Microsoft.Insights/metrics')) {
+            const at = new Date(Math.ceil(Date.now() / 36e5) * 36e5 - 36e5).toISOString();
+            return json(200, { value: [
+                { name: { value: 'IncomingMessages' }, timeseries: [{ metadatavalues: [{ name: { value: 'entityname' }, value: 'flexforms-prism' }], data: [{ timeStamp: at, total: 9 }] }] },
+                { name: { value: 'OutgoingMessages' }, timeseries: [{ metadatavalues: [{ name: { value: 'entityname' }, value: 'flexforms-prism/subscriptions/prism-projector' }], data: [{ timeStamp: at, total: 8 }] }] }] });
+        }
+        const query = JSON.parse(init.body).query;
+        if (query.startsWith('union')) return json(200, table(['cloud_RoleName', 'requests', 'failed', 'exceptions', 'lastSeen'], [['flexforms-prism', 100, 10, 3, NOW]]));
+        if (query.includes('take 50')) return json(200, table(['timestamp', 'itemId', 'problemId', 'type', 'outerMessage', 'cloud_RoleName', 'operation_Name', 'operation_Id', 'tenantId'],
+            [[NOW, 'item-1', 'prob-1', 'System.Exception', 'Mine from Azure\nsecond line', 'flexforms-api', 'GET /mine', 'op-1', T1]]));
+        if (query.includes('top 20 by total')) return json(200, table(['problemId', 'total', 'lastSeen', 'type', 'message', 'roles', 'tenants'],
+            [['prob-1', 12, NOW, 'System.Exception', 'Mine from Azure', '["flexforms-api"]', `["${T1}"]`]]));
+        if (query.includes('summarize total = count() by bucket')) return json(200, table(['bucket', 'total'], [[new Date(Date.now() - 6e5).toISOString(), 12]]));
+        if (query.includes('notifications.service.gov.uk')) return json(200, table(['tenant', 'requests', 'failed', 'p95', 'exceptions', 'notifyFailures'],
+            [[T1, 50, 1, 120.4, 0, 0], ['', 7, 0, 10, 0, 0]]));
+        if (query.includes('top 10 by p95')) return json(200, table(['name', 'requests', 'failed', 'p95'], [['GET /slow', 6, 0, 3000]]));
+        if (query.includes('/tokens/exchange')) return json(200, table(['tenant', 'exchanges', 'refused', 'failed'], [[T1, 40, 2, 0]]));
+        if (query.includes('dcountif')) return json(200, table(['clean', 'infected', 'errors'], [[77, 1, 0]]));
+        if (query.includes('File is infected')) return json(200, table(['timestamp', 'fileId', 'tenantId', 'malware'], [[NOW, 'f1', T1, 'Win.Test.EICAR']]));
+        return json(200, table([], []));
+    };
+}
+
+/** A stand-in for MSAL: records calls; signed in already when <account> is given. */
+function fakeMsal(account = null) {
+    const calls = { login: [], silent: [], cleared: 0 };
+    class InteractionRequiredAuthError extends Error { constructor(code) { super(code); this.errorCode = code; } }
+    let active = account;
+    const pca = {
+        getActiveAccount: () => active,
+        getAllAccounts: () => (active ? [active] : []),
+        setActiveAccount: (a) => { active = a; },
+        loginPopup: (request) => { calls.login.push(request); active = { name: 'Ada Admin', username: 'ada@example.test' }; return Promise.resolve({ account: active }); },
+        acquireTokenSilent: (request) => { calls.silent.push(request.scopes[0]); return Promise.resolve({ accessToken: 'user-token' }); },
+        clearCache: () => { calls.cleared++; active = null; return Promise.resolve(); }
+    };
+    return { calls, pca, install: (w) => { w.msal = { InteractionRequiredAuthError, createStandardPublicClientApplication: (config) => { calls.config = config; return Promise.resolve(pca); } }; } };
+}
+
+function openAzure({ msal = fakeMsal(), status = 200, configured = true, hash = '#tab=ops' } = {}) {
+    return open({ MonitoringTargets: json(200, TARGETS) }, hash, undefined, {
+        page: azurePage(configured), scripts: ['ledger/ledger-azure.js', 'ledger/ledger.js'],
+        beforeScripts: configured ? msal.install : undefined, outside: azureAnswers(status)
+    });
+}
+
+const azureRequests = (page) => page.requests.filter((r) => r.url.startsWith('https://'));
+
+test.describe('azure sign-in', () => {
+    test('is not offered when it is not set up, and the page reads only through the API', async () => {
+        const page = await openAzure({ configured: false });
+        assert.equal(page.document.getElementById('lg-azure'), null);
+        assert.equal(page.window.LedgerAzure.configured, false);
+        assert.deepEqual(azureRequests(page), []);
+        assert.deepEqual(page.scriptErrors, []);
+    });
+
+    test('signing in reads the Azure parts of the health tab with the user\'s own token', async () => {
+        const msal = fakeMsal();
+        const page = await openAzure({ msal });
+        assert.equal(page.document.getElementById('lg-azure-label').textContent, 'Sign in to Azure');
+        assert.deepEqual(azureRequests(page), [], 'nothing goes to Azure before sign-in');
+        assert.equal(msal.calls.config.auth.authority, 'https://login.microsoftonline.com/' + AZ_TENANT);
+        assert.equal(msal.calls.config.cache.cacheLocation, 'sessionStorage');
+
+        page.document.getElementById('lg-azure').click();
+        await settle(page.window, 12);
+
+        assert.deepEqual([...msal.calls.login[0].scopes], ['https://api.loganalytics.io/Data.Read']);
+        assert.deepEqual([...msal.calls.login[0].extraScopesToConsent], ['https://management.azure.com/user_impersonation']);
+        assert.equal(page.document.getElementById('lg-azure-label').textContent, 'Sign out of Azure');
+        assert.match(page.document.getElementById('lg-azure-who').textContent, /Azure: Ada Admin/);
+
+        const toAzure = azureRequests(page);
+        assert.ok(toAzure.length > 0);
+        for (const r of toAzure) {
+            assert.equal(r.init.headers.Authorization, 'Bearer user-token');
+            assert.equal(r.init.credentials, 'omit');
+        }
+        for (const r of page.requests.filter((x) => x.url.startsWith('/'))) {
+            assert.ok(!r.init.headers || !r.init.headers.Authorization, 'the Azure token never goes to Web: ' + r.url);
+        }
+        assert.ok(toAzure.some((r) => r.url === 'https://api.loganalytics.io/v1' + AI_API + '/query'));
+
+        assert.match(text(page, 'lg-exceptions'), /Mine from Azure/);
+        assert.doesNotMatch(text(page, 'lg-exceptions'), /second line/);
+        assert.match(text(page, 'lg-services'), /Last hour: 100 req · 10 failed · 3 exceptions/);
+        assert.match(text(page, 'lg-bus'), /9 \/ 8 published \/ delivered \(24h\)/);
+        assert.match(text(page, 'lg-terrors'), /Transfers 50 1 2\.0% 120 ms 0 0/);
+        assert.match(text(page, 'lg-terrors'), /7 requests had no tenant/);
+        assert.match(text(page, 'lg-signins'), /Transfers 40 2 0 1 WARN/);
+        assert.match(text(page, 'lg-scanning'), /Clean 77/);
+        assert.match(text(page, 'lg-scanning'), /Win\.Test\.EICAR/);
+        assert.deepEqual(page.scriptErrors, []);
+    });
+
+    test('a refused read says the user\'s account was refused and keeps the rest of the section', async () => {
+        const page = await openAzure({ msal: fakeMsal({ name: 'Ada Admin', username: 'ada@example.test' }), status: 403 });
+        assert.match(text(page, 'lg-exceptions'), /flexforms-api: No permission · Application Insights refused your Azure account \(HTTP 403\)/);
+        assert.match(text(page, 'lg-bus'), /Azure Monitor: No permission · Azure Monitor refused your Azure account/);
+        assert.match(text(page, 'lg-bus'), /prism-projector 3 2 View 0/, 'queue depths still come from the API');
+        assert.deepEqual(page.scriptErrors, []);
+    });
+
+    test('a session restored in this tab reads as the user from the start; signing out goes back to the API', async () => {
+        const msal = fakeMsal({ name: 'Ada Admin', username: 'ada@example.test' });
+        const page = await openAzure({ msal });
+        assert.match(text(page, 'lg-exceptions'), /Mine from Azure/);
+
+        page.document.getElementById('lg-azure').click();
+        await settle(page.window, 12);
+        assert.equal(msal.calls.cleared, 1);
+        assert.equal(page.document.getElementById('lg-azure-label').textContent, 'Sign in to Azure');
+        assert.match(text(page, 'lg-exceptions'), /Boom/);
+        assert.doesNotMatch(text(page, 'lg-exceptions'), /Mine from Azure/);
+    });
+});
+
+test.describe('azure read rules', () => {
+    const page = openPage('<div id="ledger"></div>', ['ledger/ledger-azure.js']);
+    const t = page.window.LedgerAzure._test;
+
+    test('tenant rows follow the API thresholds and count untagged requests', () => {
+        const names = (id) => (id === T1 ? 'Transfers' : null);
+        const shaped = t.tenantRows([
+            { tenant: T1, requests: 100, failed: 11, p95: 10, exceptions: 0, notifyFailures: 0 },
+            { tenant: T2, requests: 19, failed: 19, p95: null, exceptions: 0, notifyFailures: 1 },
+            { tenant: '', requests: 5 }], names);
+        assert.equal(shaped.untagged, 5);
+        assert.deepEqual(JSON.parse(JSON.stringify(shaped.rows.map((r) => [r.tenantName, r.status]))), [['Transfers', 'Fail'], [T2, 'Warn']]);
+        assert.equal(shaped.rows[0].failureRate, 0.11);
+    });
+
+    test('hourly series put a subscription\'s deliveries under its topic, in the right hour', () => {
+        const now = Date.now();
+        const end = Math.ceil(now / 36e5) * 36e5;
+        const series = t.hourlySeries([{ metric: 'OutgoingMessages', entity: 'flexforms-prism/subscriptions/x', points: [{ at: end - 36e5, total: 4 }] },
+            { metric: 'OutgoingMessages', entity: 'flexforms-prismatic', points: [{ at: end - 36e5, total: 100 }] }], 'OutgoingMessages', 'flexforms-prism', now);
+        assert.equal(series.length, 24);
+        assert.equal(series[23].value, 4);
+        assert.equal(series.reduce((a, p) => a + p.value, 0), 4);
+    });
+
+    test('sign-in status, message shortening and portal links match the API', () => {
+        assert.equal(t.signInStatus(10, 2, 0, 0), 'Warn');
+        assert.equal(t.signInStatus(10, 1, 0, 0), 'Pass');
+        assert.equal(t.signInStatus(1, 0, 1, 0), 'Fail');
+        assert.equal(t.shorten('a'.repeat(400)).length, 300);
+        assert.equal(t.shorten('first\nsecond'), 'first');
+        assert.match(t.exceptionDetailsUrl('https://portal.azure.com', AI_API, 'i1', NOW), /^https:\/\/portal\.azure\.com\/#blade\/AppInsightsExtension\/DetailsV2Blade\/DataModel\/.*ComponentId\/.*ai-api/);
+        assert.equal(t.exceptionDetailsUrl('https://portal.azure.com', 'not-an-id', 'i1', NOW), null);
     });
 });

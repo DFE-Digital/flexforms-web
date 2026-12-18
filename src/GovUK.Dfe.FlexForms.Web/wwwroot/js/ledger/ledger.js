@@ -45,6 +45,17 @@
     };
 
     var controllers = {};
+
+    // Optional Azure sign-in (ledger-azure.js): reads the Azure parts of some sections as the signed-in user.
+    var azure = window.LedgerAzure || { configured: false, signedIn: false, enrich: function (k, d) { return Promise.resolve(d); } };
+    var azureCtx = {
+        tenantName: function (id) {
+            var list = (state.tenants && state.tenants.tenants) || [];
+            var lower = String(id).toLowerCase();
+            for (var i = 0; i < list.length; i++) if (String(list[i].tenantId).toLowerCase() === lower) return list[i].tenantName;
+            return null;
+        }
+    };
     var tip = document.getElementById('lg-tip');
     var refreshButton = document.getElementById('lg-refresh');
 
@@ -150,6 +161,8 @@
         setState(opts.id, hasData ? 'refreshing' : 'loading');
 
         return fetchJson(opts.key, opts.url).then(function (data) {
+            return azure.enrich(opts.key, data, azureCtx);
+        }).then(function (data) {
             opts.render(data);
             setState(opts.id, 'ready');
         }, function (err) {
@@ -1468,6 +1481,54 @@
 
     var autoBox = document.getElementById('lg-auto');
     if (autoBox) autoBox.addEventListener('change', scheduleAuto);
+
+    // ---------- Azure sign-in ----------
+
+    var azureButton = document.getElementById('lg-azure');
+    var azureLabel = document.getElementById('lg-azure-label');
+    var azureWho = document.getElementById('lg-azure-who');
+    var azureError = document.getElementById('lg-azure-error');
+
+    function renderAzure() {
+        if (!azureButton) return;
+        azureButton.hidden = !azure.configured;
+        azureButton.disabled = false;
+        var signedIn = azure.signedIn && !azure.needsSignIn;
+        azureLabel.textContent = azure.needsSignIn ? 'Sign in to Azure again' : signedIn ? 'Sign out of Azure' : 'Sign in to Azure';
+        azureButton.setAttribute('aria-pressed', signedIn ? 'true' : 'false');
+        azureButton.classList.toggle('is-on', signedIn);
+        if (azureWho) {
+            azureWho.hidden = !azure.signedIn;
+            azureWho.textContent = azure.signedIn ? 'Azure: ' + azure.accountName : '';
+            azureWho.title = azure.signedIn ? 'Application Insights and Azure Monitor are read with this account.' : '';
+        }
+    }
+
+    // Sections whose Azure reads change with the sign-in.
+    function reloadAzureSections() {
+        if (state.opsLoaded) loadOps(false);
+    }
+
+    if (azureButton && azure.configured) {
+        azureButton.addEventListener('click', function () {
+            azureButton.disabled = true;
+            if (azureError) azureError.hidden = true;
+            var signingIn = !azure.signedIn || azure.needsSignIn;
+            (signingIn ? azure.signIn() : azure.signOut()).then(reloadAzureSections, function (err) {
+                // A closed popup is not an error worth a banner; anything else is shown briefly.
+                var code = err && (err.errorCode || '');
+                if (code !== 'user_cancelled' && azureError) {
+                    azureError.textContent = 'Azure sign-in did not finish. ' + (err && err.message ? err.message.split('\n')[0] : '');
+                    azureError.hidden = false;
+                }
+            }).finally(renderAzure);
+        });
+        azure.onChange(renderAzure);
+        // A session restored from this tab's storage reads with the user's account from the start.
+        var wasSignedIn = azure.signedIn;
+        azure.ready.then(function () { if (azure.signedIn && !wasSignedIn) reloadAzureSections(); renderAzure(); });
+    }
+    renderAzure();
 
     var resizeTimer;
     window.addEventListener('resize', function () {

@@ -22,6 +22,7 @@ public static class LedgerMessages
     public const string ScanningFailed = "Could not load file scanning.";
     public const string ExpiriesFailed = "Could not load expiry dates.";
     public const string SignInsFailed = "Could not load sign-in health.";
+    public const string TargetsFailed = "Could not load what to read from Azure.";
     public const string TenantErrorsFailed = "Could not load errors by tenant.";
     public const string VersionsFailed = "Could not load the API's versions.";
 }

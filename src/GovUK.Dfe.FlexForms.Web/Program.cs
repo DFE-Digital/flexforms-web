@@ -222,6 +222,8 @@ builder.Services.AddApplicationInsightsTelemetryProcessor<ClientAbortedRequestTe
 // after the SDK's metrics and Live Metrics processors (not with AddApplicationInsightsTelemetryProcessor).
 ErrorPreservingSamplingTelemetryProcessor.Register(builder.Services, configuration);
 // Configure test authentication options
+builder.Services.Configure<GovUK.Dfe.FlexForms.Web.Configuration.LedgerAzureSignInOptions>(
+    builder.Configuration.GetSection(GovUK.Dfe.FlexForms.Web.Configuration.LedgerAzureSignInOptions.SectionName));
 builder.Services.Configure<TestAuthenticationOptions>(
     configuration.GetSection(TestAuthenticationOptions.SectionName));
 

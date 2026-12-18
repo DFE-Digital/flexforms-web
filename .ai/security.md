@@ -96,3 +96,15 @@ Platform handoff (Ledger **Open admin**, `.ai/features/auth-and-bootstrap.md`): 
 ## Data Protection
 
 `SharedDataProtectionExtensions` — Azure Blob + Key Vault in deployed envs. Blob name must stay **`web-keys.xml`**, distinct from the API ring. Mismatch → `CookieProtection.Unprotect` failures and forced re-login.
+
+## Ledger Azure sign-in (**Verified**, 2026-12-18)
+
+Optional, `/ledger` only (`docs/Ledger-Azure-Sign-In.md`). With `Ledger:AzureSignIn:ClientId` and `TenantId` (GUIDs, public identifiers) set, the page loads MSAL (`wwwroot/lib/msal-browser/5.32.0`) and `wwwroot/js/ledger/ledger-azure.js`. Rules:
+
+- It is a separate Microsoft Entra sign-in for reading Azure, not a FlexForms sign-in. It grants nothing in FlexForms; the Ledger itself still needs the platform SuperAdmin policy.
+- Public client, auth code + PKCE, popup. The redirect address is the static `wwwroot/ledger-signin.html`, which only runs MSAL's redirect bridge (`js/ledger/ledger-signin.js`) to hand the answer back to the opener. No secret exists anywhere.
+- Delegated scopes only: Log Analytics `Data.Read`, Azure Service Management `user_impersonation`. Every read runs as the signed-in person, so Azure RBAC decides what they see.
+- Tokens are cached in `sessionStorage` (this tab). They go only to `api.loganalytics.io` and `management.azure.com` (`credentials: 'omit'`), never to Web or the API. Do not add a path that forwards them to the API; if the API ever needs user-scoped Azure reads, use on-behalf-of with its own registration instead.
+- Silent renewal uses refresh tokens. The CSP has no `frame-src` for `login.microsoftonline.com`, so MSAL's hidden-iframe fallback is blocked on purpose; an expired sign-in asks the user to sign in again.
+- CSP is otherwise unchanged: scripts are self-hosted (`script-src 'self'`), Azure calls fit the existing `connect-src https:`, and the page has no opener policy that would break the popup. If a `Cross-Origin-Opener-Policy` header is ever added to Web, check the popup still completes.
+- The browser learns only resource ids, role names and topic names (`?handler=MonitoringTargets` → API `monitoring-targets`). Health URLs (which can carry function keys) are never sent to it.

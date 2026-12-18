@@ -93,4 +93,16 @@ public class LedgerMaintenanceServiceTests
         Assert.False(result.IsSuccess);
         Assert.Equal(LedgerMessages.VersionsFailed, result.Error);
     }
+
+    [Fact]
+    public async Task Monitoring_targets_pass_through_and_a_failure_has_its_own_message()
+    {
+        var dto = new LedgerMonitoringTargetsDto([], null, [], [], "https://portal.azure.com");
+        _client.GetLedgerMonitoringTargetsAsync(Arg.Any<CancellationToken>()).Returns(dto);
+        Assert.Same(dto, (await _service.GetMonitoringTargetsAsync()).Data);
+
+        _client.GetLedgerMonitoringTargetsAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
+        var failed = await _service.GetMonitoringTargetsAsync();
+        Assert.Equal(LedgerMessages.TargetsFailed, failed.Error);
+    }
 }

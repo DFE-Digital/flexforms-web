@@ -1,9 +1,11 @@
 using System.Globalization;
 using GovUK.Dfe.FlexForms.Application.Admin;
+using GovUK.Dfe.FlexForms.Web.Configuration;
 using GovUK.Dfe.FlexForms.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 
 namespace GovUK.Dfe.FlexForms.Web.Pages.Admin;
 
@@ -15,9 +17,16 @@ namespace GovUK.Dfe.FlexForms.Web.Pages.Admin;
 /// </summary>
 [Authorize(Policy = AdminAccessHelper.CanManagePlatformTenantsPolicy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class LedgerModel(ILedgerAdmin ledger, IPlatformHandoff handoff) : PageModel
+public sealed class LedgerModel(ILedgerAdmin ledger, IPlatformHandoff handoff, IOptions<LedgerAzureSignInOptions> azureSignIn) : PageModel
 {
     public string DisplayName { get; private set; } = string.Empty;
+
+    /// <summary>The Azure sign-in settings, or null when it is not set up (the button is then not shown).</summary>
+    public LedgerAzureSignInOptions? AzureSignIn => azureSignIn.Value.Enabled ? azureSignIn.Value : null;
+
+    /// <summary>What the Ledger's Azure reads point at (resource ids only), for reads made with the user's own Azure sign-in.</summary>
+    public async Task<IActionResult> OnGetMonitoringTargetsAsync(CancellationToken cancellationToken) =>
+        ToJson(await ledger.GetMonitoringTargetsAsync(cancellationToken));
 
     public void OnGet()
     {

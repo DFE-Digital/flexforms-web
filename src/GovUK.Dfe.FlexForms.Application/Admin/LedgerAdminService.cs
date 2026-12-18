@@ -70,6 +70,9 @@ public interface ILedgerAdmin
 
     Task<LedgerSection<LedgerSignInsDto>> GetSignInsAsync(bool refresh, CancellationToken cancellationToken = default);
 
+    /// <summary>The Azure resources the Ledger reads, for the page's reads with the SuperAdmin's own Azure sign-in.</summary>
+    Task<LedgerSection<LedgerMonitoringTargetsDto>> GetMonitoringTargetsAsync(CancellationToken cancellationToken = default);
+
     Task<LedgerSection<LedgerTenantErrorsDto>> GetTenantErrorsAsync(string? range, bool refresh, CancellationToken cancellationToken = default);
 
     /// <summary>What each service runs and which client and contracts Web was built with, flagging drift against the API.</summary>
@@ -163,6 +166,9 @@ public sealed class LedgerAdminService(
 
     public Task<LedgerSection<LedgerSignInsDto>> GetSignInsAsync(bool refresh, CancellationToken cancellationToken = default) =>
         LoadAsync(() => ledgerClient.GetLedgerSignInsAsync(refresh, cancellationToken), LedgerMessages.SignInsFailed, "sign-ins");
+
+    public Task<LedgerSection<LedgerMonitoringTargetsDto>> GetMonitoringTargetsAsync(CancellationToken cancellationToken = default) =>
+        LoadAsync(() => ledgerClient.GetLedgerMonitoringTargetsAsync(cancellationToken), LedgerMessages.TargetsFailed, "monitoring targets");
 
     public Task<LedgerSection<LedgerTenantErrorsDto>> GetTenantErrorsAsync(string? range, bool refresh, CancellationToken cancellationToken = default)
     {
